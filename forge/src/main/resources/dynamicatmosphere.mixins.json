@@ -8,7 +8,8 @@
     "FallingBlockDustMixin",
     "ExplosionSmokeMixin",
     "ExplosionBlockSmokeMixin",
-    "FlowingFluidTransportMixin"
+    "FlowingFluidTransportMixin",
+    "CreateStressAccess"
   ],
   "injectors": {
     "defaultRequire": 1

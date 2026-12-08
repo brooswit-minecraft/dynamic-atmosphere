@@ -1,0 +1,100 @@
+package io.github.brooswitminecraft.dynamicatmosphere;
+
+import com.google.gson.JsonObject;
+import java.util.*;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.TagKey;
+import net.minecraft.util.GsonHelper;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.Property;
+
+record RecurringBlockSource(String material, Set<Block> blocks, List<TagKey<Block>> tags,
+                            Map<String, Set<String>> state, String multiplier, boolean above,
+                            int interval, double chance, double amount, Kinetics kinetics) {
+    record Point(double load, double amount) {}
+    record Kinetics(double minRpm, List<Point> curve) {
+        double yield(float rpm, float stress, float capacity) {
+            if (!Float.isFinite(rpm) || rpm == 0 || Math.abs(rpm) < minRpm) return 0;
+            double load = Float.isFinite(stress) && Float.isFinite(capacity) && capacity > 0
+                ? Math.clamp((double) stress / capacity, 0, 1) : 0;
+            Point previous = curve.getFirst();
+            for (int i = 1; i < curve.size(); i++) {
+                Point next = curve.get(i);
+                if (load <= next.load()) {
+                    double t = (load - previous.load()) / (next.load() - previous.load());
+                    return previous.amount() + t * (next.amount() - previous.amount());
+                }
+                previous = next;
+            }
+            return previous.amount();
+        }
+    }
+
+    static RecurringBlockSource parse(JsonObject json) {
+        var blocks = new HashSet<Block>();
+        var tags = new ArrayList<TagKey<Block>>();
+        var selectors = new ArrayList<String>();
+        if (json.has("block")) selectors.add(GsonHelper.getAsString(json, "block"));
+        if (json.has("blocks")) for (var v : json.getAsJsonArray("blocks")) selectors.add(v.getAsString());
+        if (selectors.isEmpty()) throw new IllegalArgumentException("Missing block or blocks");
+        for (String selector : selectors) {
+            if (selector.startsWith("#")) tags.add(TagKey.create(Registries.BLOCK, ResourceLocation.parse(selector.substring(1))));
+            else {
+                var id = ResourceLocation.parse(selector);
+                if (!BuiltInRegistries.BLOCK.containsKey(id)) throw new IllegalArgumentException("Unknown source block " + id);
+                blocks.add(BuiltInRegistries.BLOCK.get(id));
+            }
+        }
+        var filters = new HashMap<String, Set<String>>();
+        if (json.has("state")) for (var e : json.getAsJsonObject("state").entrySet()) {
+            var values = new HashSet<String>();
+            if (e.getValue().isJsonArray()) for (var v : e.getValue().getAsJsonArray()) values.add(v.getAsString());
+            else values.add(e.getValue().getAsString());
+            if (values.isEmpty()) throw new IllegalArgumentException("Empty state filter: " + e.getKey());
+            filters.put(e.getKey(), Set.copyOf(values));
+        }
+        Kinetics kinetics = null;
+        if (GsonHelper.getAsString(json, "on").equals("create_rotation")) {
+            var curve = new ArrayList<Point>();
+            for (var v : GsonHelper.getAsJsonArray(json, "stress_curve")) {
+                var p = v.getAsJsonObject();
+                if (!p.has("load") || !p.has("amount")) throw new IllegalArgumentException("Each stress point needs load and amount");
+                double load = AtmospherePack.decimal(p,"load",0,0,1);
+                if (!curve.isEmpty() && curve.getLast().load() >= load) throw new IllegalArgumentException("Stress loads must increase");
+                curve.add(new Point(load, AtmospherePack.decimal(p,"amount",0,0,AtmosphereGrid.MAX_STORED_AMOUNT)));
+            }
+            if (curve.size() < 2 || curve.getFirst().load() != 0 || curve.getLast().load() != 1)
+                throw new IllegalArgumentException("Stress curve must span load 0 to 1");
+            kinetics = new Kinetics(AtmospherePack.decimal(json,"min_abs_rpm",0,0,Double.MAX_VALUE),List.copyOf(curve));
+        }
+        String placement = GsonHelper.getAsString(json,"placement","at_block");
+        if (!Set.of("above","at_block").contains(placement)) throw new IllegalArgumentException("Invalid recurring placement");
+        return new RecurringBlockSource(ResourceLocation.parse(GsonHelper.getAsString(json,"material")).toString(),
+            Set.copyOf(blocks),List.copyOf(tags),Map.copyOf(filters),GsonHelper.getAsString(json,"amount_property",""),
+            placement.equals("above"), AtmospherePack.integer(json,"check_interval_ticks",0,1,Integer.MAX_VALUE),
+            AtmospherePack.decimal(json,"chance_per_check",1,0,1),
+            AtmospherePack.decimal(json,"amount",1,0,AtmosphereGrid.MAX_STORED_AMOUNT), kinetics);
+    }
+
+    boolean matches(BlockState block) {
+        if (!blocks.contains(block.getBlock()) && tags.stream().noneMatch(block::is)) return false;
+        for (var e : state.entrySet()) {
+            var property = block.getBlock().getStateDefinition().getProperty(e.getKey());
+            if (property == null || !e.getValue().contains(value(block, property))) return false;
+        }
+        return true;
+    }
+
+    private static <T extends Comparable<T>> String value(BlockState state, Property<T> property) {
+        return property.getName(state.getValue(property));
+    }
+
+    int multiplier(BlockState block) {
+        if (multiplier.isEmpty()) return 1;
+        var p = block.getBlock().getStateDefinition().getProperty(multiplier);
+        return p != null && block.getValue(p) instanceof Integer count ? Math.max(0,count) : 0;
+    }
+}

@@ -1,0 +1,13 @@
+{
+  "on": "ongoing",
+  "blocks": [
+    "minecraft:torch",
+    "minecraft:wall_torch",
+    "minecraft:soul_torch",
+    "minecraft:soul_wall_torch"
+  ],
+  "material": "dynamicatmosphere:smoke",
+  "placement": "above",
+  "amount": 2,
+  "check_interval_ticks": 300
+}

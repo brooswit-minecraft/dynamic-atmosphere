@@ -1,0 +1,10 @@
+{
+  "on": "ongoing",
+  "blocks": [
+    "minecraft:lava"
+  ],
+  "material": "dynamicatmosphere:smoke",
+  "placement": "above",
+  "amount": 4,
+  "check_interval_ticks": 300
+}

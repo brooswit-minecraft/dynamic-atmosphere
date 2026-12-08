@@ -151,7 +151,8 @@ final class ForgeAtmospherePrototype {
     private final Map<ChunkKey, CachedChunkCells<AtmosphereSyncPlanner.Cell>> chunkCellCache = new HashMap<>();
     private final AtmosphereGrid<ResourceKey<Level>> smokeGrid =
         new AtmosphereGrid<>(SmokeGridLayout::nextSimulationTick);
-    private final AtmosphereProducerSchedule<ChunkKey> smokeProducerSchedule = new AtmosphereProducerSchedule<>();
+    private final List<RecurringSourcePass> recurringPasses = new ArrayList<>();
+    private int nextRecurringPass;
     private final SmokeSyncPlanner<UUID, ResourceKey<Level>> smokeSyncPlanner =
         new SmokeSyncPlanner<>(SmokeGridPayload.MAX_CELLS_PER_PAYLOAD);
     private final PacedSyncQueue<UUID, SmokeSyncPlanner.Update<ResourceKey<Level>>> smokeSyncQueue =
@@ -204,7 +205,7 @@ final class ForgeAtmospherePrototype {
     /** MINECRAFT-435: same resumable-across-ticks shape as {@link #portalScanProgress}, for glowstone. */
     private final Map<ChunkKey, Integer> glowstoneScanCursor = new HashMap<>();
     /** MINECRAFT-435: same resumable-across-ticks shape as {@link #portalScanProgress}, for fire/smoke. */
-    private final Map<ChunkKey, Integer> fireScanCursor = new HashMap<>();
+
     /**
      * MINECRAFT-435: a finite, persisted-per-chunk queue of Nether portal positions still owed an
      * Obsidian Powder emission from the most recently completed scan -- populated once a scan
@@ -267,6 +268,16 @@ final class ForgeAtmospherePrototype {
         }
         naturalSpawns.clear();
         packRules.configure(snapshot,serverTicks);
+        recurringPasses.clear();
+        nextRecurringPass = 0;
+        var passes = new LinkedHashMap<Integer,RecurringSourcePass>();
+        var mods = net.neoforged.fml.ModList.get();
+        for (var rule : snapshot.recurring()) {
+            if (rule.kinetics() != null && (mods == null || !mods.isLoaded("create"))) continue;
+            var pass = passes.computeIfAbsent(rule.interval(), RecurringSourcePass::new);
+            (rule.kinetics() == null ? pass.burning : pass.kinetic).add(rule);
+        }
+        recurringPasses.addAll(passes.values());
         for (var entry : chunks.entrySet()) {
             var state=entry.getValue();
             state.materialReadable.retainAll(active);
@@ -595,9 +606,7 @@ final class ForgeAtmospherePrototype {
         if (serverTicks % tuning().vapor().producerIntervalTicks() == 0) {
             beginProducerCycle();
         }
-        if (serverTicks % tuning().smoke().producerIntervalTicks() == 0) {
-            beginSmokeProducerCycle();
-        }
+        beginRecurringCycles();
         beginMaterialProducerCyclesIfDue();
         processProducerChunks(server);
         processSmokeProducerChunks(server);
@@ -749,13 +758,13 @@ final class ForgeAtmospherePrototype {
         portalScanCache.clear();
         portalScanProgress.clear();
         glowstoneScanCursor.clear();
-        fireScanCursor.clear();
+
         obsidianPortalEmissionQueue.clear();
         materialHookProgress.values().forEach(Map::clear);
         portalTransferSink.clearAllPendingWork();
         producerSchedule.clear();
         fanSchedule.clear();
-        smokeProducerSchedule.clear();
+        recurringPasses.clear();
         materialProducerSchedules.values().forEach(AtmosphereProducerSchedule::clear);
         for (AtmosphereMaterial material : AtmosphereMaterial.values()) {
             nextMaterialProducerTicks.put(material, material.nextProducerTick(0));
@@ -825,7 +834,7 @@ final class ForgeAtmospherePrototype {
             () -> packRules.clearGeneration(true),
             producerSchedule::clear,
             fanSchedule::clear,
-            smokeProducerSchedule::clear,
+            () -> recurringPasses.forEach(RecurringSourcePass::clear),
             () -> materialProducerSchedules.values().forEach(AtmosphereProducerSchedule::clear),
             syncPlanner::clear,
             syncQueue::clear,
@@ -943,7 +952,7 @@ final class ForgeAtmospherePrototype {
                 + ", emissions=" + smokeEmissions
                 + ", producerChecks=" + smokeProducerChecks
                 + ", producerCycles=" + smokeProducerCycles
-                + ", producerBacklog=" + smokeProducerSchedule.pending()
+                + ", producerBacklog=" + recurringPasses.stream().mapToInt(p -> p.schedule.pending()).sum()
                 + ", payloads=" + smokePayloadsSent), false);
         return 1;
     }
@@ -1001,25 +1010,32 @@ final class ForgeAtmospherePrototype {
         }
     }
 
-    private void beginSmokeProducerCycle() {
-        List<ChunkKey> loaded = chunks.entrySet().stream()
-            .filter(entry -> entry.getValue().smokeReadable)
-            .map(Map.Entry::getKey)
-            .sorted(Comparator.comparing((ChunkKey key) -> key.dimension().location().toString())
-                .thenComparingInt(ChunkKey::x)
-                .thenComparingInt(ChunkKey::z))
-            .toList();
-        if (smokeProducerSchedule.beginCycle(loaded)) smokeProducerCycles++;
+    private void beginRecurringCycles() {
+        for (var pass : recurringPasses) {
+            int interval = pass.interval == 0 ? tuning().runtime().producerIntervalTicks() : pass.interval;
+            if (serverTicks % interval == 0 && pass.schedule.beginCycle(chunks.keySet())) smokeProducerCycles++;
+        }
     }
 
     private void processSmokeProducerChunks(MinecraftServer server) {
-        for (ChunkKey key : smokeProducerSchedule.poll(tuning().runtime().maxSmokeProducerChunksPerTick(),
-            candidate -> {
-                boolean active = isSmokeProducerChunkActive(server, candidate);
-                if (!active) clearScanCursors(candidate);
-                return active;
-            })) {
-            if (!sampleFireSmoke(server, key)) smokeProducerSchedule.requeue(key);
+        int idle = 0;
+        int budget = tuning().runtime().maxSmokeProducerChunksPerTick();
+        while (idle < recurringPasses.size() && budget > 0) {
+            var pass = recurringPasses.get(nextRecurringPass);
+            nextRecurringPass = (nextRecurringPass + 1) % recurringPasses.size();
+            if (pass.schedule.pending() == 0) { idle++; continue; }
+            idle = 0;
+            budget--;
+            for (var key : pass.schedule.poll(1, candidate -> true)) {
+                var level = server.getLevel(key.dimension());
+                var state = chunks.get(key);
+                if (level == null || state == null || level.getChunkSource().getChunkNow(key.x(), key.z()) != state.chunk) {
+                    pass.cursors.remove(key);
+                    continue;
+                }
+                smokeProducerChecks++;
+                pass.visit(this, level, state.chunk, key, tuning().runtime().maxScanSectionsPerCall());
+            }
         }
     }
 
@@ -1032,18 +1048,11 @@ final class ForgeAtmospherePrototype {
      */
     private void clearScanCursors(ChunkKey key) {
         glowstoneScanCursor.remove(key);
-        fireScanCursor.remove(key);
+        recurringPasses.forEach(p -> p.cursors.remove(key));
         portalScanProgress.remove(key);
         obsidianPortalEmissionQueue.remove(key);
         materialHookProgress.values().forEach(progress -> progress.remove(key));
         portalTransferSink.clearPendingWork(key.dimension(), ChunkPos.asLong(key.x(), key.z()));
-    }
-
-    private boolean isSmokeProducerChunkActive(MinecraftServer server, ChunkKey key) {
-        ServerLevel level = server.getLevel(key.dimension());
-        ChunkState state = chunks.get(key);
-        return level != null && state != null && state.smokeReadable
-            && level.getChunkSource().getChunkNow(key.x(), key.z()) == state.chunk;
     }
 
     private void beginMaterialProducerCyclesIfDue() {
@@ -1399,30 +1408,6 @@ final class ForgeAtmospherePrototype {
      * later call instead of scanning them all synchronously. Returns {@code true} once this
      * chunk's scan is exhausted for this visit.
      */
-    private boolean sampleFireSmoke(MinecraftServer server, ChunkKey key) {
-        ServerLevel level = server.getLevel(key.dimension());
-        ChunkState state = chunks.get(key);
-        if (level == null || state == null || !state.smokeReadable) return true;
-        smokeProducerChecks++;
-        int fromSection = fireScanCursor.getOrDefault(key, 0);
-        var source = LevelChunkSectionSource.of(state.chunk, block -> ForgeSmokeGameplay.sourceAmount(block) > 0);
-        var result = BoundedChunkScanner.scan(source, fromSection, tuning().runtime().maxScanSectionsPerCall(),
-            block -> ForgeSmokeGameplay.sourceAmount(block) > 0,
-            (sectionIndex, blockIndex, blockState) -> {
-                int amount = ForgeSmokeGameplay.sourceAmount(blockState);
-                BlockPos fire = LevelChunkSectionSource.positionOf(state.chunk, sectionIndex, blockIndex);
-                var smokeCell = smokeCellKey(level, fire.above());
-                int capacity = smokeCapacityAt(level, smokeCell);
-                if (capacity > 0 && smokeGrid.emit(smokeCell, amount, serverTicks, capacity)) smokeEmissions++;
-            });
-        if (result.exhausted()) {
-            fireScanCursor.remove(key);
-            return true;
-        }
-        fireScanCursor.put(key, result.nextSection());
-        return false;
-    }
-
     private void drainWaterTransitions(MinecraftServer server) {
         for (var entry : AtmosphereWaterTransitions.drain().entrySet()) {
             var key = entry.getKey();

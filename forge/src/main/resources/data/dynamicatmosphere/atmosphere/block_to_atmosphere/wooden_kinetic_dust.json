@@ -1,0 +1,23 @@
+{
+  "on": "create_rotation",
+  "block": "#dynamicatmosphere:wooden_kinetics",
+  "material": "dynamicatmosphere:dust",
+  "placement": "at_block",
+  "check_interval_ticks": 300,
+  "chance_per_check": 1,
+  "min_abs_rpm": 0,
+  "stress_curve": [
+    {
+      "load": 0,
+      "amount": 0.25
+    },
+    {
+      "load": 0.5,
+      "amount": 1.125
+    },
+    {
+      "load": 1,
+      "amount": 2
+    }
+  ]
+}

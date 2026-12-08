@@ -1,0 +1,13 @@
+{
+  "on": "ongoing",
+  "blocks": [
+    "#minecraft:candle_cakes"
+  ],
+  "material": "dynamicatmosphere:smoke",
+  "placement": "above",
+  "amount": 2,
+  "check_interval_ticks": 300,
+  "state": {
+    "lit": true
+  }
+}

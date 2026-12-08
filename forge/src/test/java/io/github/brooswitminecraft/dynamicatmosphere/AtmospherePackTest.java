@@ -41,12 +41,18 @@ class AtmospherePackTest {
             assertEquals(16, sandDust.amount());
             assertEquals(EnumSet.allOf(AtmospherePack.Family.class), snapshot.rules().stream()
                 .map(AtmospherePack.Rule::family).collect(java.util.stream.Collectors.toSet()));
-            var hive = snapshot.rules().stream().filter(r -> r.id().getPath().equals("beehive_state_changed_pollen"))
-                .findFirst().orElseThrow();
-            var emptyHive = net.minecraft.world.level.block.Blocks.BEEHIVE.defaultBlockState();
-            var fullHive = emptyHive.setValue(net.minecraft.world.level.block.BeehiveBlock.HONEY_LEVEL, 5);
-            assertFalse(hive.matchesState(emptyHive));
-            assertTrue(hive.matchesState(fullHive));
+            var wear = snapshot.recurring().stream().filter(r -> r.kinetics() != null).findFirst().orElseThrow();
+            assertEquals(300, wear.interval());
+            assertEquals(.25, wear.kinetics().yield(32, 0, 100));
+            assertEquals(1.125, wear.kinetics().yield(-32, 50, 100));
+            assertEquals(2, wear.kinetics().yield(32, 100, 100));
+            assertEquals(0, wear.kinetics().yield(0, 100, 100));
+            var burning = snapshot.recurring().stream().filter(r -> r.blocks().contains(
+                net.minecraft.world.level.block.Blocks.FURNACE)).findFirst().orElseThrow();
+            var furnace = net.minecraft.world.level.block.Blocks.FURNACE.defaultBlockState();
+            assertFalse(burning.matches(furnace));
+            assertTrue(burning.matches(furnace.setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.LIT, true)));
+            assertEquals(20, burning.amount());
             var ash = snapshot.rules().stream().filter(r -> r.id().getPath().equals("smoke_ash_layer"))
                 .findFirst().orElseThrow();
             assertEquals("dynamicatmosphere:ash_layer", ash.target().toString());
