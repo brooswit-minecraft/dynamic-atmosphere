@@ -3,7 +3,7 @@ package io.github.brooswitminecraft.dynamicatmosphere;
 import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.Test;
 
-import java.util.EnumMap;
+
 import java.util.List;
 import java.util.Map;
 
@@ -35,7 +35,7 @@ class MaterialChunkDataBatchMergeTest {
     @Test
     void multipleDirtyMaterialsInOneChunkProduceOneMergedSnapshot() {
         Map<AtmosphereMaterial, MaterialChunkData.StoredMaterial> previous = Map.of();
-        Map<AtmosphereMaterial, List<MaterialChunkData.Cell>> updates = new EnumMap<>(AtmosphereMaterial.class);
+        Map<AtmosphereMaterial, List<MaterialChunkData.Cell>> updates = new java.util.LinkedHashMap<>();
         updates.put(A, List.of(cell(A, 10)));
         updates.put(B, List.of(cell(B, 20)));
 
@@ -53,7 +53,7 @@ class MaterialChunkDataBatchMergeTest {
         var unrelated = new MaterialChunkData.StoredMaterial(List.of(cell(C, 99)), null);
         Map<AtmosphereMaterial, MaterialChunkData.StoredMaterial> previous =
             Map.of(A, new MaterialChunkData.StoredMaterial(List.of(cell(A, 5)), null), C, unrelated);
-        Map<AtmosphereMaterial, List<MaterialChunkData.Cell>> updates = new EnumMap<>(AtmosphereMaterial.class);
+        Map<AtmosphereMaterial, List<MaterialChunkData.Cell>> updates = new java.util.LinkedHashMap<>();
         updates.put(A, List.of(cell(A, 7)));
 
         var merge = MaterialChunkData.mergeBatch(previous, updates, 0, 0, -64, 320);
@@ -81,7 +81,7 @@ class MaterialChunkDataBatchMergeTest {
     void mixedBatchLeavesTheUnchangedMaterialAloneWhileApplyingTheChangedOne() {
         var unchangedStored = new MaterialChunkData.StoredMaterial(List.of(cell(A, 5)), null);
         Map<AtmosphereMaterial, MaterialChunkData.StoredMaterial> previous = Map.of(A, unchangedStored);
-        Map<AtmosphereMaterial, List<MaterialChunkData.Cell>> updates = new EnumMap<>(AtmosphereMaterial.class);
+        Map<AtmosphereMaterial, List<MaterialChunkData.Cell>> updates = new java.util.LinkedHashMap<>();
         updates.put(A, List.of(cell(A, 5))); // unchanged
         updates.put(B, List.of(cell(B, 30))); // new
 
@@ -116,7 +116,7 @@ class MaterialChunkDataBatchMergeTest {
         corruptTag.putString("bogus", "data");
         var corrupt = new MaterialChunkData.StoredMaterial(List.of(), corruptTag.copy());
         Map<AtmosphereMaterial, MaterialChunkData.StoredMaterial> previous = Map.of(A, corrupt);
-        Map<AtmosphereMaterial, List<MaterialChunkData.Cell>> updates = new EnumMap<>(AtmosphereMaterial.class);
+        Map<AtmosphereMaterial, List<MaterialChunkData.Cell>> updates = new java.util.LinkedHashMap<>();
         updates.put(A, List.of(cell(A, 11))); // must be refused
         updates.put(B, List.of(cell(B, 42))); // must still succeed
 
@@ -141,7 +141,7 @@ class MaterialChunkDataBatchMergeTest {
         // Old incarnation: dirty in two materials, flushed via one batch (as ensureImported does
         // before swapping in the replacement ChunkState).
         Map<AtmosphereMaterial, MaterialChunkData.StoredMaterial> oldPrevious = Map.of();
-        Map<AtmosphereMaterial, List<MaterialChunkData.Cell>> oldUpdates = new EnumMap<>(AtmosphereMaterial.class);
+        Map<AtmosphereMaterial, List<MaterialChunkData.Cell>> oldUpdates = new java.util.LinkedHashMap<>();
         oldUpdates.put(A, List.of(cell(A, 15)));
         oldUpdates.put(B, List.of(cell(B, 25)));
         var oldFlush = MaterialChunkData.mergeBatch(oldPrevious, oldUpdates, 0, 0, -64, 320);

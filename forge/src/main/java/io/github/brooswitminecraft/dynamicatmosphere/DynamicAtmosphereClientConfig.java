@@ -22,6 +22,8 @@ public final class DynamicAtmosphereClientConfig {
     private static final BooleanOption ENABLED;
     private static final IntOption SLICES_PER_BASE_CELL;
     private static final IntOption TRANSITION_TICKS;
+    private static final IntOption CACHE_SAVE_INTERVAL;
+    public static int cacheSaveIntervalTicks() { return CACHE_SAVE_INTERVAL.get(); }
     private static final IntOption SELECTION_WORK;
     private static final IntOption SLICES_PER_BATCH;
     private static final DoubleOption MAX_DISTANCE_MULTIPLIER;
@@ -64,6 +66,7 @@ public final class DynamicAtmosphereClientConfig {
         builder.push("rendering");
         ENABLED = bool(builder, "enabled", true);
         SLICES_PER_BASE_CELL = integer(builder, "slicesPerBaseCell", 4, 1, 64);
+        CACHE_SAVE_INTERVAL = integer(builder, "cacheSaveIntervalTicks", 200, 1, Integer.MAX_VALUE);
         TRANSITION_TICKS = integer(builder, "transitionTicks", 10, 0, 1200);
         SELECTION_WORK = integer(builder, "selectionWorkPerTick", 4096, 1, 1_000_000);
         SLICES_PER_BATCH = integer(builder, "slicesPerBatch", 4096, 1, 1_000_000);

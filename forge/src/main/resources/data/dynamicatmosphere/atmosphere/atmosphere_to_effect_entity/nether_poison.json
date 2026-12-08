@@ -1,0 +1,6 @@
+{
+  "material": "dynamicatmosphere:nether_gas",
+  "effect": "minecraft:poison",
+  "min_fullness": 0.5,
+  "duration_ticks": 100
+}

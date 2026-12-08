@@ -1,0 +1,7 @@
+{
+  "material": "dynamicatmosphere:exhaust",
+  "entity": "minecraft:creeper",
+  "check_interval_ticks": 1,
+  "chance_per_check": 0.0625,
+  "amount": 1
+}

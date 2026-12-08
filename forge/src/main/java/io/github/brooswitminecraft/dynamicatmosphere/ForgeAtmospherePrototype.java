@@ -36,8 +36,8 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import java.util.Comparator;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.EnumMap;
-import java.util.EnumSet;
+
+
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -227,11 +227,90 @@ final class ForgeAtmospherePrototype {
         createMaterialHookProgress();
 
     private static Map<AtmosphereMaterial, Map<ChunkKey, boolean[]>> createMaterialHookProgress() {
-        var progress = new EnumMap<AtmosphereMaterial, Map<ChunkKey, boolean[]>>(AtmosphereMaterial.class);
+        var progress = new java.util.LinkedHashMap<AtmosphereMaterial, Map<ChunkKey, boolean[]>>();
         for (AtmosphereMaterial material : AtmosphereMaterial.values()) {
             progress.put(material, new HashMap<>());
         }
         return progress;
+    }
+
+    final AtmosphereRuleRunner packRules = new AtmosphereRuleRunner(this);
+
+    void installPack(AtmospherePack.Snapshot snapshot) {
+        flushMaterialDirtyChunks();
+        var active = new LinkedHashSet<>(AtmosphereMaterial.BUILT_INS);
+        for (String id : snapshot.materials().keySet()) {
+            if (!id.equals("dynamicatmosphere:smoke") && !id.equals("dynamicatmosphere:vapor"))
+                active.add(AtmosphereMaterial.fromId(id));
+        }
+        var added = new LinkedHashSet<>(active);
+        added.removeAll(materialGrids.keySet());
+        AtmosphereMaterial.activate(List.copyOf(active));
+        AtmospherePack.current = snapshot;
+        for (Map<AtmosphereMaterial, ?> map : List.<Map<AtmosphereMaterial, ?>>of(materialGrids,
+            materialSyncPlanners, materialSyncQueues, pendingMaterialFullSnapshot, materialChunkCellCaches,
+            materialProducerHooks, materialProducerSchedules, nextMaterialProducerTicks, materialHookProgress))
+            map.keySet().retainAll(active);
+        for (var m : added) {
+            materialGrids.put(m,new AtmosphereGrid<>(m::nextSimulationTick));
+            materialSyncPlanners.put(m,new SmokeSyncPlanner<>(MaterialGridPayload.MAX_CELLS_PER_PAYLOAD,m::chunkCoordinate));
+            materialSyncQueues.put(m,new PacedSyncQueue<>(ForgeAtmospherePrototype::operationWeight,
+                SmokeSyncPlanner.Update::reset,ForgeAtmospherePrototype::splitSmokeUpdate));
+            pendingMaterialFullSnapshot.put(m,new HashSet<>());
+            materialChunkCellCaches.put(m,new HashMap<>());
+            materialProducerHooks.put(m,new ArrayList<>());
+            materialProducerSchedules.put(m,new AtmosphereProducerSchedule<>());
+            nextMaterialProducerTicks.put(m,m.nextProducerTick(serverTicks));
+            materialHookProgress.put(m,new HashMap<>());
+        }
+        packRules.configure(snapshot,serverTicks);
+        for (var entry : chunks.entrySet()) {
+            var state=entry.getValue();
+            state.materialReadable.retainAll(active);
+            state.materialCells.keySet().retainAll(active);
+            state.materialAmountRevisions.keySet().retainAll(active);
+            for (var m : added) {
+                var cells = new LinkedHashMap<AtmosphereGrid.CellKey<ResourceKey<Level>>, MaterialChunkData.Cell>();
+                state.materialCells.put(m,cells);
+                try {
+                    reimportMaterialCells(materialGrids.get(m),entry.getKey().dimension(),state.chunk,m,null,cells,serverTicks);
+                    state.materialReadable.add(m);
+                } catch (IllegalStateException ex) {
+                    LOGGER.warn("Preserving unreadable {} in {}",m.key(),state.chunk.getPos(),ex);
+                }
+            }
+            packRules.chunk(entry.getKey(),true);
+        }
+        grid.observeMembership((key,addedCell) -> packRules.cell("dynamicatmosphere:vapor",key,addedCell));
+        smokeGrid.observeMembership((key,addedCell) -> packRules.cell("dynamicatmosphere:smoke",key,addedCell));
+        materialGrids.forEach((m,g) -> g.observeMembership((key,addedCell) -> packRules.cell(m.key(),key,addedCell)));
+    }
+
+    boolean emitPack(ServerLevel level, BlockPos pos, String material, int amount) {
+        return switch (material) {
+            case "dynamicatmosphere:vapor" -> emitVapor(level,pos,amount);
+            case "dynamicatmosphere:smoke" -> emitSmoke(level,pos,amount);
+            default -> emitMaterial(level,AtmosphereMaterial.fromId(material),pos,amount);
+        };
+    }
+
+    void applyCellRule(ServerLevel level, AtmosphereGrid.CellKey<ResourceKey<Level>> key,AtmospherePack.Rule rule) {
+        var target = switch(rule.material()) {
+            case "dynamicatmosphere:vapor" -> grid;
+            case "dynamicatmosphere:smoke" -> smokeGrid;
+            default -> materialGrids.get(AtmosphereMaterial.fromId(rule.material()));
+        };
+        var cell = target.get(key);
+        if (cell == null || level.getChunkSource().getChunkNow(Math.floorDiv(key.x(),4),Math.floorDiv(key.z(),4))==null) return;
+        int capacity = target == grid ? capacityAt(level,key) : target == smokeGrid ? smokeCapacityAt(level,key)
+            : materialCapacityAt(level,AtmosphereMaterial.fromId(rule.material()),key);
+        int cost = Math.max(rule.cost(),(int)Math.round(rule.capacityCost()*capacity));
+        if (capacity<=0 || (double)cell.amount()/capacity < rule.threshold() || cell.amount()<cost) return;
+        if (rule.chance()<1 && level.random.nextDouble()>=rule.chance()) return;
+        var origin = new BlockPos(key.x()*4,key.y()*4,key.z()*4);
+        if (cost>0) target.set(key,cell.amount()-cost,serverTicks,capacity);
+        if (!AtmosphereRuleRunner.perform(level,origin,rule) && cost>0)
+            target.emit(key,cost,serverTicks,capacity);
     }
 
     ForgeAtmospherePrototype() {
@@ -254,7 +333,7 @@ final class ForgeAtmospherePrototype {
             slimeGameplay.onLoadedChunkProducerCheck(level, chunk);
             return true;
         });
-        registerMaterialProducer(AtmosphereMaterial.NETHER_GAS, this::sampleNetherGasAmbient);
+
         registerMaterialProducer(AtmosphereMaterial.NETHER_GAS, this::sampleNetherGasPortalTransfer);
         registerMaterialProducer(AtmosphereMaterial.GLOW_GAS, this::sampleGlowGasChunk);
         registerMaterialProducer(AtmosphereMaterial.NETHER_FOG, (level, chunk) -> {
@@ -264,7 +343,7 @@ final class ForgeAtmospherePrototype {
     }
 
     private static Map<AtmosphereMaterial, AtmosphereGrid<ResourceKey<Level>>> createMaterialGrids() {
-        var grids = new EnumMap<AtmosphereMaterial, AtmosphereGrid<ResourceKey<Level>>>(AtmosphereMaterial.class);
+        var grids = new java.util.LinkedHashMap<AtmosphereMaterial, AtmosphereGrid<ResourceKey<Level>>>();
         for (AtmosphereMaterial material : AtmosphereMaterial.values()) {
             grids.put(material, new AtmosphereGrid<>(material::nextSimulationTick));
         }
@@ -272,8 +351,8 @@ final class ForgeAtmospherePrototype {
     }
 
     private static Map<AtmosphereMaterial, SmokeSyncPlanner<UUID, ResourceKey<Level>>> createMaterialSyncPlanners() {
-        var planners = new EnumMap<AtmosphereMaterial,
-            SmokeSyncPlanner<UUID, ResourceKey<Level>>>(AtmosphereMaterial.class);
+        var planners = new java.util.LinkedHashMap<AtmosphereMaterial,
+            SmokeSyncPlanner<UUID, ResourceKey<Level>>>();
         for (AtmosphereMaterial material : AtmosphereMaterial.values()) {
             planners.put(material, new SmokeSyncPlanner<>(
                 MaterialGridPayload.MAX_CELLS_PER_PAYLOAD, material::chunkCoordinate));
@@ -283,8 +362,8 @@ final class ForgeAtmospherePrototype {
 
     private static Map<AtmosphereMaterial, PacedSyncQueue<UUID, SmokeSyncPlanner.Update<ResourceKey<Level>>>>
     createMaterialSyncQueues() {
-        var queues = new EnumMap<AtmosphereMaterial,
-            PacedSyncQueue<UUID, SmokeSyncPlanner.Update<ResourceKey<Level>>>>(AtmosphereMaterial.class);
+        var queues = new java.util.LinkedHashMap<AtmosphereMaterial,
+            PacedSyncQueue<UUID, SmokeSyncPlanner.Update<ResourceKey<Level>>>>();
         for (AtmosphereMaterial material : AtmosphereMaterial.values()) {
             queues.put(material, new PacedSyncQueue<>(
                 ForgeAtmospherePrototype::operationWeight, SmokeSyncPlanner.Update::reset,
@@ -294,7 +373,7 @@ final class ForgeAtmospherePrototype {
     }
 
     private static Map<AtmosphereMaterial, Set<UUID>> createMaterialPendingFullSnapshots() {
-        var sets = new EnumMap<AtmosphereMaterial, Set<UUID>>(AtmosphereMaterial.class);
+        var sets = new java.util.LinkedHashMap<AtmosphereMaterial, Set<UUID>>();
         for (AtmosphereMaterial material : AtmosphereMaterial.values()) {
             sets.put(material, new HashSet<>());
         }
@@ -303,8 +382,8 @@ final class ForgeAtmospherePrototype {
 
     private static Map<AtmosphereMaterial, Map<ChunkKey, CachedChunkCells<SmokeSyncPlanner.Cell>>>
     createMaterialChunkCellCaches() {
-        var caches = new EnumMap<AtmosphereMaterial,
-            Map<ChunkKey, CachedChunkCells<SmokeSyncPlanner.Cell>>>(AtmosphereMaterial.class);
+        var caches = new java.util.LinkedHashMap<AtmosphereMaterial,
+            Map<ChunkKey, CachedChunkCells<SmokeSyncPlanner.Cell>>>();
         for (AtmosphereMaterial material : AtmosphereMaterial.values()) {
             caches.put(material, new HashMap<>());
         }
@@ -386,8 +465,7 @@ final class ForgeAtmospherePrototype {
     }
 
     private static Map<AtmosphereMaterial, AtmosphereProducerSchedule<ChunkKey>> createMaterialProducerSchedules() {
-        var schedules = new EnumMap<AtmosphereMaterial, AtmosphereProducerSchedule<ChunkKey>>(
-            AtmosphereMaterial.class);
+        var schedules = new java.util.LinkedHashMap<AtmosphereMaterial, AtmosphereProducerSchedule<ChunkKey>>();
         for (AtmosphereMaterial material : AtmosphereMaterial.values()) {
             schedules.put(material, new AtmosphereProducerSchedule<>());
         }
@@ -395,7 +473,7 @@ final class ForgeAtmospherePrototype {
     }
 
     private static Map<AtmosphereMaterial, List<AtmosphereMaterialProducer>> createMaterialProducerHooks() {
-        var hooks = new EnumMap<AtmosphereMaterial, List<AtmosphereMaterialProducer>>(AtmosphereMaterial.class);
+        var hooks = new java.util.LinkedHashMap<AtmosphereMaterial, List<AtmosphereMaterialProducer>>();
         for (AtmosphereMaterial material : AtmosphereMaterial.values()) {
             hooks.put(material, new ArrayList<>());
         }
@@ -403,7 +481,7 @@ final class ForgeAtmospherePrototype {
     }
 
     private static Map<AtmosphereMaterial, Long> createMaterialProducerTicks() {
-        var ticks = new EnumMap<AtmosphereMaterial, Long>(AtmosphereMaterial.class);
+        var ticks = new java.util.LinkedHashMap<AtmosphereMaterial, Long>();
         for (AtmosphereMaterial material : AtmosphereMaterial.values()) {
             ticks.put(material, material.nextProducerTick(0));
         }
@@ -464,6 +542,7 @@ final class ForgeAtmospherePrototype {
         sourcesProcessed = 0;
         workRemaining = false;
         searchLimited = false;
+        packRules.tick(server,serverTicks);
         processFans(server);
         advanceSimulation(server);
         advanceSmokeSimulation(server);
@@ -507,6 +586,7 @@ final class ForgeAtmospherePrototype {
                     flushSmokeDirtyChunks();
                     flushMaterialDirtyChunks();
                     chunks.remove(key);
+                    packRules.chunk(key,false);
                     state.cells.keySet().forEach(grid::remove);
                     state.smokeCells.keySet().forEach(smokeGrid::remove);
                     for (AtmosphereMaterial material : AtmosphereMaterial.values()) {
@@ -588,6 +668,7 @@ final class ForgeAtmospherePrototype {
             materialGrid.drainDirtyKeys();
         });
         chunks.clear();
+        packRules.configure(new AtmospherePack.Snapshot(Map.of(),List.of()),0);
         pendingLoads.clear();
         portalScanCache.clear();
         portalScanProgress.clear();
@@ -1305,7 +1386,7 @@ final class ForgeAtmospherePrototype {
             AtmosphereGrid.CellKey<ResourceKey<Level>>> canTransfer =
                 (source, destination) -> canTransferDown(server, source, destination, false);
         var spread = grid.spread(serverTicks, capacityAt, key -> {
-            applyPreferredHeightDrift(server, grid, key, AtmosphereGrid.CELL_SIZE, this::vaporHome, capacityAt, canTransfer);
+            applyPreferredHeightDrift(server, grid, key, AtmosphereGrid.CELL_SIZE, level -> AtmospherePack.home("dynamicatmosphere:vapor",vaporHome(level),level), capacityAt, canTransfer);
             if (!grid.gameplayDue(key, serverTicks, tuning().runtime().gameplayIntervalTicks())) return;
             growPlants(server.getLevel(key.dimension()), grid, key, AtmosphereGrid.CELL_SIZE, capacityAt);
             capacities.clear();
@@ -1393,7 +1474,7 @@ final class ForgeAtmospherePrototype {
                 (source, destination) -> canTransferDown(server, source, destination, true);
         var spread = smokeGrid.spread(serverTicks, capacityAt, key -> {
             applyPreferredHeightDrift(server, smokeGrid, key, SmokeGridLayout.CELL_SIZE,
-                level -> Math.clamp(tuning().smoke().preferredHeight(), level.getMinBuildHeight(), level.getMaxBuildHeight()),
+                level -> AtmospherePack.home("dynamicatmosphere:smoke",tuning().smoke().preferredHeight(),level),
                 capacityAt, canTransfer);
             if (!smokeGrid.gameplayDue(key, serverTicks, tuning().runtime().gameplayIntervalTicks())) return;
             ServerLevel level = server.getLevel(key.dimension());
@@ -1406,7 +1487,7 @@ final class ForgeAtmospherePrototype {
             var current = smokeGrid.get(key);
             if (used > 0 && current != null) smokeGrid.set(key,
                 Math.max(0, current.amount() - used), serverTicks, capacityAt.applyAsInt(key));
-            evaluateSmokeEvents(level, key, capacityAt.applyAsInt(key));
+
         }, key -> server.getLevel(key.dimension()) != null, canTransfer);
         materialMoved += spread.moved();
         blockedOverflow += spread.blockedOverflow();
@@ -1459,10 +1540,6 @@ final class ForgeAtmospherePrototype {
                     }
                 }
                 if (material == AtmosphereMaterial.NETHER_GAS) {
-                    int size = material.cellSize();
-                    netherGasGameplay.processTurn(cellLevel, origin,
-                        () -> cellLevel.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,
-                            new net.minecraft.world.phys.AABB(origin).expandTowards(size - 1, size - 1, size - 1)));
                     dissipateHeavyGas(cellLevel, materialGrid, key, capacityAt);
                 }
                 if (material == AtmosphereMaterial.EXHAUST) {
@@ -2698,6 +2775,7 @@ final class ForgeAtmospherePrototype {
         }
         ChunkState state = new ChunkState(chunk, nextIncarnation++);
         chunks.put(key, state);
+        packRules.chunk(key,true);
         pendingLoads.remove(key, chunk);
         try {
             for (AtmosphereChunkData.Cell cell : ForgeAtmosphereStorage.read(chunk)) {
@@ -2881,7 +2959,7 @@ final class ForgeAtmospherePrototype {
                 chunks.get(touchedKey).bumpMaterialAmountRevision(material);
             }
             for (var entry : updates.entrySet()) {
-                perChunkUpdates.computeIfAbsent(entry.getKey(), unused -> new EnumMap<>(AtmosphereMaterial.class))
+                perChunkUpdates.computeIfAbsent(entry.getKey(), unused -> new java.util.LinkedHashMap<>())
                     .put(material, entry.getValue());
             }
         }
@@ -3012,7 +3090,7 @@ final class ForgeAtmospherePrototype {
         int vapor;
         int smoke;
         int unreadable;
-        final Map<AtmosphereMaterial, Integer> materials = new EnumMap<>(AtmosphereMaterial.class);
+        final Map<AtmosphereMaterial, Integer> materials = new java.util.LinkedHashMap<>();
     }
 
     private static final class ChunkState {
@@ -3021,8 +3099,8 @@ final class ForgeAtmospherePrototype {
         private final Map<AtmosphereGrid.CellKey<ResourceKey<Level>>, SmokeChunkData.Cell> smokeCells = new LinkedHashMap<>();
         private final Map<AtmosphereMaterial,
             Map<AtmosphereGrid.CellKey<ResourceKey<Level>>, MaterialChunkData.Cell>> materialCells =
-                new EnumMap<>(AtmosphereMaterial.class);
-        private final EnumSet<AtmosphereMaterial> materialReadable = EnumSet.allOf(AtmosphereMaterial.class);
+                new java.util.LinkedHashMap<>();
+        private final Set<AtmosphereMaterial> materialReadable = new HashSet<>(List.of(AtmosphereMaterial.values()));
         private boolean readable = true;
         private boolean smokeReadable = true;
         /**
@@ -3048,7 +3126,7 @@ final class ForgeAtmospherePrototype {
          */
         private long amountRevision;
         private long smokeAmountRevision;
-        private final Map<AtmosphereMaterial, Long> materialAmountRevisions = new EnumMap<>(AtmosphereMaterial.class);
+        private final Map<AtmosphereMaterial, Long> materialAmountRevisions = new java.util.LinkedHashMap<>();
 
         private ChunkState(LevelChunk chunk, long incarnation) {
             this.chunk = chunk;

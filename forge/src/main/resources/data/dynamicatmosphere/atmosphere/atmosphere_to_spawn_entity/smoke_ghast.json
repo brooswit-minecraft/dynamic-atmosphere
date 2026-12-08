@@ -1,0 +1,7 @@
+{
+  "material": "dynamicatmosphere:smoke",
+  "entity": "minecraft:ghast",
+  "min_fullness": 0.9,
+  "chance_per_check": 0.0001,
+  "cost_capacity_fraction": 0.2
+}

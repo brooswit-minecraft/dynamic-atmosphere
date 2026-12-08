@@ -18,7 +18,7 @@ import net.neoforged.neoforge.attachment.IAttachmentSerializer;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
 
-import java.util.EnumMap;
+
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -41,10 +41,11 @@ public final class ForgeMaterialStorage {
                     if (!(holder instanceof ChunkAccess chunk)) {
                         throw new IllegalArgumentException("material storage requires a chunk");
                     }
-                    var materials = new EnumMap<AtmosphereMaterial, MaterialChunkData.StoredMaterial>(AtmosphereMaterial.class);
-                    for (AtmosphereMaterial material : AtmosphereMaterial.values()) {
-                        if (!tag.contains(material.id(), Tag.TAG_COMPOUND)) continue;
-                        CompoundTag materialTag = tag.getCompound(material.id());
+                    var materials = new java.util.LinkedHashMap<AtmosphereMaterial, MaterialChunkData.StoredMaterial>();
+                    for (String storedId : tag.getAllKeys()) {
+                        AtmosphereMaterial material = AtmosphereMaterial.fromId(storedId);
+                        if (!tag.contains(storedId, Tag.TAG_COMPOUND)) continue;
+                        CompoundTag materialTag = tag.getCompound(storedId);
                         MaterialChunkData.StoredMaterial stored = MaterialChunkData.decodeStored(material,
                             chunk.getPos().x, chunk.getPos().z, chunk.getMinBuildHeight(),
                             chunk.getMaxBuildHeight(), materialTag);
@@ -130,7 +131,7 @@ public final class ForgeMaterialStorage {
             chunk.getPos().z, chunk.getMinBuildHeight(), chunk.getMaxBuildHeight(), cells);
         if ((oldMaterial == null && validated.isEmpty())
             || (oldMaterial != null && oldMaterial.cells().equals(validated))) return;
-        var materials = new EnumMap<AtmosphereMaterial, MaterialChunkData.StoredMaterial>(AtmosphereMaterial.class);
+        var materials = new java.util.LinkedHashMap<AtmosphereMaterial, MaterialChunkData.StoredMaterial>();
         if (previous != null) materials.putAll(previous.materials());
         if (validated.isEmpty()) materials.remove(material);
         else materials.put(material, new MaterialChunkData.StoredMaterial(validated, null));
@@ -141,7 +142,7 @@ public final class ForgeMaterialStorage {
     /**
      * MINECRAFT-437: publishes every dirty material for one chunk as a single coherent snapshot,
      * reading the previous snapshot once, merging all of {@code updates} through
-     * {@link MaterialChunkData#mergeBatch} with exactly one {@link EnumMap} copy, and — only if
+     * {@link MaterialChunkData#mergeBatch} with exactly one {@link java.util.LinkedHashMap} copy, and — only if
      * something actually changed — issuing one {@code setData}/{@code setUnsaved} for the chunk,
      * instead of one per dirty material.
      *

@@ -93,7 +93,8 @@ public final class ExhaustGameplay {
     public void onEntityTick(EntityTickEvent.Post event) {
         if (!(event.getEntity() instanceof Mob mob) || !(mob.level() instanceof ServerLevel level)) return;
         DynamicAtmosphereServerConfig.Exhaust config = DynamicAtmosphereServerConfig.snapshot().exhaust();
-        int amount = passiveEmission(mob instanceof Creeper, level.random.nextDouble(), config.passiveEmission(),
+        if (mob instanceof Creeper) return; // Its production is defined by the creeper_exhaust datapack rule.
+        int amount = passiveEmission(false, level.random.nextDouble(), config.passiveEmission(),
             config.livingChanceDenominator(), config.creeperChanceDenominator());
         if (amount > 0) {
             DynamicAtmosphereMod.emitMaterial(level, AtmosphereMaterial.EXHAUST,

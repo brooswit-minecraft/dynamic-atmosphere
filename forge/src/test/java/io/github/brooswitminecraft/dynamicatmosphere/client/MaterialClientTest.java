@@ -23,7 +23,7 @@ class MaterialClientTest {
             .collect(java.util.stream.Collectors.toMap(
                 m -> m.id().toUpperCase(java.util.Locale.ROOT), m -> m.settings().cellSize()));
         var clientNames = java.util.Arrays.stream(AtmosphereRenderMaterial.values())
-            .map(Enum::name).collect(java.util.stream.Collectors.toSet());
+            .map(AtmosphereRenderMaterial::name).collect(java.util.stream.Collectors.toSet());
         assertEquals(engineByName.keySet(), clientNames,
             "engine and client catalogs must name the exact same materials");
         for (var material : AtmosphereRenderMaterial.values()) {
@@ -33,7 +33,7 @@ class MaterialClientTest {
 
         var serverMaterials = io.github.brooswitminecraft.dynamicatmosphere.AtmosphereMaterial.values();
         var serverNames = java.util.Arrays.stream(serverMaterials)
-            .map(Enum::name).collect(java.util.stream.Collectors.toSet());
+            .map(io.github.brooswitminecraft.dynamicatmosphere.AtmosphereMaterial::name).collect(java.util.stream.Collectors.toSet());
         assertTrue(clientNames.containsAll(serverNames),
             "every server material must have a client counterpart");
         for (var material : serverMaterials) {
@@ -313,7 +313,7 @@ class MaterialClientTest {
 
     @Test
     void allSessionIdsKeepCoincidentCellsIndependent() {
-        var sessions = new java.util.EnumMap<AtmosphereRenderMaterial, MaterialClientSession>(AtmosphereRenderMaterial.class);
+        var sessions = new java.util.LinkedHashMap<AtmosphereRenderMaterial, MaterialClientSession>();
         for (var material : AtmosphereRenderMaterial.values()) {
             var session = new MaterialClientSession(material);
             session.world(DIMENSION);
@@ -384,7 +384,7 @@ class MaterialClientTest {
     @Test
     void allThreeCatalogsAgreeOnVoidGasByNameAndKeepItsPreRenamedOrdinal() {
         assertEquals("void_gas", io.github.brooswitminecraft.dynamicatmosphere.AtmosphereMaterial.VOID_GAS.id());
-        assertEquals(2, io.github.brooswitminecraft.dynamicatmosphere.AtmosphereMaterial.VOID_GAS.ordinal());
+        assertEquals("dynamicatmosphere:void_gas", io.github.brooswitminecraft.dynamicatmosphere.AtmosphereMaterial.VOID_GAS.key());
         assertEquals("void_gas",
             io.github.brooswitminecraft.dynamicatmosphere.engine.AtmosphericMaterials.VOID_GAS.id());
         assertEquals("void_gas", AtmosphereRenderMaterial.VOID_GAS.name().toLowerCase(java.util.Locale.ROOT));

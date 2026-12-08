@@ -1,6 +1,6 @@
 package io.github.brooswitminecraft.dynamicatmosphere.client;
 
-import java.util.EnumMap;
+
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -176,7 +176,7 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
         // state, never on slice position -- computed once per visible material (lazily, the
         // first time that material is drawn this frame) and reused for every slice of it,
         // instead of recomputing per slice.
-        private final Map<AtmosphereRenderMaterial, float[]> rgbByMaterial = new EnumMap<>(AtmosphereRenderMaterial.class);
+        private final Map<AtmosphereRenderMaterial, float[]> rgbByMaterial = new java.util.HashMap<>();
         private VertexConsumer vertices;
         private int slices;
         Batch(float[] fogColor, CelestialFrame celestial,
