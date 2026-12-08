@@ -37,6 +37,10 @@ record FluidExchange(int units, double minTemperature, double maxTemperature, do
 
     boolean matches(ServerLevel level, BlockPos pos) {
         double temperature = LocalTemperature.at(level,pos,dailyVariation);
+        return acceptsTemperature(temperature);
+    }
+
+    boolean acceptsTemperature(double temperature) {
         return temperature >= minTemperature && temperature <= maxTemperature;
     }
 

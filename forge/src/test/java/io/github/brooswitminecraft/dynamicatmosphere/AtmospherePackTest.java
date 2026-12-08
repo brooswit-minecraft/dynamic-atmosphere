@@ -44,6 +44,17 @@ class AtmospherePackTest {
             assertEquals(1.75,cold.exchange().temperature(2.0,18000),1e-9);
             assertEquals(0.70,cold.exchange().temperature(0.70,24000),1e-9);
 
+            // Normal, deep and warm vanilla oceans have a base climate temperature of 0.5.
+            var evaporation = warm.exchange();
+            int eligibleOceanTicks = 0;
+            for (long tick = 0; tick < 24000; tick++) {
+                if (evaporation.acceptsTemperature(evaporation.temperature(0.5,tick))) eligibleOceanTicks++;
+            }
+            assertTrue(eligibleOceanTicks > 6000 && eligibleOceanTicks < 12000);
+            assertTrue(evaporation.acceptsTemperature(evaporation.temperature(0.5,6000)));
+            assertFalse(evaporation.acceptsTemperature(evaporation.temperature(0.5,18000)));
+            assertFalse(evaporation.acceptsTemperature(evaporation.temperature(0.0,6000)));
+
             var water = net.minecraft.world.level.block.Blocks.WATER;
             var air = net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
             var liquid = air;
