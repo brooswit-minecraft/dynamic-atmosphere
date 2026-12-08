@@ -140,3 +140,7 @@ The full preset directory also contains sand dust, ocean and marsh mist, frost m
 | Dead entity → atmosphere | Strays leave frost, husks leave grit, blazes leave embers, phantoms leave wisps, guardians leave silt and shulkers leave afterglow. |
 | World event → atmosphere | Explosions kick up 24 units of dust alongside the existing smoke burst. |
 | Natural spawn | Cave breath, frost hollows, canyon grit and bog gas can increase existing natural spawn attempts for bats, strays, husks and slimes respectively. Each retains a base rate of 1. |
+
+### Smoke fallout
+
+Smoke at 12% fullness or above checks for ash deposition every 100 ticks. Each check has an 8% chance to try placing a layer in air within the smoke cell. The surface below must have a sturdy upper face. A successful placement spends 24 smoke units. The ash layer is one sixteenth of a block high, has no movement collision, and drops itself when broken. Edit `atmosphere/atmosphere_to_block/smoke_ash_layer.json` to tune the deposition. The block ID is `dynamicatmosphere:ash_layer`.

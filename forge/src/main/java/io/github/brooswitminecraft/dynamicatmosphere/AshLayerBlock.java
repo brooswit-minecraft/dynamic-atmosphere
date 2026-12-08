@@ -16,7 +16,7 @@ public final class AshLayerBlock extends CarpetBlock {
     }
 
     @Override
-    protected MapCodec<? extends CarpetBlock> codec() {
+    public MapCodec<? extends CarpetBlock> codec() {
         return CODEC;
     }
 

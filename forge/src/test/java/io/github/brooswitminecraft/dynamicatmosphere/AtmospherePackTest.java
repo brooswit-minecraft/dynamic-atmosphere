@@ -41,6 +41,11 @@ class AtmospherePackTest {
             assertEquals(16, sandDust.amount());
             assertEquals(EnumSet.allOf(AtmospherePack.Family.class), snapshot.rules().stream()
                 .map(AtmospherePack.Rule::family).collect(java.util.stream.Collectors.toSet()));
+            var ash = snapshot.rules().stream().filter(r -> r.id().getPath().equals("smoke_ash_layer"))
+                .findFirst().orElseThrow();
+            assertEquals("dynamicatmosphere:ash_layer", ash.target().toString());
+            assertEquals(AtmospherePack.Family.ATMOSPHERE_TO_BLOCK, ash.family());
+            assertEquals(24, ash.cost());
             var cold = snapshot.rules().stream().filter(r -> r.id().getPath().equals("cold_water")).findFirst().orElseThrow();
             var warm = snapshot.rules().stream().filter(r -> r.id().getPath().equals("warm_water")).findFirst().orElseThrow();
             assertEquals(10,cold.interval());

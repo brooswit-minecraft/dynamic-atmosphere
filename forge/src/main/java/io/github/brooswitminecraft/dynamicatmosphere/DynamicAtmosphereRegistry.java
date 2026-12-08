@@ -36,10 +36,17 @@ public final class DynamicAtmosphereRegistry {
         return BLOCKS.getEntries().stream().anyMatch(entry -> entry.getId().equals(id));
     }
 
+    private static void addCreativeItems(net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent event) {
+        if (event.getTabKey().equals(net.minecraft.world.item.CreativeModeTabs.NATURAL_BLOCKS)) {
+            event.accept(ASH_LAYER_ITEM.get());
+        }
+    }
+
     private DynamicAtmosphereRegistry() { }
 
     public static void register(IEventBus modEventBus) {
         BLOCKS.register(modEventBus);
         ITEMS.register(modEventBus);
+        modEventBus.addListener(DynamicAtmosphereRegistry::addCreativeItems);
     }
 }
