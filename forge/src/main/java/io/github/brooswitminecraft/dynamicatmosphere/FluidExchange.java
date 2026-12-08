@@ -32,14 +32,11 @@ record FluidExchange(int units, double minTemperature, double maxTemperature, do
     }
 
     double temperature(double biome, long dayTime) {
-        double phase = Math.floorMod(dayTime, 24000L) * (2 * Math.PI / 24000);
-        return biome + dailyVariation * Math.sin(phase);
+        return LocalTemperature.adjusted(biome,dayTime,dailyVariation);
     }
 
     boolean matches(ServerLevel level, BlockPos pos) {
-        double biome = level.getBiome(pos).value().getModifiedClimateSettings().temperature();
-        long time = level.dimensionType().fixedTime().orElse(level.getDayTime());
-        double temperature = temperature(biome,time);
+        double temperature = LocalTemperature.at(level,pos,dailyVariation);
         return temperature >= minTemperature && temperature <= maxTemperature;
     }
 

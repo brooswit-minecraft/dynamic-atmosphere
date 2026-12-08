@@ -1443,7 +1443,7 @@ final class ForgeAtmospherePrototype {
             AtmosphereGrid.CellKey<ResourceKey<Level>>> canTransfer =
                 (source, destination) -> canTransferDown(server, source, destination, false);
         var spread = grid.spread(serverTicks, capacityAt, key -> {
-            applyPreferredHeightDrift(server, grid, key, AtmosphereGrid.CELL_SIZE, level -> AtmospherePack.home("dynamicatmosphere:vapor",vaporHome(level),level), capacityAt, canTransfer);
+            applyPreferredHeightDrift(server, grid, key, AtmosphereGrid.CELL_SIZE, (level,pos) -> AtmospherePack.home("dynamicatmosphere:vapor",vaporHome(level),level,pos), capacityAt, canTransfer);
             if (!grid.gameplayDue(key, serverTicks, tuning().runtime().gameplayIntervalTicks())) return;
             growPlants(server.getLevel(key.dimension()), grid, key, AtmosphereGrid.CELL_SIZE, capacityAt);
             capacities.clear();
@@ -1530,7 +1530,7 @@ final class ForgeAtmospherePrototype {
                 (source, destination) -> canTransferDown(server, source, destination, true);
         var spread = smokeGrid.spread(serverTicks, capacityAt, key -> {
             applyPreferredHeightDrift(server, smokeGrid, key, SmokeGridLayout.CELL_SIZE,
-                level -> AtmospherePack.home("dynamicatmosphere:smoke",tuning().smoke().preferredHeight(),level),
+                (level,pos) -> AtmospherePack.home("dynamicatmosphere:smoke",tuning().smoke().preferredHeight(),level,pos),
                 capacityAt, canTransfer);
             if (!smokeGrid.gameplayDue(key, serverTicks, tuning().runtime().gameplayIntervalTicks())) return;
             ServerLevel level = server.getLevel(key.dimension());
@@ -2645,7 +2645,7 @@ final class ForgeAtmospherePrototype {
         AtmosphereGrid<ResourceKey<Level>> target,
         AtmosphereGrid.CellKey<ResourceKey<Level>> key,
         int cellSize,
-        ToIntFunction<ServerLevel> homeAt,
+        java.util.function.ToIntBiFunction<ServerLevel, BlockPos> homeAt,
         ToIntFunction<AtmosphereGrid.CellKey<ResourceKey<Level>>> capacityAt,
         BiPredicate<AtmosphereGrid.CellKey<ResourceKey<Level>>,
             AtmosphereGrid.CellKey<ResourceKey<Level>>> canTransferDownBarrier
@@ -2659,7 +2659,9 @@ final class ForgeAtmospherePrototype {
         // home, deadBand and w are all specified in blocks; compare against the cell's own
         // origin in block units too, rather than converting home down to cell units, so a
         // configured deadBand of N blocks stays exactly N blocks regardless of cellSize.
-        int home = homeAt.applyAsInt(level);
+        int middle = cellSize / 2;
+        BlockPos center = new BlockPos(key.x()*cellSize+middle,key.y()*cellSize+middle,key.z()*cellSize+middle);
+        int home = homeAt.applyAsInt(level,center);
         var split = PreferredHeightDrift.split(home, cellOriginY(key.y(), cellSize), cell.amount(), capacity,
             movement.w(), movement.deadBand(), movement.driftFraction());
         if (split.up() > 0) {

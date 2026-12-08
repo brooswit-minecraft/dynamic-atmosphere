@@ -16,7 +16,32 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 /** A complete, validated world datapack snapshot. File paths supply stable rule and material IDs. */
 final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack.Snapshot> {
-    record Material(String id, int color, double density, int interval, String home) {}
+    record Material(String id, int color, double density, int interval, String home, List<HeightBand> heights, double dailyVariation) {}
+    record HeightBand(double belowTemperature, int offsetBlocks) {}
+
+    static List<HeightBand> heightBands(JsonObject json) {
+        if (!json.has("temperature_heights")) return List.of();
+        var bands = new ArrayList<HeightBand>();
+        for (var entry : json.getAsJsonArray("temperature_heights")) {
+            var band = entry.getAsJsonObject();
+            if (!band.has("offset_blocks")) throw new IllegalArgumentException("Missing offset_blocks");
+            double upper = band.has("below_temperature") ? decimal(band,"below_temperature",0,-Double.MAX_VALUE,Double.MAX_VALUE) : Double.POSITIVE_INFINITY;
+            int offset = integer(band,"offset_blocks",0,Integer.MIN_VALUE,Integer.MAX_VALUE);
+            if (!bands.isEmpty() && (upper <= bands.getLast().belowTemperature() || offset < bands.getLast().offsetBlocks()))
+                throw new IllegalArgumentException("Temperature limits must increase and heights cannot decrease");
+            bands.add(new HeightBand(upper,offset));
+        }
+        if (bands.isEmpty() || Double.isFinite(bands.getLast().belowTemperature()))
+            throw new IllegalArgumentException("End temperature_heights with an unbounded band");
+        return List.copyOf(bands);
+    }
+
+    static int restingHeight(int base, List<HeightBand> bands, double temperature, int min, int max) {
+        for (var band : bands) if (temperature < band.belowTemperature())
+            return Math.clamp((long)base + band.offsetBlocks(),min,max);
+        return Math.clamp(base,min,max);
+    }
+
     enum Family {
         ATMOSPHERE_TO_BLOCK, BLOCK_TO_ATMOSPHERE, ATMOSPHERE_TO_SPAWN_ENTITY,
         ATMOSPHERE_TO_EFFECT_ENTITY, LIVING_ENTITY_TO_ATMOSPHERE, ENTITY_DEATH_TO_ATMOSPHERE,
@@ -49,7 +74,8 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
                     if (!color.equals("fog") && !color.matches("#[0-9a-fA-F]{6}")) throw new IllegalArgumentException("expected fog or #RRGGBB");
                     materials.put(id.toString(), new Material(id.toString(), color.equals("fog") ? -1 : Integer.parseInt(color.substring(1),16),
                         decimal(json,"optical_density",1,0.001,128),
-                        optionalInterval(json, "propagation_interval_ticks"), home));
+                        optionalInterval(json, "propagation_interval_ticks"), home, heightBands(json),
+                        decimal(json,"daily_temperature_variation",0.25,0,Double.MAX_VALUE)));
                 } else if (path[1].equals("natural_spawn")) {
                     if (GsonHelper.getAsBoolean(json, "enabled", true)) {
                         if (!BuiltInRegistries.ENTITY_TYPE.containsKey(id)) throw new IllegalArgumentException("Unknown entity " + id);
@@ -137,7 +163,7 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
         var m = current.materials().get(id);
         return m == null || m.interval() == 0 ? fallback : m.interval();
     }
-    static int home(String id,int fallback,ServerLevel level) {
+    static int home(String id,int fallback,ServerLevel level, net.minecraft.core.BlockPos pos) {
         var material = current.materials().get(id);
         int y = material == null ? fallback : switch(material.home()) {
             case "legacy" -> fallback;
@@ -150,7 +176,10 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             }
             default -> Integer.parseInt(material.home());
         };
-        return Math.clamp(y,level.getMinBuildHeight(),level.getMaxBuildHeight()-1);
+        if (material == null || material.heights().isEmpty() || pos == null)
+            return Math.clamp(y,level.getMinBuildHeight(),level.getMaxBuildHeight()-1);
+        return restingHeight(y,material.heights(),LocalTemperature.at(level,pos,material.dailyVariation()),
+            level.getMinBuildHeight(),level.getMaxBuildHeight()-1);
     }
     static void sync(OnDatapackSyncEvent event) {
         var payload = new MaterialPalettePayload(current.materials().values().stream()
