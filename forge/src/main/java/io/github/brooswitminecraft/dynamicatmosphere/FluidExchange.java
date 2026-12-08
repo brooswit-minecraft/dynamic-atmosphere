@@ -10,7 +10,6 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FlowingFluid;
-import net.minecraft.world.level.material.Fluids;
 
 /** Finite liquid levels shared with Flowing Fluids: 1..7 flowing, 8 source. */
 record FluidExchange(int units, double minTemperature, double maxTemperature, double dailyVariation,

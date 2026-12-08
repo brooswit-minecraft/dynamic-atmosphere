@@ -123,7 +123,7 @@ jobs:
           bunx --bun github:brooswit-minecraft/rinth#v0.10.0 publish "$PROJECT_ID" \
             --file "forge/build/libs/dynamicatmosphere-$VERSION.jar" \
             --version "$VERSION" --changelog-file release-changelog.md \
-            --game-version 1.21.1 --loader neoforge --channel alpha
+            --game-version 1.21.1 --loader neoforge --channel alpha --dependency s1I3BT95:required
       - name: Sync current Modrinth environment and review state
         if: steps.version.outputs.value && env.MOD_ONLY != 'true'
         env:
