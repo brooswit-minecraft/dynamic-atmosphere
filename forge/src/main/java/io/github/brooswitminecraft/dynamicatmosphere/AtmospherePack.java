@@ -130,7 +130,7 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             for (var m : rule.modifiers()) if (!materials.containsKey(m.material()))
                 throw new IllegalArgumentException(id + " references missing material " + m.material());
         });
-        return new Snapshot(Collections.unmodifiableMap(materials), List.copyOf(rules), Map.copyOf(spawns));
+        return new Snapshot(Collections.unmodifiableMap(materials), List.copyOf(rules), Map.copyOf(spawns), List.copyOf(worldgen));
     }
 
     private static Rule parseRule(ResourceLocation id, Family family, JsonObject json) {
