@@ -234,4 +234,20 @@ class AtmosphereVolumeGeometryTest {
             assertEquals(before.alpha() * fade, after.alpha(), 1e-6f);
         }
     }
+    @Test
+    void nestedAlphaHookDoesNotOverwriteOuterVolumeScratch() {
+        var tree = new AtmosphereLodHierarchy();
+        tree.put(new AtmosphereClientCache.Cell(2, 0, 2), 1000, 1000, 0, 0);
+        var volume = tree.select(0, 0, 0, 4, 0).volumes().getFirst();
+        var camera = new AtmosphereVolumeGeometry.Point(1, -2, -4);
+        var basis = AtmosphereVolumeGeometry.Basis.of(new AtmosphereVolumeGeometry.Point(1, 0.25, 1));
+        var reference = AtmosphereVolumeGeometry.lodSlices(volume, 750, camera, basis, 1, 4, raw -> raw);
+        assertTrue(reference.size() > 1);
+        var nested = AtmosphereVolumeGeometry.lodSlices(volume, 750, camera, basis, 1, 4, raw -> {
+            AtmosphereVolumeGeometry.coarseSlices(3, 1, -1, 420, camera,
+                new AtmosphereVolumeGeometry.Point(1, 0, 0));
+            return raw;
+        });
+        assertEquals(reference, nested);
+    }
 }

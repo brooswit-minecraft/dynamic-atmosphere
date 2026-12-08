@@ -303,11 +303,14 @@ class MaterialClientTest {
         for (int i = 0; i < materials.length; i++) {
             order.add(List.of(slice(i + 1), slice(i + 1 + materials.length)), materials[i]);
         }
-        for (int depth = materials.length * 2; depth >= 1; depth--) {
-            var next = order.next();
-            assertEquals(depth, next.slice().depth());
-            assertEquals(materials[(depth - 1) % materials.length], next.material());
-        }
+        int[] expectedDepth = { materials.length * 2 };
+        order.draw((slice, material) -> {
+            int depth = expectedDepth[0]--;
+            assertEquals(depth, slice.depth());
+            assertSame(materials[(depth - 1) % materials.length], material);
+        });
+        assertEquals(0, expectedDepth[0]);
+        order.clear();
         assertTrue(order.isEmpty());
     }
 

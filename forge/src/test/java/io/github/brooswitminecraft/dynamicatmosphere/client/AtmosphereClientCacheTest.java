@@ -18,6 +18,23 @@ class AtmosphereClientCacheTest {
     }
 
     @Test
+    void refreshingOneOfTwoFadesKeepsOnlyItsNewDeadline() {
+        var cache = new AtmosphereClientCache();
+        cache.changeDimension("world");
+        cache.apply("world", true, List.of(update(A,500),update(B,500)));
+        settle(cache);
+        cache.apply("world", false, List.of(update(A,0),update(B,0)));
+        for (int i=0; i<5; i++) cache.advance();
+        cache.apply("world", false, List.of(update(A,300)));
+        cache.apply("world", false, List.of(update(A,0)));
+        for (int i=0; i<5; i++) cache.advance();
+        assertEquals(1,cache.size());
+        assertEquals(A,cache.exportUpdates().getFirst().cell());
+        for (int i=0; i<5; i++) cache.advance();
+        assertEquals(0,cache.size());
+    }
+
+    @Test
     void scopedSnapshotReplacesOnlyNamedChunksAndKeepsCachedOutside() {
         var cache = new AtmosphereClientCache();
         cache.changeDimension("overworld");

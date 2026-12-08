@@ -32,6 +32,7 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
             .setCullState(NO_CULL)
             .setOutputState(PARTICLES_TARGET)
             .createCompositeState(false));
+    private static AtmosphereSliceOrder ordered = new AtmosphereSliceOrder();
     private static ByteBufferBuilder storage;
     private static MultiBufferSource.BufferSource buffers;
     private static int renderedCellCount;
@@ -72,12 +73,6 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
         // for VAPOR's RGB -- never a later/different sample.
         float[] fogColor = RenderSystem.getShaderFogColor().clone();
         var celestial = celestialFrame(event, level, forward, config);
-        var ordered = new AtmosphereSliceOrder();
-        for (var entry : materials.entrySet()) {
-            visit(event, level, entry.getValue().cache(), camera, basis, entry.getKey(), fogColor, config,
-                slices -> ordered.add(slices, entry.getKey()));
-        }
-        boolean mixed = !ordered.isEmpty();
         if (storage == null) {
             storage = new ByteBufferBuilder(1024 * 1024);
             buffers = MultiBufferSource.immediate(storage);
@@ -86,6 +81,11 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
         var shader = RenderSystem.getShader();
         RenderSystem.setShaderColor(1, 1, 1, 1);
         try {
+            for (var entry : materials.entrySet()) {
+                visit(event, level, entry.getValue().cache(), camera, basis, entry.getKey(), fogColor, config,
+                    slices -> ordered.add(slices, entry.getKey()));
+            }
+            boolean mixed = !ordered.isEmpty();
             var batch = new Batch(fogColor, celestial, config);
             // AFTER_PARTICLES already has the event model-view rotation on RenderSystem's
             // stack. These vertices are camera-relative: do not apply that matrix twice.
@@ -95,12 +95,10 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
                 if (mixed) ordered.add(slices, AtmosphereRenderMaterial.VAPOR);
                 else for (var slice : slices) batch.draw(slice, AtmosphereRenderMaterial.VAPOR);
             });
-            while (!ordered.isEmpty()) {
-                var slice = ordered.next();
-                batch.draw(slice.slice(), slice.material());
-            }
+            ordered.draw(batch::draw);
             batch.flush();
         } finally {
+            ordered.clear();
             // RenderType.draw does not clear its state if the GPU upload throws.
             try {
                 VOLUME.clearRenderState();
@@ -398,6 +396,7 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
     }
 
     static void close() {
+        ordered = new AtmosphereSliceOrder();
         if (storage != null) {
             storage.close();
             storage = null;
