@@ -379,6 +379,10 @@ final class ForgeAtmospherePrototype {
     }
 
     ForgeAtmospherePrototype() {
+        var mods = net.neoforged.fml.ModList.get();
+        if (mods != null && mods.isLoaded("create")) {
+            registerMaterialProducer(AtmosphereMaterial.DUST, CreateWoodDust::sample);
+        }
         registerMaterialProducer(AtmosphereMaterial.OBSIDIAN_POWDER, this::sampleObsidianPowderPassive);
         registerMaterialProducer(AtmosphereMaterial.OBSIDIAN_POWDER, this::sampleObsidianPowderPortalEmission);
         registerMaterialProducer(AtmosphereMaterial.OBSIDIAN_POWDER, (level, chunk) -> {

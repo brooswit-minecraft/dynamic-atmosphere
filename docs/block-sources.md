@@ -66,3 +66,9 @@ A block replacement evaluates the removed block and the placed block independent
 | End | chorus plant | removed | chorus_pollen | 40% | 14 |
 | End | chorus flower | state_changed (age=5) | chorus_pollen | 65% | 16 |
 | End | end sand | placed | void_frost | 12% | 8 |
+
+## Recurring combustion and machine wear
+
+Lit furnaces, blast furnaces, smokers, campfires and soul campfires emit smoke above the block on each smoke producer visit (20 units by default). Fire emits 40, lava emits 4, and torches or lanterns emit 2. Lit candles emit 2 units per flame, including a single flame on a candle cake. Heated Create blaze burners use the furnace amount. These ongoing checks use the server's `runtime.producerIntervalTicks` (300 by default) and the bounded chunk scheduler. An ignition puff configured by a block transition is a separate, one-time emission.
+
+With Create installed, each rotating block in `#dynamicatmosphere:wooden_kinetics` gets one dust check per Dust producer visit. The expected yield is `0.25 + 1.75 × network stress / network capacity` units, with the load fraction clamped to 0–1. Fractional units are rolled probabilistically. A wheel turning in reverse sheds the same amount; a stopped or overstressed part produces none. Edit the block tag in a datapack to change which wooden parts or add-on machines participate.
