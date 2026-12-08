@@ -86,6 +86,7 @@ final class ForgeAtmospherePrototype {
     private long darkGroundEmissions;
     private long materialMoved;
     private long fanCellsChecked, fanRequests, fanBlocked, fanTransfers, fanMaterialMoved;
+    private long evaporationSamples, evaporationTemperatureSkips, evaporationTransfers;
     private long condensationChecks;
     private long waterBlocksCreated;
     private long materialCondensed;
@@ -311,7 +312,13 @@ final class ForgeAtmospherePrototype {
 
     boolean evaporate(ServerLevel level, BlockPos pos, AtmospherePack.Rule rule) {
         var exchange = rule.exchange();
-        if (!level.hasChunksAt(pos.offset(-1,-1,-1),pos.offset(1,1,1)) || !exchange.matches(level,pos)) return false;
+        boolean waterToVapor = rule.material().equals("dynamicatmosphere:vapor") && rule.target().toString().equals("minecraft:water");
+        if (waterToVapor) evaporationSamples++;
+        if (!level.hasChunksAt(pos.offset(-1,-1,-1),pos.offset(1,1,1))) return false;
+        if (!exchange.matches(level,pos)) {
+            if (waterToVapor) evaporationTemperatureSkips++;
+            return false;
+        }
         var liquid = net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(rule.target());
         var next = FluidExchange.change(level.getBlockState(pos),liquid,-exchange.units());
         if (next == null) return false;
@@ -325,7 +332,10 @@ final class ForgeAtmospherePrototype {
         if (fullness < rule.threshold() || fullness > exchange.maxFullness()) return false;
         // Reserve the exact credit before notifying block listeners. Undo only our credit on failure.
         if (!emitPack(level,pos,rule.material(),rule.amount())) return false;
-        if (FluidExchange.write(level,pos,next)) return true;
+        if (FluidExchange.write(level,pos,next)) {
+            if (waterToVapor) evaporationTransfers++;
+            return true;
+        }
         var current = target.get(key);
         if (current != null) target.set(key,Math.max(0,current.amount()-rule.amount()),serverTicks,capacity);
         return false;
@@ -697,6 +707,7 @@ final class ForgeAtmospherePrototype {
         darkGroundEmissions = 0;
         materialMoved = 0;
         fanCellsChecked = fanRequests = fanBlocked = fanTransfers = fanMaterialMoved = 0;
+        evaporationSamples = evaporationTemperatureSkips = evaporationTransfers = 0;
         condensationChecks = 0;
         waterBlocksCreated = 0;
         materialCondensed = 0;
@@ -897,6 +908,9 @@ final class ForgeAtmospherePrototype {
                 + ", fanMaterialMoved=" + fanMaterialMoved
                 + ", fanInterval=" + tuning().integrations().createFanIntervalTicks()
                 + ", fanCycles=" + fanSchedule.cycles() + ", fanBacklog=" + fanSchedule.pending()
+                + ", evaporationWaterSamples=" + evaporationSamples
+                + ", evaporationTemperatureSkips=" + evaporationTemperatureSkips
+                + ", evaporationTransfers=" + evaporationTransfers
                 + ", condensationChecks=" + condensationChecks
                 + ", waterBlocksCreated=" + waterBlocksCreated
                 + ", materialCondensed=" + materialCondensed
