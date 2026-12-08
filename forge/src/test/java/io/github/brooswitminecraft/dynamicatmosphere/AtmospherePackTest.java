@@ -6,6 +6,31 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AtmospherePackTest {
+    @Test void shippedPackLoadsThroughMinecraftResourceManager() throws Exception {
+        if (net.neoforged.fml.loading.LoadingModList.get() == null)
+            net.neoforged.fml.loading.LoadingModList.of(List.of(),List.of(),List.of(),List.of(),Map.of());
+        net.minecraft.SharedConstants.tryDetectVersion();
+        net.minecraft.server.Bootstrap.bootStrap();
+        var marker = Objects.requireNonNull(getClass().getResource(
+            "/data/dynamicatmosphere/atmosphere/materials/smoke.json"));
+        var root = java.nio.file.Path.of(marker.toURI()).getParent().getParent().getParent().getParent().getParent();
+        var location = new net.minecraft.server.packs.PackLocationInfo("atmosphere-test",
+            net.minecraft.network.chat.Component.literal("Atmosphere test"),
+            net.minecraft.server.packs.repository.PackSource.DEFAULT, Optional.empty());
+        var pack = new net.minecraft.server.packs.PathPackResources(location, root);
+        try (var manager = new net.minecraft.server.packs.resources.MultiPackResourceManager(
+                net.minecraft.server.packs.PackType.SERVER_DATA, List.of(pack))) {
+            var snapshot = new AtmospherePack(null).prepare(manager,net.minecraft.util.profiling.InactiveProfiler.INSTANCE);
+            assertEquals(11,snapshot.materials().size());
+            assertEquals(EnumSet.allOf(AtmospherePack.Family.class), snapshot.rules().stream()
+                .map(AtmospherePack.Rule::family).collect(java.util.stream.Collectors.toSet()));
+            var zombie = snapshot.spawns().get(net.minecraft.resources.ResourceLocation.withDefaultNamespace("zombie"));
+            assertNotNull(zombie);
+            assertEquals(0,zombie.rate(id -> 0.5));
+            assertEquals(1,zombie.rate(id -> 0.51));
+        }
+    }
+
     @Test void customIdsRoundTripWithoutDependingOnRegistryOrder() {
         var material = AtmosphereMaterial.fromId("sickos:vapor");
         assertEquals("sickos:vapor", material.key());

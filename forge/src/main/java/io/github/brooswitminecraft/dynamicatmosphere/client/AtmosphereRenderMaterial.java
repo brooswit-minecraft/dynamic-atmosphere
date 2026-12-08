@@ -94,7 +94,7 @@ final class AtmosphereRenderMaterial {
     float channel(int channel, float[] fog, DynamicAtmosphereClientConfig.Snapshot config) {
         // Reads the CLIENT CONFIG colour, not this enum's own rgb literal: the literal is
         // the catalog default only (see class javadoc re: the smokeOpticalDensity trap).
-        if (this == VAPOR) return fog[channel];
+        if (override == null && this == VAPOR || override != null && override.color() == -1) return fog[channel];
         int colour = tuning(config).color();
         return ((colour >> (16 - 8 * channel)) & 255) / 255f;
     }

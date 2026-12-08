@@ -46,8 +46,8 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
                     String home = GsonHelper.getAsString(json, "preferred_height", "dimension_floor");
                     if (!Set.of("dimension_floor", "cloudline", "legacy").contains(home)) Integer.parseInt(home);
                     String color = GsonHelper.getAsString(json, "color");
-                    if (!color.matches("#[0-9a-fA-F]{6}")) throw new IllegalArgumentException("expected #RRGGBB");
-                    materials.put(id.toString(), new Material(id.toString(), Integer.parseInt(color.substring(1),16),
+                    if (!color.equals("fog") && !color.matches("#[0-9a-fA-F]{6}")) throw new IllegalArgumentException("expected fog or #RRGGBB");
+                    materials.put(id.toString(), new Material(id.toString(), color.equals("fog") ? -1 : Integer.parseInt(color.substring(1),16),
                         decimal(json,"optical_density",1,0.001,128),
                         optionalInterval(json, "propagation_interval_ticks"), home));
                 } else if (path[1].equals("natural_spawn")) {
