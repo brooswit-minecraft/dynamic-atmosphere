@@ -23,6 +23,8 @@ public final class DynamicAtmosphereServerConfig {
     private static final IntOption FULL_SNAPSHOT_INTERVAL;
     private static final IntOption SIMULATION_INTERVAL;
     private static final IntOption PRODUCER_INTERVAL;
+    private static final IntOption GENERATION_CHECKS;
+    private static final DoubleOption VAPOR_HOME_BIAS;
     private static final IntOption CHUNK_IMPORTS;
     private static final IntOption PRODUCER_CHUNKS;
     private static final IntOption SMOKE_PRODUCER_CHUNKS;
@@ -179,6 +181,8 @@ public final class DynamicAtmosphereServerConfig {
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
         builder.push("runtime");
+        builder.comment("Initial checks per matching block and block-to-atmosphere rule in newly generated chunks. Zero disables seeding.");
+        GENERATION_CHECKS = integer(builder, "generationChecksPerBlock", 30, 0, 4096);
         SYNC_INTERVAL = integer(builder, "syncIntervalTicks", 20, 1, 1200);
         FULL_SNAPSHOT_INTERVAL = integer(builder, "fullSnapshotIntervalTicks", 200, 1, 72000);
         SIMULATION_INTERVAL = integer(builder, "simulationIntervalTicks", 200, 1, 72000);
@@ -212,6 +216,8 @@ public final class DynamicAtmosphereServerConfig {
         builder.pop();
 
         builder.push("vapor");
+        builder.comment("Extra fraction of vertical drift directed toward vapor's temperature-dependent resting height.");
+        VAPOR_HOME_BIAS = decimal(builder, "restHeightBias", 0.75, 0, 1);
         VAPOR_PRODUCER_CHANCE = decimal(builder, "producerChance", 0.10, 0, 1);
         // MINECRAFT-1: this is also Vapor's own preferred resting height (home) in the Overworld.
         RAIN_CLOUD_HEIGHT = integer(builder, "rainCloudHeight", 256, -2048, 2048);
@@ -517,6 +523,8 @@ public final class DynamicAtmosphereServerConfig {
         cached = readSnapshot();
     }
 
+    static int generationChecksPerBlock() { return GENERATION_CHECKS.get(); }
+
     public static Snapshot snapshot() {
         return cached;
     }
@@ -557,7 +565,7 @@ public final class DynamicAtmosphereServerConfig {
                 RAIN_CLOUD_HEIGHT.get(), HIGH_TERRAIN_ABOVE_SEA.get(),
                 NETHER_CLOUDLINE_HEIGHT.get(), END_CLOUDLINE_BLOCKS_BELOW_TOP.get()),
             new VerticalMovement(VERTICAL_MOVEMENT_DEAD_BAND.get(), VERTICAL_MOVEMENT_W.get(),
-                VERTICAL_MOVEMENT_DRIFT_FRACTION.get()),
+                VERTICAL_MOVEMENT_DRIFT_FRACTION.get(), VAPOR_HOME_BIAS.get()),
             new Smoke(FIRE.get(), LAVA.get(), FURNACE.get(),
                 TORCH.get(), CAMPFIRE.get(), EXPLOSION.get(), EXPLOSION_BLOCK.get(), LEAF_CHANCE.get(),
                 LEAF_COST.get(), FARMLAND_CHANCE.get(), FARMLAND_COST.get(), VILLAGER_CHANCE.get(),
@@ -683,7 +691,11 @@ public final class DynamicAtmosphereServerConfig {
         public int producerIntervalTicks() { return snapshot().runtime().producerIntervalTicks(); }
     }
     /** MINECRAFT-1 (B1): see {@link PreferredHeightDrift} for how these three combine. */
-    public record VerticalMovement(int deadBand, double w, double driftFraction) { }
+    public record VerticalMovement(int deadBand, double w, double driftFraction, double vaporHomeBias) {
+        public VerticalMovement(int deadBand, double w, double driftFraction) {
+            this(deadBand, w, driftFraction, 0.75);
+        }
+    }
     public record Smoke(int fireEmission,
                         int lavaEmission, int litFurnaceEmission, int torchEmission, int litCampfireEmission,
                         int explosionEmission, int explosionBlockEmission, double leafRemovalChance,

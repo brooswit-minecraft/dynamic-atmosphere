@@ -609,6 +609,7 @@ final class ForgeAtmospherePrototype {
         searchLimited = false;
         naturalSpawns.tick(server);
         packRules.tick(server,serverTicks);
+        packRules.seedGeneratedChunks(server);
         processFans(server);
         advanceSimulation(server);
         advanceSmokeSimulation(server);
@@ -628,7 +629,12 @@ final class ForgeAtmospherePrototype {
     void onChunkLoad(ChunkEvent.Load event) {
         if (event.getLevel() instanceof ServerLevel level && event.getChunk() instanceof LevelChunk chunk) {
             // Load may precede FULL promotion; defer all world queries to the tick.
-            Runnable enqueue = () -> pendingLoads.put(chunkKey(level, chunk), chunk);
+            boolean newlyGenerated = event.isNewChunk();
+            Runnable enqueue = () -> {
+                ChunkKey key = chunkKey(level, chunk);
+                pendingLoads.put(key, chunk);
+                packRules.trackGeneration(key, chunk, newlyGenerated);
+            };
             if (level.getServer().isSameThread()) {
                 enqueue.run();
             } else {
@@ -643,6 +649,7 @@ final class ForgeAtmospherePrototype {
                 ForgeTerrainFacts.clear(chunk);
                 ChunkKey key = chunkKey(level, chunk);
                 pendingLoads.remove(key, chunk);
+                packRules.untrackGeneration(key, chunk);
                 // MINECRAFT-435: an in-progress resumable section scan for this position must
                 // never resume against whatever chunk instance loads here next.
                 clearScanCursors(key);
@@ -738,6 +745,7 @@ final class ForgeAtmospherePrototype {
         packRules.configure(new AtmospherePack.Snapshot(Map.of(),List.of(),Map.of()),0);
         naturalSpawns.clear();
         pendingLoads.clear();
+        packRules.clearGeneration(false);
         portalScanCache.clear();
         portalScanProgress.clear();
         glowstoneScanCursor.clear();
@@ -814,6 +822,7 @@ final class ForgeAtmospherePrototype {
 
         AtmosphericDumpSafety.clearRuntimeState(
             pendingLoads::clear,
+            () -> packRules.clearGeneration(true),
             producerSchedule::clear,
             fanSchedule::clear,
             smokeProducerSchedule::clear,
@@ -2676,8 +2685,12 @@ final class ForgeAtmospherePrototype {
         int middle = cellSize / 2;
         BlockPos center = new BlockPos(key.x()*cellSize+middle,key.y()*cellSize+middle,key.z()*cellSize+middle);
         int home = homeAt.applyAsInt(level,center);
-        var split = PreferredHeightDrift.split(home, cellOriginY(key.y(), cellSize), cell.amount(), capacity,
-            movement.w(), movement.deadBand(), movement.driftFraction());
+        int y = cellOriginY(key.y(), cellSize);
+        var split = target == grid
+            ? PreferredHeightDrift.vaporSplit(home, y, cell.amount(), capacity, movement.w(), movement.deadBand(),
+                movement.driftFraction(), movement.vaporHomeBias(), level.random.nextDouble())
+            : PreferredHeightDrift.split(home, y, cell.amount(), capacity,
+                movement.w(), movement.deadBand(), movement.driftFraction());
         if (split.up() > 0) {
             var upKey = new AtmosphereGrid.CellKey<>(key.dimension(), key.x(), key.y() + 1, key.z());
             transferPreferredHeightDrift(target, key, upKey, split.up(), capacityAt);
@@ -2716,6 +2729,11 @@ final class ForgeAtmospherePrototype {
         if (moved <= 0) return;
         target.set(source, sourceCell.amount() - moved, serverTicks, capacityAt.applyAsInt(source));
         target.set(destination, destinationAmount + moved, serverTicks, destinationCapacity);
+    }
+
+    boolean readyForGeneration(ChunkKey key, LevelChunk chunk) {
+        var state = chunks.get(key);
+        return state != null && state.chunk == chunk;
     }
 
     private void importPendingChunks(MinecraftServer server) {

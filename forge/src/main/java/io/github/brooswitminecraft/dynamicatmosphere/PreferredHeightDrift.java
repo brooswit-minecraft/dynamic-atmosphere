@@ -53,4 +53,17 @@ public final class PreferredHeightDrift {
         int down = (int) Math.floor(driftExact * (1 - pUp));
         return new Split(up, down);
     }
+
+    /** Favor vapor's home even at high fullness. Shared stochastic rounding gives dilute cells
+     * a chance to move one unit while keeping the total transfer within the available amount. */
+    static Split vaporSplit(int home, int y, int amount, int capacity, double w, int deadBand,
+                            double fraction, double bias, double rounding) {
+        int direction = sign(home, y, deadBand);
+        double up = upProbability(home, y, amount, capacity, w, deadBand);
+        if (direction != 0) up += bias * ((direction > 0 ? 1.0 : 0.0) - up);
+        double moving = fraction * amount;
+        int total = (int) Math.floor(moving + rounding);
+        int rising = (int) Math.floor(moving * up + rounding);
+        return new Split(rising, total - rising);
+    }
 }

@@ -159,4 +159,18 @@ class PreferredHeightDriftTest {
     private static double up(int home, int y, int amount) {
         return PreferredHeightDrift.upProbability(home, y, amount, CAPACITY, W, DEAD_BAND);
     }
+
+    @Test
+    void vaporBiasMovesEvenDenseVaporTowardHomeAndLetsSmallAmountsMove() {
+        var dense = PreferredHeightDrift.vaporSplit(256, 64, 100, 100, .4, 2, .1, .75, .5);
+        assertTrue(dense.up() > dense.down());
+        assertEquals(10, dense.up() + dense.down());
+        int total = 0;
+        for (int i = 0; i < 100; i++) {
+            var thin = PreferredHeightDrift.vaporSplit(256, 64, 1, 100, .4, 2, .1, .75, (i + .5) / 100);
+            assertTrue(thin.up() + thin.down() <= 1);
+            total += thin.up() + thin.down();
+        }
+        assertEquals(10, total);
+    }
 }
