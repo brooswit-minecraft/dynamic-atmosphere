@@ -1,0 +1,10 @@
+{
+  "material": "dynamicatmosphere:drowned_silt",
+  "replace": "minecraft:sand",
+  "block": "minecraft:clay",
+  "min_fullness": 0.52,
+  "chance_per_check": 0.025,
+  "cost_on_success": 64,
+  "check_interval_ticks": 260,
+  "exposed_to": "water"
+}

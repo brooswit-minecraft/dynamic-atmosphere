@@ -931,3 +931,5 @@ Use `block` for a single block ID or `blocks` for a list. Set `material` to a re
 The optional `biome` field accepts a biome tag such as `"#minecraft:is_ocean"`. Use it to give the same block different atmosphere in different regions. [Bundled worldgen rules](forge/src/main/resources/data/dynamicatmosphere/atmosphere/worldgen_block_to_atmosphere) · [Material catalog](docs/worldgen-atmosphere.md)
 
 [Block-to-atmosphere rules, triggers, and gameplay presets](docs/block-sources.md)
+
+[Atmosphere-to-block deposition, weathering, and growth rules](docs/atmosphere-to-block.md)

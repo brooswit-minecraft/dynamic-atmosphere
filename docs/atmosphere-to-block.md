@@ -1,0 +1,93 @@
+# Atmosphere to block
+
+A rule checks a loaded cell of its material at its tick interval. When fullness, available material and chance permit, it searches the cell for one eligible block. Successful checks change at most one position and spend the configured cost. Failed placement, unsuitable surroundings and growth at the maximum stage leave the material available.
+
+Files belong in `data/<namespace>/atmosphere/atmosphere_to_block/`. Override by resource path; use `{"enabled":false}` to disable a preset.
+
+* `replace` matches the input block. `minecraft:air` includes cave air. `block` sets the output.
+* `support_block` optionally requires a specific block or block tag (`#namespace:tag`) immediately below the target. The output must also satisfy its normal survival check.
+* `exposed_to` accepts `air`, `water`, or the default `any`. At least one of the six neighboring blocks must provide the requested exposure. Waterlogged neighbors count as water.
+* `min_temperature` and `max_temperature` are inclusive. Adjusted biome temperature uses `daily_temperature_variation` (default 0.25).
+* `copy_properties: true` carries shared block properties to a replacement, including facing, stair shape, slab type and waterlogging when supported by both blocks.
+* `increment_property` advances one integer property on the same block by one step, retaining all other state. A full snow layer or mature crop cannot consume material for another increment.
+* Fluid-unit rules retain their separate transfer behavior. Site and state-editing options apply to ordinary block rules.
+
+## Examples
+
+A cold avalanche cloud can build up a snow layer that is already on the ground. A separate snow haze rule starts new layers.
+
+```json
+{
+  "material": "dynamicatmosphere:avalanche_powder",
+  "replace": "minecraft:snow",
+  "block": "minecraft:snow",
+  "min_fullness": 0.42,
+  "chance_per_check": 0.12,
+  "cost_on_success": 48,
+  "check_interval_ticks": 140,
+  "increment_property": "layers",
+  "max_temperature": 0.5
+}
+```
+
+## New presets
+
+| Material | Input → output | Min fullness | Chance | Cost | Interval (ticks) | Site or state |
+|---|---|---:|---:|---:|---:|---|
+| ash | air → dynamicatmosphere:ash_layer | 0.18 | 12% | 24 | 120 | — |
+| emberfall | air → dynamicatmosphere:ash_layer | 0.32 | 7% | 32 | 180 | — |
+| cinder_haze | air → dynamicatmosphere:ash_layer | 0.4 | 4.5% | 40 | 200 | — |
+| snow_haze | air → snow | 0.3 | 8% | 32 | 160 | max_temperature=0.5 |
+| avalanche_powder | snow → snow | 0.42 | 12% | 48 | 140 | increment_property=layers, max_temperature=0.5 |
+| frost_hollow | air → snow | 0.35 | 6% | 40 | 200 | max_temperature=0.5 |
+| ice_crystals | snow → snow | 0.5 | 7% | 48 | 220 | increment_property=layers, max_temperature=0.5 |
+| void_frost | air → snow | 0.48 | 6% | 48 | 240 | support_block=minecraft:end_stone |
+| peat_mist | coarse_dirt → mud | 0.48 | 3.5% | 48 | 240 | exposed_to=water |
+| mangrove_tannin | dirt → mud | 0.42 | 4% | 48 | 200 | exposed_to=water |
+| drowned_silt | sand → clay | 0.52 | 2.5% | 64 | 260 | exposed_to=water |
+| reef_mist | gravel → sand | 0.5 | 3% | 52 | 240 | exposed_to=water |
+| sea_spray | coarse_dirt → gravel | 0.6 | 1.8% | 64 | 320 | exposed_to=water |
+| loess | gravel → coarse_dirt | 0.57 | 2% | 60 | 300 | exposed_to=air |
+| dust | grass_block → coarse_dirt | 0.72 | 1.5% | 80 | 360 | exposed_to=air |
+| red_ochre | sand → red_sand | 0.45 | 4.5% | 48 | 220 | exposed_to=air |
+| red_ochre | terracotta → orange_terracotta | 0.62 | 2% | 64 | 300 | exposed_to=air |
+| gypsum_dust | terracotta → white_terracotta | 0.6 | 2.5% | 64 | 300 | exposed_to=air |
+| coal_dust | terracotta → gray_terracotta | 0.6 | 2.5% | 64 | 300 | exposed_to=air |
+| cave_mist | cobblestone → mossy_cobblestone | 0.5 | 2.5% | 64 | 260 | exposed_to=air, copy_properties=true |
+| drip_spray | stone_bricks → mossy_stone_bricks | 0.48 | 3% | 64 | 260 | exposed_to=air, copy_properties=true |
+| cave_breath | cobblestone_stairs → mossy_cobblestone_stairs | 0.55 | 2.5% | 64 | 260 | exposed_to=air, copy_properties=true |
+| forest_haze | cobblestone_slab → mossy_cobblestone_slab | 0.55 | 2.5% | 64 | 260 | exposed_to=air, copy_properties=true |
+| forest_haze | cobblestone_wall → mossy_cobblestone_wall | 0.5 | 3% | 64 | 260 | exposed_to=air, copy_properties=true |
+| drip_spray | stone_brick_stairs → mossy_stone_brick_stairs | 0.52 | 2.5% | 64 | 260 | exposed_to=air, copy_properties=true |
+| peat_mist | stone_brick_slab → mossy_stone_brick_slab | 0.55 | 2.5% | 64 | 260 | exposed_to=air, copy_properties=true |
+| cave_mist | stone_brick_wall → mossy_stone_brick_wall | 0.55 | 2.5% | 64 | 260 | exposed_to=air, copy_properties=true |
+| sea_spray | cut_copper → exposed_cut_copper | 0.55 | 2.2% | 64 | 300 | exposed_to=air, copy_properties=true |
+| sea_spray | cut_copper_slab → exposed_cut_copper_slab | 0.55 | 2.2% | 64 | 300 | exposed_to=air, copy_properties=true |
+| sea_spray | cut_copper_stairs → exposed_cut_copper_stairs | 0.55 | 2.2% | 64 | 300 | exposed_to=air, copy_properties=true |
+| thermal_steam | exposed_cut_copper → weathered_cut_copper | 0.5950000000000001 | 1.9% | 72 | 340 | exposed_to=air, copy_properties=true |
+| thermal_steam | exposed_cut_copper_slab → weathered_cut_copper_slab | 0.5950000000000001 | 1.9% | 72 | 340 | exposed_to=air, copy_properties=true |
+| thermal_steam | exposed_cut_copper_stairs → weathered_cut_copper_stairs | 0.5950000000000001 | 1.9% | 72 | 340 | exposed_to=air, copy_properties=true |
+| cave_mist | weathered_cut_copper → oxidized_cut_copper | 0.64 | 1.6% | 80 | 380 | exposed_to=air, copy_properties=true |
+| cave_mist | weathered_cut_copper_slab → oxidized_cut_copper_slab | 0.64 | 1.6% | 80 | 380 | exposed_to=air, copy_properties=true |
+| cave_mist | weathered_cut_copper_stairs → oxidized_cut_copper_stairs | 0.64 | 1.6% | 80 | 380 | exposed_to=air, copy_properties=true |
+| lush_spores | air → moss_carpet | 0.36 | 6.5% | 36 | 180 | support_block=minecraft:moss_block |
+| forest_haze | air → fern | 0.52 | 3.5% | 48 | 240 | support_block=minecraft:podzol |
+| conifer_haze | dirt → podzol | 0.55 | 2.5% | 64 | 300 | exposed_to=air |
+| spores | air → brown_mushroom | 0.45 | 5.5% | 48 | 220 | support_block=minecraft:podzol |
+| spores | air → red_mushroom | 0.5 | 3.5% | 48 | 260 | support_block=minecraft:mycelium |
+| dandelion_down | air → dandelion | 0.44 | 4% | 40 | 240 | support_block=minecraft:grass_block |
+| meadow_haze | air → short_grass | 0.46 | 4% | 40 | 240 | support_block=minecraft:grass_block |
+| cherry_pollen | air → pink_petals | 0.42 | 5% | 40 | 220 | support_block=minecraft:grass_block |
+| cherry_pollen | pink_petals → pink_petals | 0.48 | 5.5% | 40 | 220 | increment_property=flower_amount |
+| orchard_bloom | azalea → flowering_azalea | 0.48 | 4.5% | 56 | 240 | — |
+| orchard_bloom | azalea_leaves → flowering_azalea_leaves | 0.54 | 3.5% | 64 | 280 | copy_properties=true |
+| pollen | wheat → wheat | 0.5 | 6% | 48 | 220 | increment_property=age |
+| reed_pollen | dirt → rooted_dirt | 0.55 | 2.6% | 56 | 260 | exposed_to=water |
+| crimson_spores | netherrack → crimson_nylium | 0.54 | 3.5% | 64 | 260 | exposed_to=air |
+| warped_spores | netherrack → warped_nylium | 0.54 | 3.5% | 64 | 260 | exposed_to=air |
+| crimson_spores | air → crimson_roots | 0.48 | 4% | 48 | 230 | support_block=minecraft:crimson_nylium |
+| warped_spores | air → nether_sprouts | 0.48 | 4% | 48 | 230 | support_block=minecraft:warped_nylium |
+| soul_mist | soul_soil → soul_sand | 0.62 | 2% | 72 | 320 | exposed_to=air |
+| crystal_bloom | small_amethyst_bud → medium_amethyst_bud | 0.65 | 2% | 96 | 360 | copy_properties=true |
+| crystal_bloom | medium_amethyst_bud → large_amethyst_bud | 0.65 | 2% | 96 | 360 | copy_properties=true |
+| crystal_bloom | large_amethyst_bud → amethyst_cluster | 0.65 | 2% | 96 | 360 | copy_properties=true |

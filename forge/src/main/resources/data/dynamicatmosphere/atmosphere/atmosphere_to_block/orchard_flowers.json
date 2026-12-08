@@ -1,0 +1,9 @@
+{
+  "material": "dynamicatmosphere:orchard_bloom",
+  "replace": "minecraft:azalea",
+  "block": "minecraft:flowering_azalea",
+  "min_fullness": 0.48,
+  "chance_per_check": 0.045,
+  "cost_on_success": 56,
+  "check_interval_ticks": 240
+}

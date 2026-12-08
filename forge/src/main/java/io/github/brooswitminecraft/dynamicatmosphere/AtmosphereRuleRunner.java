@@ -315,11 +315,13 @@ final class AtmosphereRuleRunner {
             if (!level.isInWorldBounds(pos)) continue;
             if (rule.family()==ATMOSPHERE_TO_BLOCK) {
                 var state=level.getBlockState(pos);
-                var block=BuiltInRegistries.BLOCK.get(rule.target());
-                if (state.is(BuiltInRegistries.BLOCK.get(rule.match())) && !state.is(block)
-                    && level.hasChunksAt(pos.offset(-1,-1,-1),pos.offset(1,1,1))
-                    && block.defaultBlockState().canSurvive(level,pos))
-                    return level.setBlockAndUpdate(pos,block.defaultBlockState());
+                var deposition = rule.deposition();
+                if (!deposition.matchesInput(state, rule.match())
+                    || !level.hasChunksAt(pos.offset(-1,-1,-1),pos.offset(1,1,1))
+                    || !deposition.matchesSite(level,pos)) continue;
+                var next = deposition.result(state, BuiltInRegistries.BLOCK.get(rule.target()));
+                if (next != null && next != state && next.canSurvive(level,pos))
+                    return level.setBlockAndUpdate(pos,next);
             } else if (level.getBlockState(pos).isAir()) {
                 return BuiltInRegistries.ENTITY_TYPE.get(rule.target()).spawn(level,pos,MobSpawnType.EVENT)!=null;
             }

@@ -1,0 +1,10 @@
+{
+  "material": "dynamicatmosphere:snow_haze",
+  "replace": "minecraft:air",
+  "block": "minecraft:snow",
+  "min_fullness": 0.3,
+  "chance_per_check": 0.08,
+  "cost_on_success": 32,
+  "check_interval_ticks": 160,
+  "max_temperature": 0.5
+}

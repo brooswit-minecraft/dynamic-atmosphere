@@ -1,0 +1,11 @@
+{
+  "material": "dynamicatmosphere:cave_mist",
+  "replace": "minecraft:cobblestone",
+  "block": "minecraft:mossy_cobblestone",
+  "min_fullness": 0.5,
+  "chance_per_check": 0.025,
+  "cost_on_success": 64,
+  "check_interval_ticks": 260,
+  "exposed_to": "air",
+  "copy_properties": true
+}

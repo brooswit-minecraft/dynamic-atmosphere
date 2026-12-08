@@ -1,0 +1,10 @@
+{
+  "material": "dynamicatmosphere:lush_spores",
+  "replace": "minecraft:air",
+  "block": "minecraft:moss_carpet",
+  "min_fullness": 0.36,
+  "chance_per_check": 0.065,
+  "cost_on_success": 36,
+  "check_interval_ticks": 180,
+  "support_block": "minecraft:moss_block"
+}

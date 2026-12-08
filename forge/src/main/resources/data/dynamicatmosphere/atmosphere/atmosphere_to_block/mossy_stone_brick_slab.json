@@ -1,0 +1,11 @@
+{
+  "material": "dynamicatmosphere:peat_mist",
+  "replace": "minecraft:stone_brick_slab",
+  "block": "minecraft:mossy_stone_brick_slab",
+  "min_fullness": 0.55,
+  "chance_per_check": 0.025,
+  "cost_on_success": 64,
+  "check_interval_ticks": 260,
+  "exposed_to": "air",
+  "copy_properties": true
+}

@@ -1,0 +1,10 @@
+{
+  "material": "dynamicatmosphere:gypsum_dust",
+  "replace": "minecraft:terracotta",
+  "block": "minecraft:white_terracotta",
+  "min_fullness": 0.6,
+  "chance_per_check": 0.025,
+  "cost_on_success": 64,
+  "check_interval_ticks": 300,
+  "exposed_to": "air"
+}

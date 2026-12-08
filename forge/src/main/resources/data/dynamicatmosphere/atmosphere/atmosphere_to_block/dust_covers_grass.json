@@ -1,0 +1,10 @@
+{
+  "material": "dynamicatmosphere:dust",
+  "replace": "minecraft:grass_block",
+  "block": "minecraft:coarse_dirt",
+  "min_fullness": 0.72,
+  "chance_per_check": 0.015,
+  "cost_on_success": 80,
+  "check_interval_ticks": 360,
+  "exposed_to": "air"
+}
