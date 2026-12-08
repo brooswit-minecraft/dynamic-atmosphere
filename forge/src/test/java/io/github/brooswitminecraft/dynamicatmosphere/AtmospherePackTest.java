@@ -21,7 +21,15 @@ class AtmospherePackTest {
         try (var manager = new net.minecraft.server.packs.resources.MultiPackResourceManager(
                 net.minecraft.server.packs.PackType.SERVER_DATA, List.of(pack))) {
             var snapshot = new AtmospherePack(null).prepare(manager,net.minecraft.util.profiling.InactiveProfiler.INSTANCE);
-            assertEquals(11,snapshot.materials().size());
+            assertEquals(41, snapshot.materials().size());
+            assertEquals(66, snapshot.worldgen().size());
+            var sandDust = snapshot.worldgen().stream()
+                .filter(rule -> rule.material().equals("dynamicatmosphere:dust") && rule.blocks().contains(
+                    net.minecraft.resources.ResourceLocation.withDefaultNamespace("red_sand")))
+                .findFirst().orElseThrow();
+            assertEquals(AtmospherePack.SeedPlacement.ABOVE_AIR, sandDust.placement());
+            assertEquals(0.12, sandDust.chance());
+            assertEquals(16, sandDust.amount());
             assertEquals(EnumSet.allOf(AtmospherePack.Family.class), snapshot.rules().stream()
                 .map(AtmospherePack.Rule::family).collect(java.util.stream.Collectors.toSet()));
             var cold = snapshot.rules().stream().filter(r -> r.id().getPath().equals("cold_water")).findFirst().orElseThrow();
