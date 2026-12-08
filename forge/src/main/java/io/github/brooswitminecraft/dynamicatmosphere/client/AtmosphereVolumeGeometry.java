@@ -197,9 +197,16 @@ public final class AtmosphereVolumeGeometry {
                              double density, int slicesPerCell, AlphaAdjust adjust, double reach,
                              AtmosphereSliceBuffer buffer) {
         if (amount <= 0) return;
-        BOX_SCRATCH.get().build(volume.blockX(), volume.blockY(), volume.blockZ(), volume.size(),
-            volume.baseCellSize / (double) slicesPerCell, amount, camera, basis, volume.baseCellSize,
-            density, adjust, buffer, reach);
+        BoxScratch scratch = BOX_SCRATCH.get();
+        if (scratch.inUse) scratch = new BoxScratch();
+        scratch.inUse = true;
+        try {
+            scratch.build(volume.blockX(), volume.blockY(), volume.blockZ(), volume.size(),
+                volume.baseCellSize / (double) slicesPerCell, amount, camera, basis, volume.baseCellSize,
+                density, adjust, buffer, reach);
+        } finally {
+            scratch.inUse = false;
+        }
     }
 
     // For each cut face, connect its entering edge to its exiting edge. Outward face
@@ -272,6 +279,7 @@ public final class AtmosphereVolumeGeometry {
             }
             if (far <= 0.05) return List.of();
             List<Slice> result = buffer == null ? new ArrayList<>(16) : List.of();
+            double cachedThickness = Double.NaN;
             int fullOpacity = -1;
             // Shared world-depth planes and partial slab thickness keep neighboring cells seamless.
             for (double start = Math.floor(Math.max(near, 0.05) / spacing) * spacing;
@@ -282,11 +290,15 @@ public final class AtmosphereVolumeGeometry {
                 double depth = (low + high) / 2;
                 if (buffer != null) {
                     boolean full = low == start && high == start + spacing;
-                    int opacity = full ? fullOpacity : -1;
+                    double thickness = high - low;
+                    int opacity = full && thickness == cachedThickness ? fullOpacity : -1;
                     if (opacity < 0) {
-                        float raw = sliceAlpha(amount, full ? spacing : high - low, baseCellSize, opticalDensityMultiplier);
+                        float raw = sliceAlpha(amount, thickness, baseCellSize, opticalDensityMultiplier);
                         opacity = (int) (255f * alphaAdjust.apply(raw));
-                        if (full) fullOpacity = opacity;
+                        if (full) {
+                            cachedThickness = thickness;
+                            fullOpacity = opacity;
+                        }
                     }
                     if (opacity == 0) buffer.skipped++;
                     else appendPolygon(buffer, depth, opacity, basis, reach);
