@@ -10,6 +10,8 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
@@ -22,6 +24,9 @@ final class AtmosphereRuleRunner {
     private final List<Scheduled> scheduled = new ArrayList<>();
     private final Map<String, List<AtmospherePack.Rule>> events = new HashMap<>();
     private final Map<AtmospherePack.Rule, LinkedHashMap<Object,Long>> cooldowns = new HashMap<>();
+    private final Map<Block, List<AtmospherePack.Rule>> blockSources = new HashMap<>();
+    private final LinkedHashMap<ForgeAtmospherePrototype.ChunkKey, LevelChunk> seedQueue =
+        new LinkedHashMap<>();
     private int first;
     private long tick;
 
@@ -41,10 +46,13 @@ final class AtmosphereRuleRunner {
     }
     void configure(AtmospherePack.Snapshot pack, long now) {
         scheduled.clear();
+        blockSources.clear();
         events.clear();
         cooldowns.clear();
         tick = now;
         for (var rule : pack.rules()) {
+            if (rule.family() == BLOCK_TO_ATMOSPHERE)
+                blockSources.computeIfAbsent(BuiltInRegistries.BLOCK.get(rule.target()), unused -> new ArrayList<>()).add(rule);
             if (rule.trigger().startsWith("sampled") || rule.trigger().equals("cell")) scheduled.add(new Scheduled(rule));
             else events.computeIfAbsent(rule.trigger(), unused -> new ArrayList<>()).add(rule);
         }
@@ -81,6 +89,78 @@ final class AtmosphereRuleRunner {
             }
         }
     }
+    void trackGeneration(ForgeAtmospherePrototype.ChunkKey key, LevelChunk chunk,
+                         boolean newlyGenerated) {
+        if (newlyGenerated && ForgeAtmosphereStorage.seedCursor(chunk) == null
+                && DynamicAtmosphereServerConfig.generationChecksPerBlock() > 0)
+            ForgeAtmosphereStorage.seedCursor(chunk, 0);
+        if (ForgeAtmosphereStorage.seedCursor(chunk) != null) seedQueue.put(key, chunk);
+    }
+
+    void untrackGeneration(ForgeAtmospherePrototype.ChunkKey key, LevelChunk chunk) {
+        seedQueue.remove(key, chunk);
+    }
+
+    void clearGeneration(boolean cancel) {
+        if (cancel) seedQueue.values().forEach(chunk -> ForgeAtmosphereStorage.seedCursor(chunk, -1));
+        seedQueue.clear();
+    }
+
+    void seedGeneratedChunks(MinecraftServer server) {
+        if (seedQueue.isEmpty()) return;
+        int checks = DynamicAtmosphereServerConfig.generationChecksPerBlock();
+        int remaining = 16384;
+        int chunks = Math.min(16, seedQueue.size());
+        while (chunks-- > 0 && remaining > 0) {
+            var entry = seedQueue.pollFirstEntry();
+            var key = entry.getKey();
+            var chunk = entry.getValue();
+            var level = server.getLevel(key.dimension());
+            if (level == null) continue;
+            if (!runtime.readyForGeneration(key, chunk) || level.getChunkSource().getChunkNow(key.x(), key.z()) != chunk) {
+                seedQueue.put(key, chunk);
+                continue;
+            }
+            Integer cursor = ForgeAtmosphereStorage.seedCursor(chunk);
+            if (cursor == null) continue;
+            int position = cursor;
+            int end = chunk.getSectionsCount() * 4096;
+            int budget = Math.min(remaining, 4096);
+            int spent = 0;
+            var pos = new BlockPos.MutableBlockPos();
+            while (checks > 0 && !blockSources.isEmpty() && position < end && spent < budget) {
+                int sectionIndex = chunk.getSectionsCount() - 1 - position / 4096;
+                var section = chunk.getSection(sectionIndex);
+                int offset = position % 4096;
+                if (offset == 0 && !section.maybeHas(state -> blockSources.containsKey(state.getBlock()))) {
+                    position += 4096;
+                    spent++;
+                    continue;
+                }
+                int x = offset & 15, z = (offset >>> 4) & 15, y = 15 - (offset >>> 8);
+                position++;
+                spent++;
+                var block = section.getBlockState(x, y, z).getBlock();
+                var rules = blockSources.get(block);
+                if (rules == null) continue;
+                pos.set(key.x() * 16 + x, chunk.getMinBuildHeight() + sectionIndex * 16 + y, key.z() * 16 + z);
+                var source = GlobalPosKey.of(level, pos);
+                for (int trial = 0; trial < checks && chunk.getBlockState(pos).is(block); trial++) {
+                    for (var rule : rules) {
+                        if (!chunk.getBlockState(pos).is(block)) break;
+                        emit(level, pos, rule, source);
+                        spent++;
+                    }
+                }
+            }
+            remaining -= spent;
+            if (position < end && checks > 0 && !blockSources.isEmpty()) {
+                ForgeAtmosphereStorage.seedCursor(chunk, position);
+                seedQueue.put(key, chunk);
+            } else ForgeAtmosphereStorage.seedCursor(chunk, -1);
+        }
+    }
+
     private void sample(MinecraftServer server, ForgeAtmospherePrototype.ChunkKey key, AtmospherePack.Rule rule) {
         var level = server.getLevel(key.dimension());
         if (level == null) return;

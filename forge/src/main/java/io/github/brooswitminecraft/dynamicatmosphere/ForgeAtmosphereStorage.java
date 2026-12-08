@@ -57,6 +57,20 @@ public final class ForgeAtmosphereStorage {
                 }
             }).build());
 
+    // Present only while a newly generated chunk has unfinished initialization work.
+    private static final Supplier<AttachmentType<Integer>> SEED_CURSOR = TYPES.register("generation_cursor", () ->
+        AttachmentType.builder(() -> 0).serialize(com.mojang.serialization.Codec.INT).build());
+
+    static Integer seedCursor(LevelChunk chunk) {
+        return chunk.getExistingDataOrNull(SEED_CURSOR.get());
+    }
+
+    static void seedCursor(LevelChunk chunk, int next) {
+        if (next < 0) chunk.removeData(SEED_CURSOR.get());
+        else chunk.setData(SEED_CURSOR.get(), next);
+        chunk.setUnsaved(true);
+    }
+
     public static void register(IEventBus modBus) {
         TYPES.register(modBus);
     }
