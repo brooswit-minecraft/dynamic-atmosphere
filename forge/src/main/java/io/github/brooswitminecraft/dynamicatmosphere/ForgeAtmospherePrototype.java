@@ -234,6 +234,7 @@ final class ForgeAtmospherePrototype {
         return progress;
     }
 
+    final NaturalSpawns naturalSpawns = new NaturalSpawns(this);
     final AtmosphereRuleRunner packRules = new AtmosphereRuleRunner(this);
 
     void installPack(AtmospherePack.Snapshot snapshot) {
@@ -263,6 +264,7 @@ final class ForgeAtmospherePrototype {
             nextMaterialProducerTicks.put(m,m.nextProducerTick(serverTicks));
             materialHookProgress.put(m,new HashMap<>());
         }
+        naturalSpawns.clear();
         packRules.configure(snapshot,serverTicks);
         for (var entry : chunks.entrySet()) {
             var state=entry.getValue();
@@ -284,6 +286,19 @@ final class ForgeAtmospherePrototype {
         grid.observeMembership((key,addedCell) -> packRules.cell("dynamicatmosphere:vapor",key,addedCell));
         smokeGrid.observeMembership((key,addedCell) -> packRules.cell("dynamicatmosphere:smoke",key,addedCell));
         materialGrids.forEach((m,g) -> g.observeMembership((key,addedCell) -> packRules.cell(m.key(),key,addedCell)));
+    }
+
+    double fullness(ServerLevel level, BlockPos pos, String material) {
+        if (!material.equals("dynamicatmosphere:vapor") && !material.equals("dynamicatmosphere:smoke")) {
+            var state = materialState(level, AtmosphereMaterial.fromId(material),pos);
+            return state.filter(s -> s.capacity()>0).map(s -> (double)s.amount()/s.capacity()).orElse(0.0);
+        }
+        var key = cellKey(level,pos);
+        boolean smoke = material.equals("dynamicatmosphere:smoke");
+        var cell = (smoke ? smokeGrid : grid).get(key);
+        if (cell == null) return 0;
+        int capacity = smoke ? smokeCapacityAt(level,key) : capacityAt(level,key);
+        return capacity > 0 ? (double)cell.amount()/capacity : 0;
     }
 
     boolean emitPack(ServerLevel level, BlockPos pos, String material, int amount) {
@@ -542,6 +557,7 @@ final class ForgeAtmospherePrototype {
         sourcesProcessed = 0;
         workRemaining = false;
         searchLimited = false;
+        naturalSpawns.tick(server);
         packRules.tick(server,serverTicks);
         processFans(server);
         advanceSimulation(server);
@@ -668,7 +684,8 @@ final class ForgeAtmospherePrototype {
             materialGrid.drainDirtyKeys();
         });
         chunks.clear();
-        packRules.configure(new AtmospherePack.Snapshot(Map.of(),List.of()),0);
+        packRules.configure(new AtmospherePack.Snapshot(Map.of(),List.of(),Map.of()),0);
+        naturalSpawns.clear();
         pendingLoads.clear();
         portalScanCache.clear();
         portalScanProgress.clear();

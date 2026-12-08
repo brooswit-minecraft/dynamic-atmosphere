@@ -36,6 +36,7 @@ public final class AtmosphereMaterial {
     public String key() { return id.contains(":") ? id : "dynamicatmosphere:" + id; }
     public String name() { return id.toUpperCase(java.util.Locale.ROOT); }
     @Override public boolean equals(Object other) { return other instanceof AtmosphereMaterial m && id.equals(m.id); }
+    @Override public String toString() { return id.contains(":") ? id : name(); }
     @Override public int hashCode() { return id.hashCode(); }
     public static final StreamCodec<RegistryFriendlyByteBuf, AtmosphereMaterial> STREAM_CODEC =
         StreamCodec.of((buffer, material) -> buffer.writeUtf(material.key()), buffer -> fromId(buffer.readUtf()));

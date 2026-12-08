@@ -68,7 +68,8 @@ public class DynamicAtmosphereMod {
         NeoForge.EVENT_BUS.addListener(prototype::onPlayerLoggedOut);
         NeoForge.EVENT_BUS.addListener(prototype::onPlayerRespawn);
         NeoForge.EVENT_BUS.addListener(prototype::onServerStopped);
-        NeoForge.EVENT_BUS.addListener(VaporHostileSpawnGate::onSpawnPlacementCheck);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, prototype.naturalSpawns::finalizeSpawn);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, prototype.naturalSpawns::joined);
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.AddReloadListenerEvent event) ->
             event.addListener(new AtmospherePack(prototype)));
         NeoForge.EVENT_BUS.addListener(AtmospherePack::sync);

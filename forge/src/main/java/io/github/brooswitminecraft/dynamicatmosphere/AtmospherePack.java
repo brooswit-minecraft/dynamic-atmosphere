@@ -25,14 +25,15 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
     record Rule(ResourceLocation id, Family family, String material, String trigger, ResourceLocation target,
                 ResourceLocation match, int interval, int duration, int amplifier, int amount, int cost,
                 double threshold, double chance, double capacityCost, int cooldown) {}
-    record Snapshot(Map<String, Material> materials, List<Rule> rules) {}
-    static volatile Snapshot current = new Snapshot(Map.of(), List.of());
+    record Snapshot(Map<String, Material> materials, List<Rule> rules, Map<ResourceLocation, NaturalSpawnRule> spawns) {}
+    static volatile Snapshot current = new Snapshot(Map.of(), List.of(), Map.of());
     private final ForgeAtmospherePrototype runtime;
     AtmospherePack(ForgeAtmospherePrototype runtime) { this.runtime = runtime; }
 
     @Override protected Snapshot prepare(ResourceManager resources, ProfilerFiller profiler) {
         var materials = new TreeMap<String, Material>();
         var rules = new ArrayList<Rule>();
+        var spawns = new TreeMap<ResourceLocation, NaturalSpawnRule>();
         var files = new TreeMap<>(resources.listResources("atmosphere", id -> id.getPath().endsWith(".json")));
         for (var entry : files.entrySet()) {
             var file = entry.getKey();
@@ -49,6 +50,11 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
                     materials.put(id.toString(), new Material(id.toString(), Integer.parseInt(color.substring(1),16),
                         decimal(json,"optical_density",1,0.001,128),
                         optionalInterval(json, "propagation_interval_ticks"), home));
+                } else if (path[1].equals("natural_spawn")) {
+                    if (GsonHelper.getAsBoolean(json, "enabled", true)) {
+                        if (!BuiltInRegistries.ENTITY_TYPE.containsKey(id)) throw new IllegalArgumentException("Unknown entity " + id);
+                        spawns.put(id, NaturalSpawnRule.parse(json));
+                    }
                 } else {
                     Family family = Family.valueOf(path[1].toUpperCase(Locale.ROOT));
                     if (GsonHelper.getAsBoolean(json, "enabled", true)) rules.add(parseRule(id, family, json));
@@ -58,7 +64,11 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
         if (materials.size() > 4096) throw new IllegalArgumentException("Too many atmospheric materials");
         for (var rule : rules) if (!materials.containsKey(rule.material()))
             throw new IllegalArgumentException(rule.id() + " references missing material " + rule.material());
-        return new Snapshot(Collections.unmodifiableMap(materials), List.copyOf(rules));
+        spawns.forEach((id, rule) -> {
+            for (var m : rule.modifiers()) if (!materials.containsKey(m.material()))
+                throw new IllegalArgumentException(id + " references missing material " + m.material());
+        });
+        return new Snapshot(Collections.unmodifiableMap(materials), List.copyOf(rules), Map.copyOf(spawns));
     }
 
     private static Rule parseRule(ResourceLocation id, Family family, JsonObject json) {

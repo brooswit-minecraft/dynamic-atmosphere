@@ -180,6 +180,9 @@ public final class AtmosphereClient {
     @SubscribeEvent
     public static void disconnect(ClientPlayerNetworkEvent.LoggingOut event) {
         disconnectedConnection = new WeakReference<>(event.getConnection());
+        palette.clear();
+        MATERIALS.keySet().removeIf(material -> material.ordinal() < 0);
+        for (var material : AtmosphereRenderMaterial.values()) material.override = null;
         clear();
     }
 
@@ -219,9 +222,6 @@ public final class AtmosphereClient {
     }
 
     private static void clear() {
-        palette.clear();
-        MATERIALS.keySet().removeIf(material -> material.ordinal() < 0);
-        for (var material : AtmosphereRenderMaterial.values()) material.override = null;
         checkpoint();
         cacheNamespace = null;
         cacheDimension = null;
