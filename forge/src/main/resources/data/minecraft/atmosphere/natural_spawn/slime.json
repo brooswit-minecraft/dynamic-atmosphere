@@ -1,0 +1,12 @@
+{
+  "base_rate": 1,
+  "max_rate": 1.25,
+  "modifiers": [
+    {
+      "material": "dynamicatmosphere:bog_gas",
+      "above_fullness": 0.12,
+      "adjustment": 0.25,
+      "scale_with_fullness": true
+    }
+  ]
+}

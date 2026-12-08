@@ -1,0 +1,7 @@
+{
+  "material": "dynamicatmosphere:basalt_fume",
+  "block": "minecraft:basalt",
+  "on": "removed",
+  "chance_per_check": 0.2,
+  "amount": 14
+}

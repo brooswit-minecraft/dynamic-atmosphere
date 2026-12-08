@@ -1,0 +1,7 @@
+{
+  "material": "dynamicatmosphere:grave_wisp",
+  "effect": "minecraft:glowing",
+  "min_fullness": 0.35,
+  "duration_ticks": 60,
+  "check_interval_ticks": 40
+}

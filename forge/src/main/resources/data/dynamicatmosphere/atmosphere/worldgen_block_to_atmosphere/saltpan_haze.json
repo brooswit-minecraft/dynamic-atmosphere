@@ -1,0 +1,11 @@
+{
+  "material": "dynamicatmosphere:saltpan_haze",
+  "blocks": [
+    "minecraft:sand",
+    "minecraft:sandstone"
+  ],
+  "placement": "above_air",
+  "chance_per_check": 0.009,
+  "amount": 12,
+  "biome": "#minecraft:is_badlands"
+}

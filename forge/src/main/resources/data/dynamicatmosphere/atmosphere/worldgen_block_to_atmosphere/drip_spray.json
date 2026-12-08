@@ -1,0 +1,9 @@
+{
+  "material": "dynamicatmosphere:drip_spray",
+  "blocks": [
+    "minecraft:pointed_dripstone"
+  ],
+  "placement": "below_air",
+  "chance_per_check": 0.27,
+  "amount": 20
+}

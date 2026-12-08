@@ -1,0 +1,13 @@
+{
+  "material": "dynamicatmosphere:drowned_silt",
+  "blocks": [
+    "minecraft:mossy_stone_bricks",
+    "minecraft:chiseled_stone_bricks",
+    "minecraft:gravel",
+    "minecraft:suspicious_gravel",
+    "minecraft:suspicious_sand"
+  ],
+  "placement": "adjacent_water",
+  "chance_per_check": 0.045,
+  "amount": 18
+}

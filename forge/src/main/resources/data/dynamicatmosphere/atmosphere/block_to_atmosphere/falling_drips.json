@@ -1,0 +1,7 @@
+{
+  "material": "dynamicatmosphere:drip_spray",
+  "block": "minecraft:pointed_dripstone",
+  "on": "sampled_volume",
+  "chance_per_check": 0.4,
+  "amount": 10
+}

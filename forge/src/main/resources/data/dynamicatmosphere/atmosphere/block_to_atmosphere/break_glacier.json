@@ -1,0 +1,7 @@
+{
+  "material": "dynamicatmosphere:glacial_breath",
+  "block": "minecraft:blue_ice",
+  "on": "removed",
+  "chance_per_check": 0.7,
+  "amount": 22
+}

@@ -1,0 +1,11 @@
+{
+  "material": "dynamicatmosphere:emberfall",
+  "blocks": [
+    "minecraft:netherrack",
+    "minecraft:blackstone"
+  ],
+  "placement": "below_air",
+  "chance_per_check": 0.016,
+  "amount": 16,
+  "dimension": "minecraft:the_nether"
+}

@@ -21,8 +21,17 @@ class AtmospherePackTest {
         try (var manager = new net.minecraft.server.packs.resources.MultiPackResourceManager(
                 net.minecraft.server.packs.PackType.SERVER_DATA, List.of(pack))) {
             var snapshot = new AtmospherePack(null).prepare(manager,net.minecraft.util.profiling.InactiveProfiler.INSTANCE);
-            assertEquals(41, snapshot.materials().size());
-            assertEquals(66, snapshot.worldgen().size());
+            assertEquals(65, snapshot.materials().size());
+            assertEquals(90, snapshot.worldgen().size());
+            var silt = snapshot.worldgen().stream().filter(r -> r.material().equals("dynamicatmosphere:drowned_silt"))
+                .findFirst().orElseThrow();
+            assertEquals(AtmospherePack.SeedPlacement.ADJACENT_WATER, silt.placement());
+            var fume = snapshot.worldgen().stream().filter(r -> r.material().equals("dynamicatmosphere:basalt_fume"))
+                .findFirst().orElseThrow();
+            assertEquals(AtmospherePack.NearbyFluid.LAVA, fume.nearbyFluid());
+            var bat = snapshot.spawns().get(net.minecraft.resources.ResourceLocation.withDefaultNamespace("bat"));
+            assertEquals(1, bat.rate(id -> 0));
+            assertEquals(1.5, bat.rate(id -> 1));
             var sandDust = snapshot.worldgen().stream()
                 .filter(rule -> rule.material().equals("dynamicatmosphere:dust") && rule.blocks().contains(
                     net.minecraft.resources.ResourceLocation.withDefaultNamespace("red_sand")))
@@ -32,6 +41,11 @@ class AtmospherePackTest {
             assertEquals(16, sandDust.amount());
             assertEquals(EnumSet.allOf(AtmospherePack.Family.class), snapshot.rules().stream()
                 .map(AtmospherePack.Rule::family).collect(java.util.stream.Collectors.toSet()));
+            var ash = snapshot.rules().stream().filter(r -> r.id().getPath().equals("smoke_ash_layer"))
+                .findFirst().orElseThrow();
+            assertEquals("dynamicatmosphere:ash_layer", ash.target().toString());
+            assertEquals(AtmospherePack.Family.ATMOSPHERE_TO_BLOCK, ash.family());
+            assertEquals(24, ash.cost());
             var cold = snapshot.rules().stream().filter(r -> r.id().getPath().equals("cold_water")).findFirst().orElseThrow();
             var warm = snapshot.rules().stream().filter(r -> r.id().getPath().equals("warm_water")).findFirst().orElseThrow();
             assertEquals(10,cold.interval());

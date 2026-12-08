@@ -1,0 +1,7 @@
+{
+  "material": "dynamicatmosphere:crystal_bloom",
+  "effect": "minecraft:night_vision",
+  "min_fullness": 0.45,
+  "duration_ticks": 260,
+  "check_interval_ticks": 40
+}

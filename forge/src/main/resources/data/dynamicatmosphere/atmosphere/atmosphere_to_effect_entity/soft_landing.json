@@ -1,0 +1,7 @@
+{
+  "material": "dynamicatmosphere:void_frost",
+  "effect": "minecraft:slow_falling",
+  "min_fullness": 0.3,
+  "duration_ticks": 70,
+  "check_interval_ticks": 40
+}

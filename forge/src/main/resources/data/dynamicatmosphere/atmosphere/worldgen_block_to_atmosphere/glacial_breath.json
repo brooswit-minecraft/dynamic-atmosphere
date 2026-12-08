@@ -1,0 +1,10 @@
+{
+  "material": "dynamicatmosphere:glacial_breath",
+  "blocks": [
+    "minecraft:packed_ice",
+    "minecraft:blue_ice"
+  ],
+  "placement": "cave_mouth",
+  "chance_per_check": 0.28,
+  "amount": 28
+}

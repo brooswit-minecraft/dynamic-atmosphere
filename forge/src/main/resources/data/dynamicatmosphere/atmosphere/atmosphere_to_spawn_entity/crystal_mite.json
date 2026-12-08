@@ -1,0 +1,8 @@
+{
+  "material": "dynamicatmosphere:gateway_afterglow",
+  "entity": "minecraft:endermite",
+  "chance_per_check": 0.002,
+  "min_fullness": 0.7,
+  "cost_on_success": 120,
+  "check_interval_ticks": 200
+}

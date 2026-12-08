@@ -50,10 +50,11 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
     record Rule(ResourceLocation id, Family family, String material, String trigger, ResourceLocation target,
                 ResourceLocation match, int interval, int duration, int amplifier, int amount, int cost,
                 double threshold, double chance, double capacityCost, int cooldown, FluidExchange exchange) {}
-    enum SeedPlacement { ABOVE_AIR, ADJACENT_AIR, AT_BLOCK }
+    enum SeedPlacement { ABOVE_AIR, ADJACENT_AIR, AT_BLOCK, BELOW_AIR, ADJACENT_WATER, CAVE_MOUTH }
+    enum NearbyFluid { WATER, LAVA }
     record WorldgenRule(String material, List<ResourceLocation> blocks, int amount, double chance,
                         SeedPlacement placement, ResourceLocation dimension, net.minecraft.tags.TagKey<net.minecraft.world.level.biome.Biome> biomeTag,
-                        int minY, int maxY) {
+                        int minY, int maxY, NearbyFluid nearbyFluid) {
         static WorldgenRule parse(JsonObject json) {
             var blocks = new LinkedHashSet<ResourceLocation>();
             if (json.has("block")) blocks.add(ResourceLocation.parse(GsonHelper.getAsString(json,"block")));
@@ -73,7 +74,8 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
                 List.copyOf(blocks), integer(json,"amount",1,1,AtmosphereGrid.MAX_STORED_AMOUNT),
                 decimal(json,"chance_per_check",1,0,1), SeedPlacement.valueOf(
                     GsonHelper.getAsString(json,"placement","above_air").toUpperCase(Locale.ROOT)),
-                json.has("dimension") ? ResourceLocation.parse(GsonHelper.getAsString(json,"dimension")) : null, biomeTag, min, max);
+                json.has("dimension") ? ResourceLocation.parse(GsonHelper.getAsString(json,"dimension")) : null, biomeTag, min, max, json.has("nearby_fluid")
+                    ? NearbyFluid.valueOf(GsonHelper.getAsString(json, "nearby_fluid").toUpperCase(Locale.ROOT)) : null);
         }
     }
     record Snapshot(Map<String, Material> materials, List<Rule> rules, Map<ResourceLocation, NaturalSpawnRule> spawns,
@@ -161,7 +163,7 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             ? ResourceLocation.parse(GsonHelper.getAsString(json,"replace","minecraft:air")) : null;
         if (target != null) {
             boolean known = switch(field) {
-                case "block" -> BuiltInRegistries.BLOCK.containsKey(target);
+                case "block" -> BuiltInRegistries.BLOCK.containsKey(target) || DynamicAtmosphereRegistry.declaresBlock(target);
                 case "entity" -> BuiltInRegistries.ENTITY_TYPE.containsKey(target);
                 default -> BuiltInRegistries.MOB_EFFECT.containsKey(target);
             };

@@ -1,0 +1,8 @@
+{
+  "material": "dynamicatmosphere:cave_breath",
+  "entity": "minecraft:bat",
+  "chance_per_check": 0.008,
+  "min_fullness": 0.55,
+  "cost_on_success": 80,
+  "check_interval_ticks": 200
+}
