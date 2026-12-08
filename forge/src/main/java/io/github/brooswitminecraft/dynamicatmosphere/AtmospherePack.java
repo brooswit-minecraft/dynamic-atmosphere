@@ -50,7 +50,38 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
     record Rule(ResourceLocation id, Family family, String material, String trigger, ResourceLocation target,
                 ResourceLocation match, int interval, int duration, int amplifier, int amount, int cost,
                 double threshold, double chance, double capacityCost, int cooldown, FluidExchange exchange) {}
-    record Snapshot(Map<String, Material> materials, List<Rule> rules, Map<ResourceLocation, NaturalSpawnRule> spawns) {}
+    enum SeedPlacement { ABOVE_AIR, ADJACENT_AIR, AT_BLOCK }
+    record WorldgenRule(String material, List<ResourceLocation> blocks, int amount, double chance,
+                        SeedPlacement placement, ResourceLocation dimension, net.minecraft.tags.TagKey<net.minecraft.world.level.biome.Biome> biomeTag,
+                        int minY, int maxY) {
+        static WorldgenRule parse(JsonObject json) {
+            var blocks = new LinkedHashSet<ResourceLocation>();
+            if (json.has("block")) blocks.add(ResourceLocation.parse(GsonHelper.getAsString(json,"block")));
+            if (json.has("blocks")) for (var value : json.getAsJsonArray("blocks"))
+                blocks.add(ResourceLocation.parse(value.getAsString()));
+            if (blocks.isEmpty()) throw new IllegalArgumentException("Provide block or blocks");
+            for (var block : blocks) if (!BuiltInRegistries.BLOCK.containsKey(block))
+                throw new IllegalArgumentException("Unknown worldgen source block " + block);
+            int min = integer(json,"min_y",Integer.MIN_VALUE,Integer.MIN_VALUE,Integer.MAX_VALUE);
+            int max = integer(json,"max_y",Integer.MAX_VALUE,Integer.MIN_VALUE,Integer.MAX_VALUE);
+            if (min > max) throw new IllegalArgumentException("Inverted worldgen height range");
+            String biome = GsonHelper.getAsString(json, "biome", "");
+            if (!biome.isEmpty() && !biome.startsWith("#")) throw new IllegalArgumentException("Expected a biome tag starting with #");
+            var biomeTag = biome.isEmpty() ? null : net.minecraft.tags.TagKey.create(
+                net.minecraft.core.registries.Registries.BIOME, ResourceLocation.parse(biome.substring(1)));
+            return new WorldgenRule(ResourceLocation.parse(GsonHelper.getAsString(json,"material")).toString(),
+                List.copyOf(blocks), integer(json,"amount",1,1,AtmosphereGrid.MAX_STORED_AMOUNT),
+                decimal(json,"chance_per_check",1,0,1), SeedPlacement.valueOf(
+                    GsonHelper.getAsString(json,"placement","above_air").toUpperCase(Locale.ROOT)),
+                json.has("dimension") ? ResourceLocation.parse(GsonHelper.getAsString(json,"dimension")) : null, biomeTag, min, max);
+        }
+    }
+    record Snapshot(Map<String, Material> materials, List<Rule> rules, Map<ResourceLocation, NaturalSpawnRule> spawns,
+                    List<WorldgenRule> worldgen) {
+        Snapshot(Map<String, Material> materials, List<Rule> rules, Map<ResourceLocation, NaturalSpawnRule> spawns) {
+            this(materials, rules, spawns, List.of());
+        }
+    }
     static volatile Snapshot current = new Snapshot(Map.of(), List.of(), Map.of());
     private final ForgeAtmospherePrototype runtime;
     AtmospherePack(ForgeAtmospherePrototype runtime) { this.runtime = runtime; }
@@ -58,6 +89,7 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
     @Override protected Snapshot prepare(ResourceManager resources, ProfilerFiller profiler) {
         var materials = new TreeMap<String, Material>();
         var rules = new ArrayList<Rule>();
+        var worldgen = new ArrayList<WorldgenRule>();
         var spawns = new TreeMap<ResourceLocation, NaturalSpawnRule>();
         var files = new TreeMap<>(resources.listResources("atmosphere", id -> id.getPath().endsWith(".json")));
         for (var entry : files.entrySet()) {
@@ -76,6 +108,8 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
                         decimal(json,"optical_density",1,0.001,128),
                         optionalInterval(json, "propagation_interval_ticks"), home, heightBands(json),
                         decimal(json,"daily_temperature_variation",0.25,0,Double.MAX_VALUE)));
+                } else if (path[1].equals("worldgen_block_to_atmosphere")) {
+                    if (GsonHelper.getAsBoolean(json, "enabled", true)) worldgen.add(WorldgenRule.parse(json));
                 } else if (path[1].equals("natural_spawn")) {
                     if (GsonHelper.getAsBoolean(json, "enabled", true)) {
                         if (!BuiltInRegistries.ENTITY_TYPE.containsKey(id)) throw new IllegalArgumentException("Unknown entity " + id);
@@ -90,11 +124,13 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
         if (materials.size() > 4096) throw new IllegalArgumentException("Too many atmospheric materials");
         for (var rule : rules) if (!materials.containsKey(rule.material()))
             throw new IllegalArgumentException(rule.id() + " references missing material " + rule.material());
+        for (var rule : worldgen) if (!materials.containsKey(rule.material()))
+            throw new IllegalArgumentException("Worldgen rule references missing material " + rule.material());
         spawns.forEach((id, rule) -> {
             for (var m : rule.modifiers()) if (!materials.containsKey(m.material()))
                 throw new IllegalArgumentException(id + " references missing material " + m.material());
         });
-        return new Snapshot(Collections.unmodifiableMap(materials), List.copyOf(rules), Map.copyOf(spawns));
+        return new Snapshot(Collections.unmodifiableMap(materials), List.copyOf(rules), Map.copyOf(spawns), List.copyOf(worldgen));
     }
 
     private static Rule parseRule(ResourceLocation id, Family family, JsonObject json) {

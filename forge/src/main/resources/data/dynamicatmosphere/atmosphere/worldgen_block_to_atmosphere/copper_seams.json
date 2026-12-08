@@ -1,0 +1,11 @@
+{
+  "blocks": [
+    "minecraft:copper_ore",
+    "minecraft:deepslate_copper_ore",
+    "minecraft:raw_copper_block"
+  ],
+  "material": "dynamicatmosphere:copper_dust",
+  "chance_per_check": 0.05,
+  "amount": 12,
+  "placement": "adjacent_air"
+}

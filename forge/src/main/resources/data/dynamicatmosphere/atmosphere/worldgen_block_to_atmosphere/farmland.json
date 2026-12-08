@@ -1,0 +1,17 @@
+{
+  "blocks": [
+    "minecraft:wheat",
+    "minecraft:carrots",
+    "minecraft:potatoes",
+    "minecraft:beetroots",
+    "minecraft:melon_stem",
+    "minecraft:pumpkin_stem",
+    "minecraft:attached_melon_stem",
+    "minecraft:attached_pumpkin_stem",
+    "minecraft:hay_block"
+  ],
+  "material": "dynamicatmosphere:meadow_haze",
+  "chance_per_check": 0.032,
+  "amount": 10,
+  "placement": "adjacent_air"
+}

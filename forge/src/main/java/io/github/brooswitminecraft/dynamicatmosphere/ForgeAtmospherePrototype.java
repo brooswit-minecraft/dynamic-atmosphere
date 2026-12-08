@@ -310,8 +310,7 @@ final class ForgeAtmospherePrototype {
         };
     }
 
-    boolean evaporate(ServerLevel level, BlockPos pos, AtmospherePack.Rule rule, long dayTime,
-                      AtmosphereRuleRunner.BlockUse blockUse) {
+    boolean evaporate(ServerLevel level, BlockPos pos, AtmospherePack.Rule rule, long dayTime) {
         var exchange = rule.exchange();
         boolean waterToVapor = rule.material().equals("dynamicatmosphere:vapor") && rule.target().toString().equals("minecraft:water");
         if (waterToVapor) evaporationSamples++;
@@ -333,7 +332,6 @@ final class ForgeAtmospherePrototype {
         if (fullness < rule.threshold() || fullness > exchange.maxFullness()) return false;
         // Reserve the exact credit before notifying block listeners. Undo only our credit on failure.
         if (!emitPack(level,pos,rule.material(),rule.amount())) return false;
-        if (blockUse == AtmosphereRuleRunner.BlockUse.PRESERVE) return true;
         if (FluidExchange.write(level,pos,next)) {
             if (waterToVapor) evaporationTransfers++;
             return true;
@@ -2037,6 +2035,13 @@ final class ForgeAtmospherePrototype {
         }
         grid.set(key, cell.amount() - cost, serverTicks, capacity);
         return true;
+    }
+
+    void seedChunkConditions(ServerLevel level, LevelChunk chunk, ChunkKey key) {
+        sampleAutomaticChunk(level.getServer(), key, new HashSet<>());
+        slimeGameplay.onLoadedChunkProducerCheck(level, chunk);
+        voidGasGameplay.onLoadedChunkProducerCheck(level, chunk);
+        sampleEndEnderGasChunk(level, chunk);
     }
 
     private void sampleAutomaticChunk(MinecraftServer server, ChunkKey key, Set<SourceKey> emittedSources) {

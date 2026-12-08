@@ -1,0 +1,15 @@
+{
+  "blocks": [
+    "minecraft:fern",
+    "minecraft:large_fern",
+    "minecraft:sweet_berry_bush",
+    "minecraft:vine",
+    "minecraft:cocoa",
+    "minecraft:bamboo",
+    "minecraft:bamboo_sapling"
+  ],
+  "material": "dynamicatmosphere:forest_haze",
+  "chance_per_check": 0.018,
+  "amount": 9,
+  "placement": "adjacent_air"
+}

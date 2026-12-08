@@ -1,0 +1,11 @@
+{
+  "blocks": [
+    "minecraft:grass_block",
+    "minecraft:short_grass",
+    "minecraft:tall_grass"
+  ],
+  "material": "dynamicatmosphere:meadow_haze",
+  "chance_per_check": 0.003,
+  "amount": 8,
+  "placement": "above_air"
+}

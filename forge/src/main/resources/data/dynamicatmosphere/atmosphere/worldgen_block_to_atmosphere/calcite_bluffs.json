@@ -1,0 +1,12 @@
+{
+  "blocks": [
+    "minecraft:calcite",
+    "minecraft:diorite",
+    "minecraft:polished_diorite",
+    "minecraft:bone_block"
+  ],
+  "material": "dynamicatmosphere:chalk_dust",
+  "chance_per_check": 0.026,
+  "amount": 12,
+  "placement": "adjacent_air"
+}

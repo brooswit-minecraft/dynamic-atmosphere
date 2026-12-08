@@ -1,0 +1,13 @@
+{
+  "blocks": [
+    "minecraft:dead_bush",
+    "minecraft:cactus",
+    "minecraft:coarse_dirt",
+    "minecraft:dirt_path",
+    "minecraft:gravel"
+  ],
+  "material": "dynamicatmosphere:loess",
+  "chance_per_check": 0.018,
+  "amount": 12,
+  "placement": "above_air"
+}

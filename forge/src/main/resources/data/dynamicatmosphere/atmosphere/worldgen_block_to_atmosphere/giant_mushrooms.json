@@ -1,0 +1,11 @@
+{
+  "blocks": [
+    "minecraft:brown_mushroom_block",
+    "minecraft:red_mushroom_block",
+    "minecraft:mushroom_stem"
+  ],
+  "material": "dynamicatmosphere:spores",
+  "chance_per_check": 0.035,
+  "amount": 12,
+  "placement": "adjacent_air"
+}

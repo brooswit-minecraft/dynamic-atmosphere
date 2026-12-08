@@ -24,12 +24,10 @@ final class AtmosphereRuleRunner {
     private final List<Scheduled> scheduled = new ArrayList<>();
     private final Map<String, List<AtmospherePack.Rule>> events = new HashMap<>();
     private final Map<AtmospherePack.Rule, LinkedHashMap<Object,Long>> cooldowns = new HashMap<>();
-    private final Map<Block, List<AtmospherePack.Rule>> blockSources = new HashMap<>();
+    private final Map<Block, List<AtmospherePack.WorldgenRule>> blockSources = new HashMap<>();
     private final LinkedHashMap<ForgeAtmospherePrototype.ChunkKey, LevelChunk> seedQueue =
         new LinkedHashMap<>();
-    private static final int CHECKS_PER_PHASE = 8;
-    enum BlockUse { PRESERVE, CONSUME }
-    private static final int[] GENERATION_PHASES = {0, 6000, 12000, 18000};
+    private static final net.minecraft.core.Direction[] FACES = net.minecraft.core.Direction.values();
     private int first;
     private long tick;
 
@@ -53,9 +51,9 @@ final class AtmosphereRuleRunner {
         events.clear();
         cooldowns.clear();
         tick = now;
+        for (var rule : pack.worldgen()) for (var id : rule.blocks())
+            blockSources.computeIfAbsent(BuiltInRegistries.BLOCK.get(id), unused -> new ArrayList<>()).add(rule);
         for (var rule : pack.rules()) {
-            if (rule.family() == BLOCK_TO_ATMOSPHERE)
-                blockSources.computeIfAbsent(BuiltInRegistries.BLOCK.get(rule.target()), unused -> new ArrayList<>()).add(rule);
             if (rule.trigger().startsWith("sampled") || rule.trigger().equals("cell")) scheduled.add(new Scheduled(rule));
             else events.computeIfAbsent(rule.trigger(), unused -> new ArrayList<>()).add(rule);
         }
@@ -145,50 +143,47 @@ final class AtmosphereRuleRunner {
                 var rules = blockSources.get(block);
                 if (rules == null) continue;
                 pos.set(key.x() * 16 + x, chunk.getMinBuildHeight() + sectionIndex * 16 + y, key.z() * 16 + z);
-                spent += seedBlock(level, chunk, pos, block, rules);
+                for (var rule : rules) {
+                    seedBlock(level, chunk, pos, rule);
+                    spent++;
+                }
             }
             remaining -= spent;
             if (position < end && !blockSources.isEmpty()) {
                 ForgeAtmosphereStorage.seedCursor(chunk, position);
                 seedQueue.put(key, chunk);
-            } else ForgeAtmosphereStorage.seedCursor(chunk, -1);
+            } else {
+                runtime.seedChunkConditions(level, chunk, key);
+                ForgeAtmosphereStorage.seedCursor(chunk, -1);
+            }
         }
     }
 
-    private int seedBlock(ServerLevel level, LevelChunk chunk, BlockPos pos, Block block, List<AtmospherePack.Rule> rules) {
-        // Run one simulated day ending at the current simulation tick. Keep historical
-        // cooldowns local; only a cooldown still active after the final phase enters live state.
-        long[] readyAt = null;
-        GlobalPosKey source = null;
-        int spent = 0;
-        for (int phase : GENERATION_PHASES) {
-            long simulatedTick = tick - 18000L + phase;
-            for (int i = 0; i < rules.size(); i++) {
-                if (!chunk.getBlockState(pos).is(block)) break;
-                var rule = rules.get(i);
-                spent += CHECKS_PER_PHASE;
-                if (rule.cooldown() > 0) {
-                    if (source == null) source = GlobalPosKey.of(level, pos);
-                    var live = cooldowns.get(rule);
-                    if (live != null && live.getOrDefault(source, Long.MIN_VALUE) > tick) continue;
-                    if (readyAt != null && readyAt[i] > simulatedTick) continue;
-                }
-                for (int attempt = 0; attempt < CHECKS_PER_PHASE; attempt++) {
-                    if (!tryEmit(level, pos, rule, phase, BlockUse.PRESERVE) || rule.cooldown() == 0) continue;
-                    if (readyAt == null) {
-                        readyAt = new long[rules.size()];
-                        Arrays.fill(readyAt, Long.MIN_VALUE);
-                    }
-                    readyAt[i] = simulatedTick + rule.cooldown();
-                    break; // Remaining checks at this same phase are on cooldown.
-                }
+    private void seedBlock(ServerLevel level, LevelChunk chunk, BlockPos pos, AtmospherePack.WorldgenRule rule) {
+        if (pos.getY() < rule.minY() || pos.getY() > rule.maxY()) return;
+        if (rule.dimension() != null && !rule.dimension().equals(level.dimension().location())) return;
+        if (rule.chance() < 1 && level.random.nextDouble() >= rule.chance()) return;
+        if (rule.biomeTag() != null && !level.getBiome(pos).is(rule.biomeTag())) return;
+        BlockPos target = pos;
+        switch (rule.placement()) {
+            case ABOVE_AIR -> {
+                target = pos.above();
+                if (!level.isInWorldBounds(target) || !chunk.getBlockState(target).isAir()) return;
             }
+            case ADJACENT_AIR -> {
+                target = null;
+                int count = 0;
+                for (var face : FACES) {
+                    var neighbor = pos.relative(face);
+                    if (neighbor.getX() >> 4 != chunk.getPos().x || neighbor.getZ() >> 4 != chunk.getPos().z
+                        || !level.isInWorldBounds(neighbor) || !chunk.getBlockState(neighbor).isAir()) continue;
+                    if (level.random.nextInt(++count) == 0) target = neighbor;
+                }
+                if (target == null) return;
+            }
+            case AT_BLOCK -> { }
         }
-        if (readyAt != null) {
-            for (int i = 0; i < rules.size(); i++) if (readyAt[i] > tick)
-                cooldowns.computeIfAbsent(rules.get(i), unused -> new LinkedHashMap<>()).put(source, readyAt[i]);
-        }
-        return spent;
+        runtime.emitPack(level, target, rule.material(), rule.amount());
     }
 
     private void sample(MinecraftServer server, ForgeAtmospherePrototype.ChunkKey key, AtmospherePack.Rule rule) {
@@ -209,14 +204,14 @@ final class AtmosphereRuleRunner {
     private void emit(ServerLevel level, BlockPos pos, AtmospherePack.Rule rule,Object source) {
         var map = cooldowns.get(rule);
         if (map != null && map.getOrDefault(source,0L)>tick) return;
-        if (tryEmit(level, pos, rule, level.getDayTime(), BlockUse.CONSUME) && rule.cooldown() > 0)
+        if (tryEmit(level, pos, rule, level.getDayTime()) && rule.cooldown() > 0)
             cooldowns.computeIfAbsent(rule,unused -> new LinkedHashMap<>()).put(source,tick+rule.cooldown());
     }
 
-    private boolean tryEmit(ServerLevel level, BlockPos pos, AtmospherePack.Rule rule, long dayTime, BlockUse blockUse) {
+    private boolean tryEmit(ServerLevel level, BlockPos pos, AtmospherePack.Rule rule, long dayTime) {
         if (rule.chance() < 1 && level.random.nextDouble() >= rule.chance()) return false;
         return rule.exchange() == null ? runtime.emitPack(level,pos,rule.material(),rule.amount())
-            : runtime.evaporate(level,pos,rule,dayTime,blockUse);
+            : runtime.evaporate(level,pos,rule,dayTime);
     }
     void explosion(ServerLevel level,BlockPos pos) {
         for (var rule : events.getOrDefault("explosion",List.of())) emit(level,pos,rule,GlobalPosKey.of(level,pos));

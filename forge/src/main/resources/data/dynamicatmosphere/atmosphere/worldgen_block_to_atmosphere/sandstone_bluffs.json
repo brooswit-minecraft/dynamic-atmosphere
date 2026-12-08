@@ -1,0 +1,15 @@
+{
+  "blocks": [
+    "minecraft:sandstone",
+    "minecraft:smooth_sandstone",
+    "minecraft:cut_sandstone",
+    "minecraft:chiseled_sandstone",
+    "minecraft:sandstone_stairs",
+    "minecraft:sandstone_slab",
+    "minecraft:sandstone_wall"
+  ],
+  "material": "dynamicatmosphere:loess",
+  "chance_per_check": 0.023,
+  "amount": 12,
+  "placement": "adjacent_air"
+}

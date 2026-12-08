@@ -1,0 +1,30 @@
+{
+  "blocks": [
+    "minecraft:oak_planks",
+    "minecraft:oak_fence",
+    "minecraft:spruce_planks",
+    "minecraft:spruce_fence",
+    "minecraft:birch_planks",
+    "minecraft:birch_fence",
+    "minecraft:jungle_planks",
+    "minecraft:jungle_fence",
+    "minecraft:acacia_planks",
+    "minecraft:acacia_fence",
+    "minecraft:dark_oak_planks",
+    "minecraft:dark_oak_fence",
+    "minecraft:mangrove_planks",
+    "minecraft:mangrove_fence",
+    "minecraft:cherry_planks",
+    "minecraft:cherry_fence",
+    "minecraft:bamboo_planks",
+    "minecraft:bamboo_fence",
+    "minecraft:crimson_planks",
+    "minecraft:crimson_fence",
+    "minecraft:warped_planks",
+    "minecraft:warped_fence"
+  ],
+  "material": "dynamicatmosphere:basement_dust",
+  "chance_per_check": 0.003,
+  "amount": 8,
+  "placement": "adjacent_air"
+}

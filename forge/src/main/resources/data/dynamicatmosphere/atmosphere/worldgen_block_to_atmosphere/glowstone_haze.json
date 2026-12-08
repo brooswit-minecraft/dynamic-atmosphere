@@ -1,0 +1,7 @@
+{
+  "block": "minecraft:glowstone",
+  "material": "dynamicatmosphere:glow_gas",
+  "chance_per_check": 0.3,
+  "amount": 24,
+  "placement": "adjacent_air"
+}

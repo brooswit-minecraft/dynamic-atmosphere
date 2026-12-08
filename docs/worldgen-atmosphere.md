@@ -1,0 +1,100 @@
+# Worldgen atmosphere catalog
+
+The presets give common terrain a low chance to emit and use higher chances for landmarks such as spore blossoms and chorus flowers. Source blocks stay intact. Placement and chance can be tuned independently per rule. Material colors are atmospheric tints; all listed materials use the existing volume renderer.
+
+| Material ID | Appearance | Base resting Y |
+|---|---|---:|
+| `pollen` | Golden haze over flower meadows | 78 |
+| `cherry_pollen` | Rose-colored air around flowering cherry canopies | 84 |
+| `forest_haze` | Soft green haze among broadleaf trees | 78 |
+| `conifer_haze` | Cool gray-green air in spruce stands | 88 |
+| `spores` | Earthy haze around mushrooms and decaying forest floors | 62 |
+| `peat_mist` | Gray-green ground mist over wet organic soil | 62 |
+| `sea_spray` | Pale salt haze just above open ocean water | 65 |
+| `ice_crystals` | Blue-white ice haze above cold surfaces | 97 |
+| `loess` | Fine buff dust over dry earth and weathered masonry | 68 |
+| `red_ochre` | Rust-red mineral dust in badlands | 71 |
+| `chalk_dust` | Pale dust along exposed calcite and limestone-like deposits | 57 |
+| `cave_mist` | Cool blue-gray air in sheltered stone cavities | -8 |
+| `lush_spores` | Fern-green spores in lush cave pockets | 30 |
+| `amethyst_haze` | Lilac pockets inside exposed geodes | 24 |
+| `sculk_motes` | Deep teal haze around sculk growth | -42 |
+| `coal_dust` | Soot-gray mineral dust at exposed coal seams | 25 |
+| `copper_dust` | Ruddy dust at copper ore and copper ruins | 40 |
+| `ash` | Dry gray ash over basalt and blackstone | 44 |
+| `brimstone` | Yellow mineral haze around magma and lava | 38 |
+| `crimson_spores` | Muted red spore clouds in crimson growth | 56 |
+| `warped_spores` | Blue-green spore clouds in warped growth | 60 |
+| `soul_mist` | Low cyan mist along soul sand and soul soil | 38 |
+| `end_haze` | Desaturated lavender haze along End island edges | 63 |
+| `chorus_pollen` | Purple pollen near the tips of chorus growth | 77 |
+| `cinder_haze` | Warm haze around ember-lit ruins | 72 |
+| `vault_dust` | Aged olive-gray dust in trial chambers and strongholds | 25 |
+| `reef_mist` | Sea-green haze at exposed reef edges | 64 |
+| `meadow_haze` | Faint warm air at the tops of grass and crops | 72 |
+| `basement_dust` | Stale brown dust around dungeon and mineshaft fittings | 36 |
+| `snow_haze` | Dry white haze on exposed snowfields | 110 |
+
+The base heights above apply in the middle temperature band. The supplied materials use offsets of −8 blocks below 0.5 and +12 blocks at 0.8 or above. Dimension settings govern whether altitude drift applies.
+
+## Presets using these and existing materials
+
+| Rule | Generated source blocks | Material | Chance | Units |
+|---|---|---|---:|---:|
+| `wildflowers` | dandelion, poppy, blue orchid, allium, azure bluet, oxeye daisy, cornflower, lily of the valley, orange tulip, red tulip, pink tulip, white tulip | `pollen` | 18% | 10 |
+| `tall_flowers` | sunflower, lilac, rose bush, peony | `pollen` | 12% | 14 |
+| `bee_nests` | bee nest, beehive, flowering azalea, flowering azalea leaves | `pollen` | 14% | 16 |
+| `cherry_canopy` | cherry leaves, pink petals | `cherry_pollen` | 3.5% | 14 |
+| `broadleaf_canopy` | oak leaves, birch leaves, dark oak leaves, acacia leaves, jungle leaves, mangrove leaves | `forest_haze` | 0.7% | 10 |
+| `spruce_canopy` | spruce leaves, spruce log, spruce wood | `conifer_haze` | 0.9% | 12 |
+| `forest_trunks` | oak log, birch log, dark oak log, jungle log, acacia log, oak wood, birch wood, jungle wood, dark oak wood, acacia wood | `forest_haze` | 0.4% | 7 |
+| `forest_floor` | podzol, mycelium, rooted dirt, brown mushroom, red mushroom | `spores` | 4.5% | 14 |
+| `giant_mushrooms` | brown mushroom block, red mushroom block, mushroom stem | `spores` | 3.5% | 12 |
+| `woodland_undergrowth` | fern, large fern, sweet berry bush, vine, cocoa, bamboo, bamboo sapling | `forest_haze` | 1.8% | 9 |
+| `young_growth` | oak sapling, spruce sapling, birch sapling, jungle sapling, acacia sapling, dark oak sapling, cherry sapling, mangrove propagule | `pollen` | 6% | 8 |
+| `grasslands` | grass block, short grass, tall grass | `meadow_haze` | 0.3% | 8 |
+| `farmland` | wheat, carrots, potatoes, beetroots, melon stem, pumpkin stem, attached melon stem, attached pumpkin stem, hay block | `meadow_haze` | 3.2% | 10 |
+| `reed_beds` | sugar cane, lily pad, mangrove roots, mangrove log | `peat_mist` | 3.5% | 12 |
+| `wet_clay` | clay | `peat_mist` | 1.2% | 10 |
+| `ocean_surface` | water | `sea_spray` | 7.5% | 14 |
+| `coastal_sand` | sand, gravel | `sea_spray` | 4.5% | 12 |
+| `coral_edges` | tube coral block, tube coral, tube coral fan, tube coral wall fan, brain coral block, brain coral, brain coral fan, brain coral wall fan, bubble coral block, bubble coral, bubble coral fan, bubble coral wall fan, fire coral block, fire coral, fire coral fan, fire coral wall fan, horn coral block, horn coral, horn coral fan, horn coral wall fan | `reef_mist` | 11% | 12 |
+| `ocean_ruins` | prismarine, prismarine bricks, dark prismarine, sea lantern, wet sponge, sponge | `reef_mist` | 2.5% | 12 |
+| `frozen_edges` | ice, blue ice, packed ice, frosted ice | `ice_crystals` | 3.5% | 14 |
+| `snowfields` | snow, snow block, powder snow | `snow_haze` | 3.5% | 12 |
+| `dry_scrub` | dead bush, cactus, coarse dirt, dirt path, gravel | `loess` | 1.8% | 12 |
+| `badlands_strata` | red sand, red sandstone, cut red sandstone, chiseled red sandstone, smooth red sandstone, terracotta, white terracotta, orange terracotta, magenta terracotta, light blue terracotta, yellow terracotta, lime terracotta, pink terracotta, gray terracotta, light gray terracotta, cyan terracotta, purple terracotta, blue terracotta, brown terracotta, green terracotta, red terracotta, black terracotta | `red_ochre` | 1.7% | 12 |
+| `sandstone_bluffs` | sandstone, smooth sandstone, cut sandstone, chiseled sandstone, sandstone stairs, sandstone slab, sandstone wall | `loess` | 2.3% | 12 |
+| `calcite_bluffs` | calcite, diorite, polished diorite, bone block | `chalk_dust` | 2.6% | 12 |
+| `deep_rock` | stone, granite, andesite, deepslate, cobbled deepslate, tuff, gravel | `cave_mist` | 0.25% | 10 |
+| `dripstone` | dripstone block, pointed dripstone | `cave_mist` | 5.5% | 16 |
+| `lush_caves` | moss block, moss carpet, azalea, azalea leaves, hanging roots, small dripleaf, big dripleaf, big dripleaf stem, cave vines, cave vines plant | `lush_spores` | 3.7% | 12 |
+| `spore_blossoms` | spore blossom | `lush_spores` | 90% | 36 |
+| `geodes` | amethyst block, budding amethyst, small amethyst bud, medium amethyst bud, large amethyst bud, amethyst cluster | `amethyst_haze` | 8.5% | 16 |
+| `deep_dark` | sculk, sculk vein, sculk catalyst, sculk shrieker, sculk sensor, calibrated sculk sensor | `sculk_motes` | 4.7% | 14 |
+| `coal_seams` | coal ore, deepslate coal ore, coal block | `coal_dust` | 5% | 12 |
+| `copper_seams` | copper ore, deepslate copper ore, raw copper block | `copper_dust` | 5% | 12 |
+| `ore_faces` | iron ore, deepslate iron ore, gold ore, deepslate gold ore, raw iron block, raw gold block, lapis ore, deepslate lapis ore, redstone ore, deepslate redstone ore, diamond ore, deepslate diamond ore, emerald ore, deepslate emerald ore | `dust` | 2.4% | 10 |
+| `basalt_deltas` | basalt, smooth basalt, polished basalt, blackstone, gilded blackstone | `ash` | 2.4% | 14 |
+| `magma_vents` | magma block | `brimstone` | 15% | 22 |
+| `nether_lava` | lava | `brimstone` | 5.5% | 18 |
+| `crimson_forest` | crimson nylium, crimson fungus, crimson roots, crimson stem, crimson hyphae, nether wart block, weeping vines, weeping vines plant | `crimson_spores` | 3.3% | 14 |
+| `warped_forest` | warped nylium, warped fungus, warped roots, warped stem, warped hyphae, warped wart block, twisting vines, twisting vines plant, nether sprouts | `warped_spores` | 3.3% | 14 |
+| `soul_valley` | soul sand, soul soil, soul fire, soul lantern, soul campfire | `soul_mist` | 4% | 16 |
+| `shroomlights` | shroomlight | `glow_gas` | 28% | 18 |
+| `nether_fortresses` | nether bricks, cracked nether bricks, chiseled nether bricks, red nether bricks, nether brick fence, nether brick stairs, nether brick slab | `ash` | 1.2% | 10 |
+| `nether_minerals` | nether quartz ore, nether gold ore, ancient debris | `brimstone` | 2.5% | 12 |
+| `end_islands` | end stone, end stone bricks | `end_haze` | 0.8% | 10 |
+| `chorus_flowers` | chorus flower | `chorus_pollen` | 65% | 24 |
+| `chorus_stalks` | chorus plant | `chorus_pollen` | 3.5% | 9 |
+| `end_cities` | purpur block, purpur pillar, purpur stairs, purpur slab, end rod, end gateway, end portal frame | `end_haze` | 4% | 14 |
+| `dungeon_fittings` | cobweb, spawner, rail, powered rail, detector rail, activator rail, chain, iron bars | `basement_dust` | 5% | 12 |
+| `stronghold_masonry` | stone bricks, cracked stone bricks, mossy stone bricks, chiseled stone bricks, infested stone bricks, infested mossy stone bricks, infested cracked stone bricks, infested chiseled stone bricks | `vault_dust` | 1.2% | 12 |
+| `trial_chambers` | trial spawner, vault, chiseled tuff, chiseled tuff bricks, tuff bricks, polished tuff, heavy core | `vault_dust` | 5.5% | 16 |
+| `oxidized_copper` | cut copper, chiseled copper, copper grate, copper bulb, exposed cut copper, exposed chiseled copper, exposed copper grate, exposed copper bulb, weathered cut copper, weathered chiseled copper, weathered copper grate, weathered copper bulb, oxidized cut copper, oxidized chiseled copper, oxidized copper grate, oxidized copper bulb | `copper_dust` | 2.4% | 11 |
+| `ancient_archives` | bookshelf, chiseled bookshelf, lectern, barrel, chest, trapped chest | `basement_dust` | 5.5% | 14 |
+| `ruined_masonry` | cobblestone, mossy cobblestone, cobblestone wall, mossy cobblestone wall, bricks, packed mud, mud bricks | `dust` | 1% | 9 |
+| `settlement_embers` | lantern | `cinder_haze` | 15% | 12 |
+| `abandoned_woodwork` | oak planks, oak fence, spruce planks, spruce fence, birch planks, birch fence, jungle planks, jungle fence, acacia planks, acacia fence, dark oak planks, dark oak fence, mangrove planks, mangrove fence, cherry planks, cherry fence, bamboo planks, bamboo fence, crimson planks, crimson fence, warped planks, warped fence | `basement_dust` | 0.3% | 8 |
+
+The full preset directory also contains sand dust, ocean and marsh mist, frost mist, glowstone haze, ember smoke, lava smoke and fog, netherrack gases and obsidian haze.

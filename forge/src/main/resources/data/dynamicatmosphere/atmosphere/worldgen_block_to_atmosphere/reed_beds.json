@@ -1,0 +1,12 @@
+{
+  "blocks": [
+    "minecraft:sugar_cane",
+    "minecraft:lily_pad",
+    "minecraft:mangrove_roots",
+    "minecraft:mangrove_log"
+  ],
+  "material": "dynamicatmosphere:peat_mist",
+  "chance_per_check": 0.035,
+  "amount": 12,
+  "placement": "above_air"
+}

@@ -1,0 +1,14 @@
+{
+  "blocks": [
+    "minecraft:sculk",
+    "minecraft:sculk_vein",
+    "minecraft:sculk_catalyst",
+    "minecraft:sculk_shrieker",
+    "minecraft:sculk_sensor",
+    "minecraft:calibrated_sculk_sensor"
+  ],
+  "material": "dynamicatmosphere:sculk_motes",
+  "chance_per_check": 0.047,
+  "amount": 14,
+  "placement": "adjacent_air"
+}

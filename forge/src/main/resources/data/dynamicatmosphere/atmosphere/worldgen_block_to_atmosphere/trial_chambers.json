@@ -1,0 +1,15 @@
+{
+  "blocks": [
+    "minecraft:trial_spawner",
+    "minecraft:vault",
+    "minecraft:chiseled_tuff",
+    "minecraft:chiseled_tuff_bricks",
+    "minecraft:tuff_bricks",
+    "minecraft:polished_tuff",
+    "minecraft:heavy_core"
+  ],
+  "material": "dynamicatmosphere:vault_dust",
+  "chance_per_check": 0.055,
+  "amount": 16,
+  "placement": "adjacent_air"
+}

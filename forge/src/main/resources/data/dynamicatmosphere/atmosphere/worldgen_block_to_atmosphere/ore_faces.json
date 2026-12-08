@@ -1,0 +1,22 @@
+{
+  "blocks": [
+    "minecraft:iron_ore",
+    "minecraft:deepslate_iron_ore",
+    "minecraft:gold_ore",
+    "minecraft:deepslate_gold_ore",
+    "minecraft:raw_iron_block",
+    "minecraft:raw_gold_block",
+    "minecraft:lapis_ore",
+    "minecraft:deepslate_lapis_ore",
+    "minecraft:redstone_ore",
+    "minecraft:deepslate_redstone_ore",
+    "minecraft:diamond_ore",
+    "minecraft:deepslate_diamond_ore",
+    "minecraft:emerald_ore",
+    "minecraft:deepslate_emerald_ore"
+  ],
+  "material": "dynamicatmosphere:dust",
+  "chance_per_check": 0.024,
+  "amount": 10,
+  "placement": "adjacent_air"
+}

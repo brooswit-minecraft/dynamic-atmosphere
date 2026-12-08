@@ -1,0 +1,14 @@
+{
+  "blocks": [
+    "minecraft:prismarine",
+    "minecraft:prismarine_bricks",
+    "minecraft:dark_prismarine",
+    "minecraft:sea_lantern",
+    "minecraft:wet_sponge",
+    "minecraft:sponge"
+  ],
+  "material": "dynamicatmosphere:reef_mist",
+  "chance_per_check": 0.025,
+  "amount": 12,
+  "placement": "adjacent_air"
+}

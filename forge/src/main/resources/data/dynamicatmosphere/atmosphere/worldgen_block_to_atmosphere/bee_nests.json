@@ -1,0 +1,12 @@
+{
+  "blocks": [
+    "minecraft:bee_nest",
+    "minecraft:beehive",
+    "minecraft:flowering_azalea",
+    "minecraft:flowering_azalea_leaves"
+  ],
+  "material": "dynamicatmosphere:pollen",
+  "chance_per_check": 0.14,
+  "amount": 16,
+  "placement": "adjacent_air"
+}

@@ -1,0 +1,13 @@
+{
+  "blocks": [
+    "minecraft:soul_sand",
+    "minecraft:soul_soil",
+    "minecraft:soul_fire",
+    "minecraft:soul_lantern",
+    "minecraft:soul_campfire"
+  ],
+  "material": "dynamicatmosphere:soul_mist",
+  "chance_per_check": 0.04,
+  "amount": 16,
+  "placement": "adjacent_air"
+}

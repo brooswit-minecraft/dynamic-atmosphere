@@ -1,0 +1,16 @@
+{
+  "blocks": [
+    "minecraft:obsidian",
+    "minecraft:crying_obsidian",
+    "minecraft:soul_sand",
+    "minecraft:ender_chest",
+    "minecraft:nether_portal",
+    "minecraft:soul_fire",
+    "minecraft:soul_torch",
+    "minecraft:soul_wall_torch"
+  ],
+  "material": "dynamicatmosphere:obsidian_powder",
+  "chance_per_check": 0.08,
+  "amount": 16,
+  "placement": "adjacent_air"
+}
