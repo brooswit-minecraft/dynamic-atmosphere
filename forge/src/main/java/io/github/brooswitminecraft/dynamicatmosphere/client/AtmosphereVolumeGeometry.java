@@ -187,10 +187,63 @@ public final class AtmosphereVolumeGeometry {
         scratch.inUse = true;
         try {
             return scratch.build(x, y, z, size, spacing, amount, camera, basis, baseCellSize,
-                opticalDensityMultiplier, alphaAdjust);
+                opticalDensityMultiplier, alphaAdjust, null, Double.POSITIVE_INFINITY);
         } finally {
             scratch.inUse = false;
         }
+    }
+
+    static void appendSlices(AtmosphereLodHierarchy.Volume volume, float amount, Point camera, Basis basis,
+                             double density, int slicesPerCell, AlphaAdjust adjust, double reach,
+                             AtmosphereSliceBuffer buffer) {
+        if (amount <= 0) return;
+        BOX_SCRATCH.get().build(volume.blockX(), volume.blockY(), volume.blockZ(), volume.size(),
+            volume.baseCellSize / (double) slicesPerCell, amount, camera, basis, volume.baseCellSize,
+            density, adjust, buffer, reach);
+    }
+
+    // For each cut face, connect its entering edge to its exiting edge. Outward face
+    // winding makes the resulting cut polygon face the camera. Masks with an ambiguous
+    // face cannot arise from a strict plane cut of a convex cube.
+    private static final int[][] CUT_EDGES = cutEdges();
+
+    private static int[][] cutEdges() {
+        int[][] faces = {{0,2,3,1}, {4,5,7,6}, {0,4,6,2}, {1,3,7,5}, {0,1,5,4}, {2,6,7,3}};
+        int[][] edgeIndex = new int[8][8];
+        for (int i = 0; i < EDGES.length; i++) {
+            int a = EDGES[i][0], b = EDGES[i][1];
+            edgeIndex[a][b] = edgeIndex[b][a] = i;
+        }
+        int[][] table = new int[256][];
+        for (int mask = 1; mask < 255; mask++) {
+            int[] next = new int[12];
+            int start = -1, count = 0;
+            for (int[] face : faces) {
+                int enter = -1, exit = -1, crossings = 0;
+                for (int i = 0; i < 4; i++) {
+                    int a = face[i], b = face[(i + 1) % 4];
+                    if (((mask >>> a ^ mask >>> b) & 1) == 0) continue;
+                    crossings++;
+                    if ((mask & (1 << b)) != 0) enter = edgeIndex[a][b];
+                    else exit = edgeIndex[a][b];
+                }
+                if (crossings == 4) { count = 0; break; }
+                if (enter >= 0) {
+                    next[enter] = exit;
+                    start = enter;
+                    count++;
+                }
+            }
+            if (count < 3) continue;
+            int[] loop = new int[count];
+            int edge = start, used = 0;
+            do {
+                loop[used++] = edge;
+                edge = next[edge];
+            } while (edge != start && used < count);
+            if (used == count && edge == start) table[mask] = loop;
+        }
+        return table;
     }
 
     private static final ThreadLocal<BoxScratch> BOX_SCRATCH = ThreadLocal.withInitial(BoxScratch::new);
@@ -204,7 +257,8 @@ public final class AtmosphereVolumeGeometry {
 
         List<Slice> build(double blockX, double blockY, double blockZ, int size, double spacing,
                           float amount, Point camera, Basis basis, int baseCellSize,
-                          double opticalDensityMultiplier, AlphaAdjust alphaAdjust) {
+                          double opticalDensityMultiplier, AlphaAdjust alphaAdjust,
+                          AtmosphereSliceBuffer buffer, double reach) {
             Point forward = basis.forward();
             double near = Double.POSITIVE_INFINITY, far = Double.NEGATIVE_INFINITY;
             for (int i = 0; i < 8; i++) {
@@ -217,7 +271,8 @@ public final class AtmosphereVolumeGeometry {
                 far = Math.max(far, depth);
             }
             if (far <= 0.05) return List.of();
-            List<Slice> result = new ArrayList<>(16);
+            List<Slice> result = buffer == null ? new ArrayList<>(16) : List.of();
+            int fullOpacity = -1;
             // Shared world-depth planes and partial slab thickness keep neighboring cells seamless.
             for (double start = Math.floor(Math.max(near, 0.05) / spacing) * spacing;
                  start < far; start += spacing) {
@@ -225,6 +280,18 @@ public final class AtmosphereVolumeGeometry {
                 double high = Math.min(start + spacing, far);
                 if (high <= low) continue;
                 double depth = (low + high) / 2;
+                if (buffer != null) {
+                    boolean full = low == start && high == start + spacing;
+                    int opacity = full ? fullOpacity : -1;
+                    if (opacity < 0) {
+                        float raw = sliceAlpha(amount, full ? spacing : high - low, baseCellSize, opticalDensityMultiplier);
+                        opacity = (int) (255f * alphaAdjust.apply(raw));
+                        if (full) fullOpacity = opacity;
+                    }
+                    if (opacity == 0) buffer.skipped++;
+                    else appendPolygon(buffer, depth, opacity, basis, reach);
+                    continue;
+                }
                 intersect(depth);
                 if (polygon.size() < 3) continue;
                 sortVertices(basis);
@@ -232,6 +299,59 @@ public final class AtmosphereVolumeGeometry {
                 result.add(new Slice(depth, alphaAdjust.apply(alpha), List.copyOf(polygon)));
             }
             return result;
+        }
+
+        private final double[] px = new double[6], py = new double[6], pz = new double[6];
+
+        private void appendPolygon(AtmosphereSliceBuffer buffer, double depth, int opacity, Basis basis, double reach) {
+            int mask = 0;
+            for (int i = 0; i < 8; i++) {
+                double gap = cornerDepth[i] - depth;
+                // The reference intersection merges vertices within 1e-6 world units.
+                if (Math.abs(gap) <= 1e-6) {
+                    appendClipped(buffer, depth, opacity, basis, reach);
+                    return;
+                }
+                if (gap > 0) mask |= 1 << i;
+            }
+            int[] edges = CUT_EDGES[mask];
+            if (edges == null) {
+                appendClipped(buffer, depth, opacity, basis, reach);
+                return;
+            }
+            for (int i = 0; i < edges.length; i++) {
+                int[] edge = EDGES[edges[i]];
+                int a = edge[0], b = edge[1];
+                double t = (depth - cornerDepth[a]) / (cornerDepth[b] - cornerDepth[a]);
+                px[i] = x[a] + (x[b] - x[a]) * t;
+                py[i] = y[a] + (y[b] - y[a]) * t;
+                pz[i] = z[a] + (z[b] - z[a]) * t;
+                if (px[i] * px[i] + pz[i] * pz[i] > reach * reach) {
+                    appendClipped(buffer, depth, opacity, basis, reach);
+                    return;
+                }
+            }
+            int offset = buffer.offsets[buffer.size];
+            buffer.begin(edges.length, depth, opacity);
+            for (int i = 0; i < edges.length; i++) buffer.vertex(offset + 3 * i, px[i], py[i], pz[i]);
+        }
+
+        private void appendClipped(AtmosphereSliceBuffer buffer, double depth, int opacity, Basis basis, double reach) {
+            intersect(depth);
+            if (polygon.size() < 3) return;
+            sortVertices(basis);
+            List<Point> points = polygon;
+            if (Double.isFinite(reach)) {
+                var clipped = clipToReach(List.of(new Slice(depth, opacity / 255f, points)), reach);
+                if (clipped.isEmpty()) return;
+                points = clipped.getFirst().vertices();
+            }
+            int offset = buffer.offsets[buffer.size];
+            buffer.begin(points.size(), depth, opacity);
+            for (Point p : points) {
+                buffer.vertex(offset, p.x, p.y, p.z);
+                offset += 3;
+            }
         }
 
         private void intersect(double depth) {

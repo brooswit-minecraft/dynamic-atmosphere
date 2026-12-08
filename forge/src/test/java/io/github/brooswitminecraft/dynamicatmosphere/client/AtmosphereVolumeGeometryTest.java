@@ -250,4 +250,52 @@ class AtmosphereVolumeGeometryTest {
         });
         assertEquals(reference, nested);
     }
+
+    @Test
+    void packedSlicesMatchReferencePolygonsUpToCyclicRotation() {
+        var tree = new AtmosphereLodHierarchy();
+        tree.put(new AtmosphereClientCache.Cell(0, 0, 0), 1000, 1000, 0, 0);
+        var volume = tree.select(0, 0, 0, 4, 0).volumes().getFirst();
+        var random = new java.util.Random(251);
+        var buffer = new AtmosphereSliceBuffer();
+        var camera = new AtmosphereVolumeGeometry.Point(1, 2, 1);
+        for (int sample = 0; sample < 100; sample++) {
+            var look = sample == 0 ? new AtmosphereVolumeGeometry.Point(0, 1, 0)
+                : new AtmosphereVolumeGeometry.Point(random.nextDouble() - .5, random.nextDouble() - .5,
+                    random.nextDouble() - .5);
+            var basis = AtmosphereVolumeGeometry.Basis.of(look);
+            double reach = sample % 2 == 0 ? 2.75 : Double.POSITIVE_INFINITY;
+            var reference = AtmosphereVolumeGeometry.lodSlices(volume, 800, camera, basis, 1, 4, a -> a);
+            reference = AtmosphereVolumeGeometry.clipToReach(reference, reach);
+            buffer.clear();
+            AtmosphereVolumeGeometry.appendSlices(volume, 800, camera, basis, 1, 4, a -> a, reach, buffer);
+            int index = 0;
+            for (var slice : reference) {
+                int alpha = (int) (slice.alpha() * 255f);
+                if (alpha == 0) continue;
+                assertEquals(slice.depth(), buffer.depths[index]);
+                assertEquals(alpha, buffer.alpha[index]);
+                var points = slice.vertices();
+                int first = buffer.offsets[index];
+                assertEquals(points.size() * 3, buffer.offsets[index + 1] - first);
+                int shift = 0;
+                while (shift < points.size() && !matches(points.get(shift), buffer.xyz, first)) shift++;
+                assertTrue(shift < points.size());
+                for (int i = 0; i < points.size(); i++)
+                    assertTrue(matches(points.get((shift + i) % points.size()), buffer.xyz, first + 3 * i));
+                index++;
+            }
+            assertEquals(index, buffer.size);
+        }
+        buffer.clear();
+        AtmosphereVolumeGeometry.appendSlices(volume, 800, camera,
+            AtmosphereVolumeGeometry.Basis.of(new AtmosphereVolumeGeometry.Point(0, 0, 1)),
+            1, 4, a -> a * .001f, Double.POSITIVE_INFINITY, buffer);
+        assertEquals(0, buffer.size);
+        assertTrue(buffer.skipped > 0);
+    }
+
+    private static boolean matches(AtmosphereVolumeGeometry.Point p, float[] xyz, int offset) {
+        return (float) p.x() == xyz[offset] && (float) p.y() == xyz[offset + 1] && (float) p.z() == xyz[offset + 2];
+    }
 }

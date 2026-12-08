@@ -9,6 +9,7 @@ import java.util.function.BiConsumer;
 final class AtmosphereSliceOrder {
     private AtmosphereVolumeGeometry.Slice[] slices = new AtmosphereVolumeGeometry.Slice[16];
     private AtmosphereRenderMaterial[] materials = new AtmosphereRenderMaterial[16];
+    private int[] sliceIds = new int[16];
     private long[] keys = new long[16];
     private int[] indices = new int[16];
     private int[] scratch = new int[16];
@@ -20,21 +21,50 @@ final class AtmosphereSliceOrder {
         ensureCapacity(Math.addExact(size, volume.size()));
         for (int i = volume.size() - 1; i >= 0; i--) {
             var slice = volume.get(i);
-            // Canonicalize NaNs and preserve the distinction between signed zeros, as Double.compare does.
-            long bits = Double.doubleToLongBits(slice.depth());
-            long descendingKey = ~(bits ^ ((bits >> 63) | Long.MIN_VALUE));
             slices[size] = slice;
-            materials[size] = material;
-            keys[size] = descendingKey;
-            indices[size] = size;
-            varyingBits |= descendingKey ^ keys[0];
-            size++;
+            addKey(slice.depth(), material);
         }
+    }
+
+    void add(AtmosphereSliceBuffer buffer, int first, AtmosphereRenderMaterial material) {
+        ensureCapacity(size + buffer.size - first);
+        for (int i = buffer.size - 1; i >= first; i--) {
+            sliceIds[size] = i;
+            addKey(buffer.depths[i], material);
+        }
+    }
+
+    private void addKey(double depth, AtmosphereRenderMaterial material) {
+        long bits = Double.doubleToLongBits(depth);
+        long key = ~(bits ^ ((bits >> 63) | Long.MIN_VALUE));
+        materials[size] = material;
+        indices[size] = size;
+        keys[size] = key;
+        varyingBits |= key ^ keys[0];
+        size++;
     }
 
     boolean isEmpty() { return size == 0; }
 
     void draw(BiConsumer<AtmosphereVolumeGeometry.Slice, AtmosphereRenderMaterial> sink) {
+        sort();
+        for (int i = 0; i < size; i++) {
+            int index = indices[i];
+            sink.accept(slices[index], materials[index]);
+        }
+    }
+
+    interface IndexedSink { void draw(int slice, AtmosphereRenderMaterial material); }
+
+    void drawIndices(IndexedSink sink) {
+        sort();
+        for (int i = 0; i < size; i++) {
+            int index = indices[i];
+            sink.draw(sliceIds[index], materials[index]);
+        }
+    }
+
+    private void sort() {
         if (size < 32) {
             for (int i = 1; i < size; i++) {
                 int index = indices[i];
@@ -67,10 +97,6 @@ final class AtmosphereSliceOrder {
                 scratch = swap;
             }
         }
-        for (int i = 0; i < size; i++) {
-            int index = indices[i];
-            sink.accept(slices[index], materials[index]);
-        }
     }
 
     void clear() {
@@ -88,6 +114,7 @@ final class AtmosphereSliceOrder {
         if (required <= keys.length) return;
         int capacity = Math.max(required, keys.length + keys.length / 2);
         slices = Arrays.copyOf(slices, capacity);
+        sliceIds = Arrays.copyOf(sliceIds, capacity);
         materials = Arrays.copyOf(materials, capacity);
         keys = Arrays.copyOf(keys, capacity);
         indices = Arrays.copyOf(indices, capacity);

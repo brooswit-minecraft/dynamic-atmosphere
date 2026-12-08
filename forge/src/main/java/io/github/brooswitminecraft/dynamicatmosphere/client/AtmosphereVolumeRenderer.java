@@ -1,9 +1,9 @@
 package io.github.brooswitminecraft.dynamicatmosphere.client;
 
 
-import java.util.List;
+import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
 import java.util.Map;
-import java.util.function.Consumer;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.client.Minecraft;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
@@ -33,6 +33,8 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
             .setOutputState(PARTICLES_TARGET)
             .createCompositeState(false));
     private static AtmosphereSliceOrder ordered = new AtmosphereSliceOrder();
+    private static AtmosphereSliceBuffer geometry = new AtmosphereSliceBuffer();
+    private static Long2ByteOpenHashMap loadedChunks = new Long2ByteOpenHashMap();
     private static ByteBufferBuilder storage;
     private static MultiBufferSource.BufferSource buffers;
     private static int renderedCellCount;
@@ -59,6 +61,7 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
         var config = io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereClientConfig.snapshot();
         if (!config.enabled()) return;
         if (cache.size() == 0 && materials.values().stream().allMatch(session -> session.cache().size() == 0)) return;
+        var profile = AtmosphereFrameEvent.start();
         var position = event.getCamera().getPosition();
         var look = event.getCamera().getLookVector();
         var camera = new AtmosphereVolumeGeometry.Point(position.x, position.y, position.z);
@@ -80,24 +83,24 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
         float[] color = RenderSystem.getShaderColor().clone();
         var shader = RenderSystem.getShader();
         RenderSystem.setShaderColor(1, 1, 1, 1);
+        var batch = new Batch(fogColor, celestial, config);
         try {
             for (var entry : materials.entrySet()) {
                 visit(event, level, entry.getValue().cache(), camera, basis, entry.getKey(), fogColor, config,
-                    slices -> ordered.add(slices, entry.getKey()));
+                    batch, true);
             }
             boolean mixed = !ordered.isEmpty();
-            var batch = new Batch(fogColor, celestial, config);
             // AFTER_PARTICLES already has the event model-view rotation on RenderSystem's
             // stack. These vertices are camera-relative: do not apply that matrix twice.
             // Keep the constant-RGB vapor path unsorted when no other material is visible.
             // Otherwise merge slices, not volume centers: materials can overlap.
-            visit(event, level, cache, camera, basis, AtmosphereRenderMaterial.VAPOR, fogColor, config, slices -> {
-                if (mixed) ordered.add(slices, AtmosphereRenderMaterial.VAPOR);
-                else for (var slice : slices) batch.draw(slice, AtmosphereRenderMaterial.VAPOR);
-            });
-            ordered.draw(batch::draw);
+            visit(event, level, cache, camera, basis, AtmosphereRenderMaterial.VAPOR, fogColor, config, batch, mixed);
+            ordered.drawIndices(batch::draw);
             batch.flush();
         } finally {
+            if (profile != null) profile.finish(renderedSliceCount, geometry.skipped, batch.vertexCount);
+            geometry.clear();
+            loadedChunks.clear();
             ordered.clear();
             // RenderType.draw does not clear its state if the GPU upload throws.
             try {
@@ -113,7 +116,7 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
                               AtmosphereVolumeGeometry.Point camera, AtmosphereVolumeGeometry.Basis basis,
                               AtmosphereRenderMaterial material, float[] fogColor,
                               io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereClientConfig.Snapshot config,
-                              Consumer<List<AtmosphereVolumeGeometry.Slice>> consume) {
+                              Batch batch, boolean sort) {
         int viewChunks = Minecraft.getInstance().options.getEffectiveRenderDistance();
         var tuning = material.tuning(config);
         double maxDistanceMultiplier = config.maxDistanceMultiplier();
@@ -127,15 +130,20 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
         for (int pass = 0; pass < 2; pass++) {
             boolean fallback = pass == 1;
             for (var cell : fallback ? selection.unloadedFallbacks() : selection.volumes()) {
-                boolean loaded = level.getChunkSource().hasChunk(
-                    Math.floorDiv(cell.x, 16 / cell.baseCellSize), Math.floorDiv(cell.z, 16 / cell.baseCellSize));
-                if (!AtmosphereLodHierarchy.visibleWhenLoaded(cell, fallback, loaded)) continue;
-                if (!AtmosphereLodHierarchy.withinReach(cell, camera.x(), camera.z(), viewChunks, maxDistanceMultiplier)
-                    || !event.getFrustum().isVisible(bounds(cell))) continue;
-                // Fade uses the same nearest-point horizontal metric as the cull above,
-                // ignoring Y, so vertical visibility is never affected by distance.
-                double horizontalDistance = Math.sqrt(
-                    AtmosphereLodHierarchy.horizontalDistanceSquared(cell, camera.x(), camera.z()));
+                double distanceSquared = AtmosphereLodHierarchy.horizontalDistanceSquared(cell, camera.x(), camera.z());
+                if (distanceSquared > maxDistance * maxDistance || !event.getFrustum().isVisible(bounds(cell))) continue;
+                if (fallback || cell.size() < 16) {
+                    int cx = Math.floorDiv(cell.x, 16 / cell.baseCellSize);
+                    int cz = Math.floorDiv(cell.z, 16 / cell.baseCellSize);
+                    long key = ChunkPos.asLong(cx, cz);
+                    byte loaded = loadedChunks.get(key);
+                    if (loaded == 0) {
+                        loaded = (byte) (level.getChunkSource().hasChunk(cx, cz) ? 1 : -1);
+                        loadedChunks.put(key, loaded);
+                    }
+                    if (!AtmosphereLodHierarchy.visibleWhenLoaded(cell, fallback, loaded == 1)) continue;
+                }
+                double horizontalDistance = Math.sqrt(distanceSquared);
                 float fade = AtmosphereVolumeGeometry.fadeMultiplier(horizontalDistance, fadeStart, maxDistance);
                 if (fade <= 0) continue;
                 // MINECRAFT-432: Vapor's fog-darkness opacity boost (extra optical density) and
@@ -148,19 +156,22 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
                     ? rawAlpha -> AtmosphereRenderMaterial.vaporSliceAlpha(
                         rawAlpha, fade, fogColor, config.vaporDarknessOpacityBoost())
                     : fade < 1 ? rawAlpha -> rawAlpha * fade : rawAlpha -> rawAlpha;
-                var slices = AtmosphereVolumeGeometry.lodSlices(cell, cell.amount(tick), camera, basis,
-                    tuning.opticalDensity(), config.slicesPerBaseCell(), alphaAdjust);
                 // Farthest-corner check, horizontal only: decides whether any part of this
                 // cell's box can extend past the cylindrical reach and needs clipping.
                 double dx = Math.max(Math.abs(cell.blockX() - camera.x()), Math.abs(cell.blockX() + cell.size() - camera.x()));
                 double dz = Math.max(Math.abs(cell.blockZ() - camera.z()), Math.abs(cell.blockZ() + cell.size() - camera.z()));
-                if (dx * dx + dz * dz > maxDistance * maxDistance) {
-                    slices = AtmosphereVolumeGeometry.clipToReach(slices, maxDistance);
-                }
-                if (!slices.isEmpty()) {
+                double reach = dx * dx + dz * dz > maxDistance * maxDistance ? maxDistance : Double.POSITIVE_INFINITY;
+                int first = geometry.size;
+                AtmosphereVolumeGeometry.appendSlices(cell, cell.amount(tick), camera, basis,
+                    tuning.opticalDensity(), config.slicesPerBaseCell(), alphaAdjust, reach, geometry);
+                if (geometry.size > first) {
                     if (cell.level > 0) renderedCoarseCount++;
                     else renderedCellCount++;
-                    consume.accept(slices);
+                    if (sort) ordered.add(geometry, first, material);
+                    else {
+                        for (int i = first; i < geometry.size; i++) batch.draw(i, material);
+                        geometry.size = first;
+                    }
                 }
             }
         }
@@ -177,6 +188,7 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
         private final Map<AtmosphereRenderMaterial, float[]> rgbByMaterial = new java.util.HashMap<>();
         private VertexConsumer vertices;
         private int slices;
+        private int vertexCount;
         Batch(float[] fogColor, CelestialFrame celestial,
               io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereClientConfig.Snapshot config) {
             this.fogColor = fogColor;
@@ -184,7 +196,7 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
             this.config = config;
         }
 
-        void draw(AtmosphereVolumeGeometry.Slice slice, AtmosphereRenderMaterial material) {
+        void draw(int slice, AtmosphereRenderMaterial material) {
             if (vertices == null) vertices = buffers.getBuffer(VOLUME);
             // MINECRAFT-399: blend toward the sun/moon tint colour on top of the material's own
             // base colour, shared by every material (including Vapor's fog-derived base) -- see
@@ -192,21 +204,21 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
             // never an override.
             float[] rgb = rgbByMaterial.computeIfAbsent(material, m -> celestial.apply(new float[] {
                 m.channel(0, fogColor, config), m.channel(1, fogColor, config), m.channel(2, fogColor, config)}));
-            int color = ((int) (slice.alpha() * 255f) << 24) | ((int) (rgb[0] * 255f) << 16)
+            int color = (geometry.alpha[slice] << 24) | ((int) (rgb[0] * 255f) << 16)
                 | ((int) (rgb[1] * 255f) << 8) | (int) (rgb[2] * 255f);
             // MINECRAFT-387: Vapor's fog-darkness opacity boost is already baked into
             // slice.alpha() by visit() (applied before distance fade -- see there); every
             // other material's alpha is likewise already final by the time it reaches here.
-            var polygon = slice.vertices();
+            int origin = geometry.offsets[slice];
             // Quad indices (0,1,2 and 2,3,0) encode two consecutive fan triangles.
             // Repeating the final vertex pads an unpaired triangle with a zero-area one.
-            int last = polygon.size() - 1;
-            var origin = polygon.getFirst();
-            for (int i = 1; i < last; i += 2) {
+            int last = geometry.offsets[slice + 1] - 3;
+            for (int i = origin + 3; i < last; i += 6) {
                 vertex(vertices, origin, color);
-                vertex(vertices, polygon.get(i), color);
-                vertex(vertices, polygon.get(i + 1), color);
-                vertex(vertices, polygon.get(Math.min(i + 2, last)), color);
+                vertex(vertices, i, color);
+                vertex(vertices, i + 3, color);
+                vertex(vertices, Math.min(i + 6, last), color);
+                vertexCount += 4;
             }
             renderedSliceCount++;
             if (++slices >= config.slicesPerBatch()) flush();
@@ -396,12 +408,14 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
         return new AABB(x, y, z, x + cell.size(), y + cell.size(), z + cell.size());
     }
 
-    private static void vertex(VertexConsumer vertices, AtmosphereVolumeGeometry.Point point, int color) {
-        vertices.addVertex((float) point.x(), (float) point.y(), (float) point.z()).setColor(color);
+    private static void vertex(VertexConsumer vertices, int offset, int color) {
+        vertices.addVertex(geometry.xyz[offset], geometry.xyz[offset + 1], geometry.xyz[offset + 2]).setColor(color);
     }
 
     static void close() {
         ordered = new AtmosphereSliceOrder();
+        geometry = new AtmosphereSliceBuffer();
+        loadedChunks = new Long2ByteOpenHashMap();
         if (storage != null) {
             storage.close();
             storage = null;
