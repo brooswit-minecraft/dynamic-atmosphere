@@ -22,7 +22,7 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 public final class AtmosphereVolumeRenderer extends RenderStateShard {
     private static final int SLICES_PER_BATCH = 4096;
     private static final RenderType VOLUME = RenderType.create(
-        "dynamicatmosphere_volume", DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.TRIANGLES,
+        "dynamicatmosphere_volume", DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS,
         1024 * 1024, false, false,
         RenderType.CompositeState.builder()
             .setShaderState(POSITION_COLOR_SHADER)
@@ -192,15 +192,21 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
             // never an override.
             float[] rgb = rgbByMaterial.computeIfAbsent(material, m -> celestial.apply(new float[] {
                 m.channel(0, fogColor, config), m.channel(1, fogColor, config), m.channel(2, fogColor, config)}));
-            float r = rgb[0], g = rgb[1], b = rgb[2];
+            int color = ((int) (slice.alpha() * 255f) << 24) | ((int) (rgb[0] * 255f) << 16)
+                | ((int) (rgb[1] * 255f) << 8) | (int) (rgb[2] * 255f);
             // MINECRAFT-387: Vapor's fog-darkness opacity boost is already baked into
             // slice.alpha() by visit() (applied before distance fade -- see there); every
             // other material's alpha is likewise already final by the time it reaches here.
             var polygon = slice.vertices();
-            for (int i = 1; i < polygon.size() - 1; i++) {
-                vertex(vertices, polygon.getFirst(), slice.alpha(), r, g, b);
-                vertex(vertices, polygon.get(i), slice.alpha(), r, g, b);
-                vertex(vertices, polygon.get(i + 1), slice.alpha(), r, g, b);
+            // Quad indices (0,1,2 and 2,3,0) encode two consecutive fan triangles.
+            // Repeating the final vertex pads an unpaired triangle with a zero-area one.
+            int last = polygon.size() - 1;
+            var origin = polygon.getFirst();
+            for (int i = 1; i < last; i += 2) {
+                vertex(vertices, origin, color);
+                vertex(vertices, polygon.get(i), color);
+                vertex(vertices, polygon.get(i + 1), color);
+                vertex(vertices, polygon.get(Math.min(i + 2, last)), color);
             }
             renderedSliceCount++;
             if (++slices >= config.slicesPerBatch()) flush();
@@ -390,9 +396,8 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
         return new AABB(x, y, z, x + cell.size(), y + cell.size(), z + cell.size());
     }
 
-    private static void vertex(VertexConsumer vertices, AtmosphereVolumeGeometry.Point point, float alpha,
-                               float red, float green, float blue) {
-        vertices.addVertex((float) point.x(), (float) point.y(), (float) point.z()).setColor(red, green, blue, alpha);
+    private static void vertex(VertexConsumer vertices, AtmosphereVolumeGeometry.Point point, int color) {
+        vertices.addVertex((float) point.x(), (float) point.y(), (float) point.z()).setColor(color);
     }
 
     static void close() {
