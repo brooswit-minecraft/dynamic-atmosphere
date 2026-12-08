@@ -41,6 +41,12 @@ class AtmospherePackTest {
             assertEquals(16, sandDust.amount());
             assertEquals(EnumSet.allOf(AtmospherePack.Family.class), snapshot.rules().stream()
                 .map(AtmospherePack.Rule::family).collect(java.util.stream.Collectors.toSet()));
+            var hive = snapshot.rules().stream().filter(r -> r.id().getPath().equals("beehive_state_changed_pollen"))
+                .findFirst().orElseThrow();
+            var emptyHive = net.minecraft.world.level.block.Blocks.BEEHIVE.defaultBlockState();
+            var fullHive = emptyHive.setValue(net.minecraft.world.level.block.BeehiveBlock.HONEY_LEVEL, 5);
+            assertFalse(hive.matchesState(emptyHive));
+            assertTrue(hive.matchesState(fullHive));
             var ash = snapshot.rules().stream().filter(r -> r.id().getPath().equals("smoke_ash_layer"))
                 .findFirst().orElseThrow();
             assertEquals("dynamicatmosphere:ash_layer", ash.target().toString());

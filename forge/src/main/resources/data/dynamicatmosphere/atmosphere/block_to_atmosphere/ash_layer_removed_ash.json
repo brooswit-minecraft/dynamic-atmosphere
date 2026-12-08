@@ -1,0 +1,7 @@
+{
+  "block": "dynamicatmosphere:ash_layer",
+  "material": "dynamicatmosphere:ash",
+  "on": "removed",
+  "chance_per_check": 0.55,
+  "amount": 8
+}

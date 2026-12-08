@@ -49,7 +49,14 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
     }
     record Rule(ResourceLocation id, Family family, String material, String trigger, ResourceLocation target,
                 ResourceLocation match, int interval, int duration, int amplifier, int amount, int cost,
-                double threshold, double chance, double capacityCost, int cooldown, FluidExchange exchange) {}
+                double threshold, double chance, double capacityCost, int cooldown, FluidExchange exchange, Map<net.minecraft.world.level.block.state.properties.Property<?>, Comparable<?>> state) {
+        boolean matchesState(net.minecraft.world.level.block.state.BlockState block) {
+            for (var entry : state.entrySet()) {
+                if (!entry.getValue().equals(block.getValue(entry.getKey()))) return false;
+            }
+            return true;
+        }
+    }
     enum SeedPlacement { ABOVE_AIR, ADJACENT_AIR, AT_BLOCK, BELOW_AIR, ADJACENT_WATER, CAVE_MOUTH }
     enum NearbyFluid { WATER, LAVA }
     record WorldgenRule(String material, List<ResourceLocation> blocks, int amount, double chance,
@@ -145,7 +152,7 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             default -> "cell";
         });
         boolean valid = switch(family) {
-            case BLOCK_TO_ATMOSPHERE -> Set.of("sampled","sampled_volume","placed","removed").contains(trigger);
+            case BLOCK_TO_ATMOSPHERE -> Set.of("sampled","sampled_volume","placed","removed","state_changed").contains(trigger);
             case LIVING_ENTITY_TO_ATMOSPHERE -> Set.of("tick","moving","sprinting").contains(trigger);
             case ENTITY_DEATH_TO_ATMOSPHERE -> trigger.equals("death");
             case WORLD_EVENT_TO_ATMOSPHERE -> trigger.equals("explosion");
@@ -171,13 +178,27 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
         }
         if (match != null && !BuiltInRegistries.BLOCK.containsKey(match))
             throw new IllegalArgumentException("Unknown replacement target " + match);
+        var state = new HashMap<net.minecraft.world.level.block.state.properties.Property<?>, Comparable<?>>();
+        if (json.has("state")) {
+            if (family != Family.BLOCK_TO_ATMOSPHERE) throw new IllegalArgumentException("state requires a block source");
+            var definition = BuiltInRegistries.BLOCK.get(target).getStateDefinition();
+            for (var entry : GsonHelper.getAsJsonObject(json, "state").entrySet()) {
+                var property = definition.getProperty(entry.getKey());
+                if (property == null) throw new IllegalArgumentException("Unknown property " + entry.getKey() + " on " + target);
+                var value = property.getValue(entry.getValue().getAsString()).orElseThrow(
+                    () -> new IllegalArgumentException("Unknown value for " + entry.getKey() + " on " + target));
+                state.put(property, value);
+            }
+        }
+        if (trigger.equals("state_changed") && state.isEmpty())
+            throw new IllegalArgumentException("state_changed requires a non-empty state filter");
         return new Rule(id,family,material,trigger,target,match,optionalInterval(json,"check_interval_ticks"),
             integer(json,"duration_ticks",100,1,Integer.MAX_VALUE),integer(json,"amplifier",0,0,255),
             integer(json,"amount",1,1,AtmosphereGrid.MAX_STORED_AMOUNT),
             integer(json,"cost_on_success",0,0,AtmosphereGrid.MAX_STORED_AMOUNT),
             decimal(json,"min_fullness",0,0,Double.MAX_VALUE),decimal(json,"chance_per_check",1,0,1),
             decimal(json,"cost_capacity_fraction",0,0,1),
-            integer(json,"cooldown_ticks",0,0,Integer.MAX_VALUE), FluidExchange.parse(json,family,trigger,target));
+            integer(json,"cooldown_ticks",0,0,Integer.MAX_VALUE), FluidExchange.parse(json,family,trigger,target), Map.copyOf(state));
     }
 
     static int integer(JsonObject json,String key,int fallback,int min,int max) {

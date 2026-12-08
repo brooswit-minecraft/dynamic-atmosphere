@@ -1,0 +1,7 @@
+{
+  "block": "minecraft:brown_mushroom",
+  "material": "dynamicatmosphere:spores",
+  "on": "removed",
+  "chance_per_check": 0.55,
+  "amount": 14
+}

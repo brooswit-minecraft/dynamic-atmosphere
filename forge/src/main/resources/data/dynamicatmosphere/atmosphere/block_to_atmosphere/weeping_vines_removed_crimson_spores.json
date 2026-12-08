@@ -1,0 +1,7 @@
+{
+  "block": "minecraft:weeping_vines",
+  "material": "dynamicatmosphere:crimson_spores",
+  "on": "removed",
+  "chance_per_check": 0.5,
+  "amount": 14
+}

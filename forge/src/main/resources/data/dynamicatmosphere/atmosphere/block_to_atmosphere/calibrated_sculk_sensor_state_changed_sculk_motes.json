@@ -1,0 +1,11 @@
+{
+  "block": "minecraft:calibrated_sculk_sensor",
+  "material": "dynamicatmosphere:sculk_motes",
+  "on": "state_changed",
+  "chance_per_check": 0.7,
+  "amount": 14,
+  "state": {
+    "sculk_sensor_phase": "active"
+  },
+  "cooldown_ticks": 100
+}

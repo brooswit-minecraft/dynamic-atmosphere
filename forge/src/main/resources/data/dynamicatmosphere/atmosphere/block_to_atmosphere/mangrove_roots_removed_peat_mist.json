@@ -1,0 +1,7 @@
+{
+  "block": "minecraft:mangrove_roots",
+  "material": "dynamicatmosphere:peat_mist",
+  "on": "removed",
+  "chance_per_check": 0.24,
+  "amount": 12
+}

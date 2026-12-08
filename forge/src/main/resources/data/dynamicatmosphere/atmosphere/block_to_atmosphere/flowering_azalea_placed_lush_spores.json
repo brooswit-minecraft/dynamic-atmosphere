@@ -1,0 +1,8 @@
+{
+  "block": "minecraft:flowering_azalea",
+  "material": "dynamicatmosphere:lush_spores",
+  "on": "placed",
+  "chance_per_check": 0.3,
+  "amount": 8,
+  "cooldown_ticks": 100
+}

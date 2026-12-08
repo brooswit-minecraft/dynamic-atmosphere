@@ -1,0 +1,7 @@
+{
+  "block": "minecraft:chiseled_tuff_bricks",
+  "material": "dynamicatmosphere:vault_dust",
+  "on": "removed",
+  "chance_per_check": 0.3,
+  "amount": 14
+}

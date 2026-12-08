@@ -1,0 +1,10 @@
+{
+  "block": "minecraft:bubble_coral",
+  "material": "dynamicatmosphere:reef_mist",
+  "on": "removed",
+  "chance_per_check": 0.5,
+  "amount": 14,
+  "state": {
+    "waterlogged": "true"
+  }
+}

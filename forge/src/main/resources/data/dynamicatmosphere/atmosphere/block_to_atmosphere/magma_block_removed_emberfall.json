@@ -1,0 +1,7 @@
+{
+  "block": "minecraft:magma_block",
+  "material": "dynamicatmosphere:emberfall",
+  "on": "removed",
+  "chance_per_check": 0.38,
+  "amount": 18
+}

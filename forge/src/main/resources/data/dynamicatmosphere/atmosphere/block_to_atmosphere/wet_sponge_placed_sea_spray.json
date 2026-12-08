@@ -1,0 +1,8 @@
+{
+  "block": "minecraft:wet_sponge",
+  "material": "dynamicatmosphere:sea_spray",
+  "on": "placed",
+  "chance_per_check": 0.65,
+  "amount": 16,
+  "cooldown_ticks": 100
+}

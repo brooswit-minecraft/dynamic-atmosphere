@@ -1,0 +1,7 @@
+{
+  "block": "minecraft:deepslate_coal_ore",
+  "material": "dynamicatmosphere:coal_dust",
+  "on": "removed",
+  "chance_per_check": 0.8,
+  "amount": 22
+}

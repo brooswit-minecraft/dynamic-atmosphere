@@ -1,0 +1,7 @@
+{
+  "block": "minecraft:glowstone",
+  "material": "dynamicatmosphere:glow_gas",
+  "on": "removed",
+  "chance_per_check": 0.75,
+  "amount": 22
+}

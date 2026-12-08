@@ -22,6 +22,7 @@ import static io.github.brooswitminecraft.dynamicatmosphere.AtmospherePack.Famil
 final class AtmosphereRuleRunner {
     private final ForgeAtmospherePrototype runtime;
     private final List<Scheduled> scheduled = new ArrayList<>();
+    private final Map<String, Map<Block, List<AtmospherePack.Rule>>> blockEvents = new HashMap<>();
     private final Map<String, List<AtmospherePack.Rule>> events = new HashMap<>();
     private final Map<AtmospherePack.Rule, LinkedHashMap<Object,Long>> cooldowns = new HashMap<>();
     private final Map<Block, List<AtmospherePack.WorldgenRule>> blockSources = new HashMap<>();
@@ -49,13 +50,17 @@ final class AtmosphereRuleRunner {
         scheduled.clear();
         blockSources.clear();
         events.clear();
+        blockEvents.clear();
         cooldowns.clear();
         tick = now;
         for (var rule : pack.worldgen()) for (var id : rule.blocks())
             blockSources.computeIfAbsent(BuiltInRegistries.BLOCK.get(id), unused -> new ArrayList<>()).add(rule);
         for (var rule : pack.rules()) {
             if (rule.trigger().startsWith("sampled") || rule.trigger().equals("cell")) scheduled.add(new Scheduled(rule));
-            else events.computeIfAbsent(rule.trigger(), unused -> new ArrayList<>()).add(rule);
+            else if (rule.family() == BLOCK_TO_ATMOSPHERE) {
+                blockEvents.computeIfAbsent(rule.trigger(), unused -> new HashMap<>())
+                    .computeIfAbsent(BuiltInRegistries.BLOCK.get(rule.target()), unused -> new ArrayList<>()).add(rule);
+            } else events.computeIfAbsent(rule.trigger(), unused -> new ArrayList<>()).add(rule);
         }
     }
 
@@ -230,7 +235,9 @@ final class AtmosphereRuleRunner {
         int y = rule.trigger().equals("sampled_volume") ? level.getMinBuildHeight()+level.random.nextInt(level.getHeight())
             : chunk.getHeight(Heightmap.Types.WORLD_SURFACE,x,z);
         var pos = new BlockPos(key.x()*16+x,y,key.z()*16+z);
-        if (level.isInWorldBounds(pos) && chunk.getBlockState(pos).is(BuiltInRegistries.BLOCK.get(rule.target())))
+        if (!level.isInWorldBounds(pos)) return;
+        var state = chunk.getBlockState(pos);
+        if (state.is(BuiltInRegistries.BLOCK.get(rule.target())) && rule.matchesState(state))
             emit(level,pos,rule,GlobalPosKey.of(level,pos));
     }
     private record GlobalPosKey(ResourceKey<Level> dimension,BlockPos pos) {
@@ -252,14 +259,26 @@ final class AtmosphereRuleRunner {
         for (var rule : events.getOrDefault("explosion",List.of())) emit(level,pos,rule,GlobalPosKey.of(level,pos));
     }
     void mutation(ServerLevel level,BlockPos pos,BlockState oldState,BlockState newState) {
-        if (oldState.getBlock()==newState.getBlock()) return;
-        blockEvent(level,pos,"removed",oldState);
-        blockEvent(level,pos,"placed",newState);
+        if (oldState == newState) return;
+        if (oldState.getBlock() == newState.getBlock()) {
+            blockEvent(level, pos, "state_changed", newState, oldState);
+            return;
+        }
+        blockEvent(level, pos, "removed", oldState, null);
+        blockEvent(level, pos, "placed", newState, null);
     }
-    private void blockEvent(ServerLevel level,BlockPos pos,String event,BlockState state) {
-        for (var rule : events.getOrDefault(event,List.of()))
-            if (state.is(BuiltInRegistries.BLOCK.get(rule.target()))) emit(level,pos,rule,GlobalPosKey.of(level,pos));
+
+    private void blockEvent(ServerLevel level, BlockPos pos, String event, BlockState state, BlockState previous) {
+        var byBlock = blockEvents.get(event);
+        if (byBlock == null) return;
+        var rules = byBlock.get(state.getBlock());
+        if (rules == null) return;
+        for (var rule : rules) {
+            if (rule.matchesState(state) && (previous == null || !rule.matchesState(previous)))
+                emit(level, pos, rule, GlobalPosKey.of(level, pos));
+        }
     }
+
     void onDeath(LivingDeathEvent event) {
         if (!event.isCanceled() && event.getEntity().level() instanceof ServerLevel level)
             entity(level,event.getEntity(),"death");

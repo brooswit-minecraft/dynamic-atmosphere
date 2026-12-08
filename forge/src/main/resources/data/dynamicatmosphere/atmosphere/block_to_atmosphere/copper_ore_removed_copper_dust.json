@@ -1,0 +1,7 @@
+{
+  "block": "minecraft:copper_ore",
+  "material": "dynamicatmosphere:copper_dust",
+  "on": "removed",
+  "chance_per_check": 0.65,
+  "amount": 18
+}
