@@ -1,0 +1,10 @@
+{
+  "material": "dynamicatmosphere:sea_spray",
+  "replace": "minecraft:coarse_dirt",
+  "block": "minecraft:gravel",
+  "min_fullness": 0.6,
+  "chance_per_check": 0.018,
+  "cost_on_success": 64,
+  "check_interval_ticks": 320,
+  "exposed_to": "water"
+}

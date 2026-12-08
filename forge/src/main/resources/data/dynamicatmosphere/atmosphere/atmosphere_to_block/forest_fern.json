@@ -1,0 +1,10 @@
+{
+  "material": "dynamicatmosphere:forest_haze",
+  "replace": "minecraft:air",
+  "block": "minecraft:fern",
+  "min_fullness": 0.52,
+  "chance_per_check": 0.035,
+  "cost_on_success": 48,
+  "check_interval_ticks": 240,
+  "support_block": "minecraft:podzol"
+}

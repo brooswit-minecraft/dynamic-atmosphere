@@ -1,0 +1,10 @@
+{
+  "material": "dynamicatmosphere:cherry_pollen",
+  "replace": "minecraft:air",
+  "block": "minecraft:pink_petals",
+  "min_fullness": 0.42,
+  "chance_per_check": 0.05,
+  "cost_on_success": 40,
+  "check_interval_ticks": 220,
+  "support_block": "minecraft:grass_block"
+}

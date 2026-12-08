@@ -1,0 +1,10 @@
+{
+  "material": "dynamicatmosphere:reed_pollen",
+  "replace": "minecraft:dirt",
+  "block": "minecraft:rooted_dirt",
+  "min_fullness": 0.55,
+  "chance_per_check": 0.026,
+  "cost_on_success": 56,
+  "check_interval_ticks": 260,
+  "exposed_to": "water"
+}

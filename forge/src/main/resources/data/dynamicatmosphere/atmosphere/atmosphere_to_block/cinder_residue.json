@@ -1,0 +1,9 @@
+{
+  "material": "dynamicatmosphere:cinder_haze",
+  "replace": "minecraft:air",
+  "block": "dynamicatmosphere:ash_layer",
+  "min_fullness": 0.4,
+  "chance_per_check": 0.045,
+  "cost_on_success": 40,
+  "check_interval_ticks": 200
+}

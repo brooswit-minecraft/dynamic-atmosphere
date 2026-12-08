@@ -1,0 +1,10 @@
+{
+  "material": "dynamicatmosphere:meadow_haze",
+  "replace": "minecraft:air",
+  "block": "minecraft:short_grass",
+  "min_fullness": 0.46,
+  "chance_per_check": 0.04,
+  "cost_on_success": 40,
+  "check_interval_ticks": 240,
+  "support_block": "minecraft:grass_block"
+}

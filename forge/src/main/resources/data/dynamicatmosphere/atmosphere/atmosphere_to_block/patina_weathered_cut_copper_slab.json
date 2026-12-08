@@ -1,0 +1,11 @@
+{
+  "material": "dynamicatmosphere:cave_mist",
+  "replace": "minecraft:weathered_cut_copper_slab",
+  "block": "minecraft:oxidized_cut_copper_slab",
+  "min_fullness": 0.64,
+  "chance_per_check": 0.016,
+  "cost_on_success": 80,
+  "check_interval_ticks": 380,
+  "exposed_to": "air",
+  "copy_properties": true
+}

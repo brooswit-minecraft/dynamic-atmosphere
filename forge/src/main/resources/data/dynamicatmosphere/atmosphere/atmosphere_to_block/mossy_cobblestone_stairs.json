@@ -1,0 +1,11 @@
+{
+  "material": "dynamicatmosphere:cave_breath",
+  "replace": "minecraft:cobblestone_stairs",
+  "block": "minecraft:mossy_cobblestone_stairs",
+  "min_fullness": 0.55,
+  "chance_per_check": 0.025,
+  "cost_on_success": 64,
+  "check_interval_ticks": 260,
+  "exposed_to": "air",
+  "copy_properties": true
+}

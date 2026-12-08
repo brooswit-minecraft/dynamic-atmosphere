@@ -1,0 +1,10 @@
+{
+  "material": "dynamicatmosphere:dandelion_down",
+  "replace": "minecraft:air",
+  "block": "minecraft:dandelion",
+  "min_fullness": 0.44,
+  "chance_per_check": 0.04,
+  "cost_on_success": 40,
+  "check_interval_ticks": 240,
+  "support_block": "minecraft:grass_block"
+}

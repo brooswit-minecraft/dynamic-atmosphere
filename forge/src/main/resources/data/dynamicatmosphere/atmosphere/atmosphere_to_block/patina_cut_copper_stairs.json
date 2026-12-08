@@ -1,0 +1,11 @@
+{
+  "material": "dynamicatmosphere:sea_spray",
+  "replace": "minecraft:cut_copper_stairs",
+  "block": "minecraft:exposed_cut_copper_stairs",
+  "min_fullness": 0.55,
+  "chance_per_check": 0.022,
+  "cost_on_success": 64,
+  "check_interval_ticks": 300,
+  "exposed_to": "air",
+  "copy_properties": true
+}

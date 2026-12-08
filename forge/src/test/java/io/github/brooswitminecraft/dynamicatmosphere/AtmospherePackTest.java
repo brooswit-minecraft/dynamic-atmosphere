@@ -53,6 +53,24 @@ class AtmospherePackTest {
             assertFalse(burning.matches(furnace));
             assertTrue(burning.matches(furnace.setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.LIT, true)));
             assertEquals(20, burning.amount());
+            var depositionRules = snapshot.rules().stream()
+                .filter(r -> r.family() == AtmospherePack.Family.ATMOSPHERE_TO_BLOCK)
+                .collect(java.util.stream.Collectors.toMap(r -> r.id().getPath(), AtmospherePack.Rule::deposition));
+            assertEquals(64, depositionRules.size());
+            var snow = net.minecraft.world.level.block.Blocks.SNOW.defaultBlockState();
+            var layers = net.minecraft.world.level.block.SnowLayerBlock.LAYERS;
+            var accumulation = depositionRules.get("avalanche_accumulation");
+            assertEquals(2, accumulation.result(snow,snow.getBlock()).getValue(layers).intValue());
+            assertNull(accumulation.result(snow.setValue(layers,8),snow.getBlock()));
+            var facing = net.minecraft.world.level.block.state.properties.BlockStateProperties.FACING;
+            var wet = net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED;
+            var bud = net.minecraft.world.level.block.Blocks.SMALL_AMETHYST_BUD.defaultBlockState()
+                .setValue(facing, net.minecraft.core.Direction.DOWN).setValue(wet, true);
+            var grown = depositionRules.get("grow_small_amethyst_bud").result(bud, net.minecraft.world.level.block.Blocks.MEDIUM_AMETHYST_BUD);
+            assertEquals(net.minecraft.core.Direction.DOWN, grown.getValue(facing));
+            assertTrue(grown.getValue(wet));
+            assertEquals(BlockDeposition.Exposure.WATER, depositionRules.get("silt_clay_bed").exposure());
+            assertEquals(0.5, accumulation.maxTemp());
             var ash = snapshot.rules().stream().filter(r -> r.id().getPath().equals("smoke_ash_layer"))
                 .findFirst().orElseThrow();
             assertEquals("dynamicatmosphere:ash_layer", ash.target().toString());
