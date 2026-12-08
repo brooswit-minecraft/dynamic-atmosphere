@@ -21,8 +21,17 @@ class AtmospherePackTest {
         try (var manager = new net.minecraft.server.packs.resources.MultiPackResourceManager(
                 net.minecraft.server.packs.PackType.SERVER_DATA, List.of(pack))) {
             var snapshot = new AtmospherePack(null).prepare(manager,net.minecraft.util.profiling.InactiveProfiler.INSTANCE);
-            assertEquals(41, snapshot.materials().size());
-            assertEquals(66, snapshot.worldgen().size());
+            assertEquals(65, snapshot.materials().size());
+            assertEquals(90, snapshot.worldgen().size());
+            var silt = snapshot.worldgen().stream().filter(r -> r.material().equals("dynamicatmosphere:drowned_silt"))
+                .findFirst().orElseThrow();
+            assertEquals(AtmospherePack.SeedPlacement.ADJACENT_WATER, silt.placement());
+            var fume = snapshot.worldgen().stream().filter(r -> r.material().equals("dynamicatmosphere:basalt_fume"))
+                .findFirst().orElseThrow();
+            assertEquals(AtmospherePack.NearbyFluid.LAVA, fume.nearbyFluid());
+            var bat = snapshot.spawns().get(net.minecraft.resources.ResourceLocation.withDefaultNamespace("bat"));
+            assertEquals(1, bat.rate(id -> 0));
+            assertEquals(1.5, bat.rate(id -> 1));
             var sandDust = snapshot.worldgen().stream()
                 .filter(rule -> rule.material().equals("dynamicatmosphere:dust") && rule.blocks().contains(
                     net.minecraft.resources.ResourceLocation.withDefaultNamespace("red_sand")))

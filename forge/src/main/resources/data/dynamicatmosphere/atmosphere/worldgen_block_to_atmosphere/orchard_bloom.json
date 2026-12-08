@@ -1,0 +1,11 @@
+{
+  "material": "dynamicatmosphere:orchard_bloom",
+  "blocks": [
+    "minecraft:flowering_azalea",
+    "minecraft:flowering_azalea_leaves",
+    "minecraft:cherry_leaves"
+  ],
+  "placement": "adjacent_air",
+  "chance_per_check": 0.04,
+  "amount": 14
+}

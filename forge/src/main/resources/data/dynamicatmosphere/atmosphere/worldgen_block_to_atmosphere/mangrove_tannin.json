@@ -1,0 +1,10 @@
+{
+  "material": "dynamicatmosphere:mangrove_tannin",
+  "blocks": [
+    "minecraft:mangrove_roots",
+    "minecraft:muddy_mangrove_roots"
+  ],
+  "placement": "adjacent_water",
+  "chance_per_check": 0.16,
+  "amount": 16
+}

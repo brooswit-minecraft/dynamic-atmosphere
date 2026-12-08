@@ -1,0 +1,7 @@
+{
+  "material": "dynamicatmosphere:gypsum_dust",
+  "block": "minecraft:calcite",
+  "on": "removed",
+  "chance_per_check": 0.6,
+  "amount": 24
+}

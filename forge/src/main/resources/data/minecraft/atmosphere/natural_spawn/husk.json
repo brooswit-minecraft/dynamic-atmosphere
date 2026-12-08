@@ -1,0 +1,12 @@
+{
+  "base_rate": 1,
+  "max_rate": 1.35,
+  "modifiers": [
+    {
+      "material": "dynamicatmosphere:canyon_grit",
+      "above_fullness": 0.12,
+      "adjustment": 0.35,
+      "scale_with_fullness": true
+    }
+  ]
+}

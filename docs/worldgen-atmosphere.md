@@ -98,3 +98,45 @@ The base heights above apply in the middle temperature band. The supplied materi
 | `abandoned_woodwork` | oak planks, oak fence, spruce planks, spruce fence, birch planks, birch fence, jungle planks, jungle fence, acacia planks, acacia fence, dark oak planks, dark oak fence, mangrove planks, mangrove fence, cherry planks, cherry fence, bamboo planks, bamboo fence, crimson planks, crimson fence, warped planks, warped fence | `basement_dust` | 0.3% | 8 |
 
 The full preset directory also contains sand dust, ocean and marsh mist, frost mist, glowstone haze, ember smoke, lava smoke and fog, netherrack gases and obsidian haze.
+
+## Additional materials and gameplay
+
+| Material | Generated sources | Placement |
+|---|---|---|
+| `glacial_breath` | packed_ice, blue_ice | `cave_mouth` |
+| `frost_hollow` | snow_block, packed_ice, powder_snow | `below_air` |
+| `avalanche_powder` | snow_block, powder_snow | `below_air` · min_y=100 |
+| `pine_pollen` | spruce_leaves | `adjacent_air` |
+| `dandelion_down` | dandelion | `above_air` |
+| `orchard_bloom` | flowering_azalea, flowering_azalea_leaves, cherry_leaves | `adjacent_air` |
+| `bog_gas` | mud, muddy_mangrove_roots | `above_air` |
+| `reed_pollen` | sugar_cane | `above_air` |
+| `mangrove_tannin` | mangrove_roots, muddy_mangrove_roots | `adjacent_water` |
+| `gypsum_dust` | calcite, diorite | `adjacent_air` |
+| `saltpan_haze` | sand, sandstone | `above_air` · biome=#minecraft:is_badlands |
+| `canyon_grit` | terracotta, red_sandstone, orange_terracotta, red_terracotta | `below_air` |
+| `cave_breath` | stone, deepslate, tuff, andesite | `cave_mouth` |
+| `drip_spray` | pointed_dripstone | `below_air` |
+| `crystal_bloom` | amethyst_cluster, large_amethyst_bud | `adjacent_air` |
+| `drowned_silt` | mossy_stone_bricks, chiseled_stone_bricks, gravel, suspicious_gravel, suspicious_sand | `adjacent_water` |
+| `kelp_bloom` | kelp | `adjacent_water` |
+| `thermal_steam` | magma_block | `adjacent_water` |
+| `emberfall` | netherrack, blackstone | `below_air` · dimension=minecraft:the_nether |
+| `basalt_fume` | basalt, smooth_basalt, blackstone | `adjacent_air` · nearby_fluid=lava |
+| `grave_wisp` | soul_sand, soul_soil | `above_air` |
+| `void_frost` | end_stone | `below_air` · dimension=minecraft:the_end |
+| `gateway_afterglow` | end_gateway, end_portal | `adjacent_air` |
+| `chorus_musk` | chorus_flower, chorus_plant | `adjacent_air` |
+
+`below_air` emits underneath an overhang. `adjacent_water` chooses a neighboring water-bearing position, including flowing water. `cave_mouth` chooses sheltered air connected horizontally to sky-visible air within four blocks. The optional `nearby_fluid` filter accepts `water` or `lava` and checks the six faces of the source. These searches stay inside the generated chunk.
+
+| Gameplay rule family | New interactions |
+|---|---|
+| Block → atmosphere | Breaking blue ice releases glacial breath. Harvesting chorus flowers releases chorus musk. Spruce leaves, flowering azalea, reeds, geodes and other sources have their own emissions. |
+| Atmosphere → block | Dense bog gas wets dirt into mud, glacial breath packs ice, drowned silt turns gravel into clay, and canyon grit roughens dirt. Each conversion spends material. |
+| Atmosphere → spawn | Concentrated cave breath can spawn bats. Dense gateway afterglow can spawn endermites. |
+| Atmosphere → effect | Void frost and thermal steam grant brief Slow Falling. Crystal bloom grants Night Vision, grave wisps mark entities with Glowing, avalanche powder slows movement, and bog gas causes Mining Fatigue. |
+| Living entity → atmosphere | Moving bees shed pollen, bats emit cave breath, squid stir silt, striders shed embers, snow golems throw up powder, and endermen carry chorus musk. |
+| Dead entity → atmosphere | Strays leave frost, husks leave grit, blazes leave embers, phantoms leave wisps, guardians leave silt and shulkers leave afterglow. |
+| World event → atmosphere | Explosions kick up 24 units of dust alongside the existing smoke burst. |
+| Natural spawn | Cave breath, frost hollows, canyon grit and bog gas can increase existing natural spawn attempts for bats, strays, husks and slimes respectively. Each retains a base rate of 1. |

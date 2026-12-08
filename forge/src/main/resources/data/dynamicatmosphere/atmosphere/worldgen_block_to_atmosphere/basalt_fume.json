@@ -1,0 +1,12 @@
+{
+  "material": "dynamicatmosphere:basalt_fume",
+  "blocks": [
+    "minecraft:basalt",
+    "minecraft:smooth_basalt",
+    "minecraft:blackstone"
+  ],
+  "placement": "adjacent_air",
+  "chance_per_check": 0.035,
+  "amount": 18,
+  "nearby_fluid": "lava"
+}

@@ -1,0 +1,7 @@
+{
+  "material": "dynamicatmosphere:thermal_steam",
+  "effect": "minecraft:slow_falling",
+  "min_fullness": 0.5,
+  "duration_ticks": 55,
+  "check_interval_ticks": 40
+}

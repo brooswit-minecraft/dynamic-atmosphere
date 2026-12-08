@@ -1,0 +1,12 @@
+{
+  "base_rate": 1,
+  "max_rate": 1.5,
+  "modifiers": [
+    {
+      "material": "dynamicatmosphere:cave_breath",
+      "above_fullness": 0.12,
+      "adjustment": 0.5,
+      "scale_with_fullness": true
+    }
+  ]
+}

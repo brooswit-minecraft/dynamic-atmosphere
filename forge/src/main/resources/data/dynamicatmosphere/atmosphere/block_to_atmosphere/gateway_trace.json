@@ -1,0 +1,7 @@
+{
+  "material": "dynamicatmosphere:gateway_afterglow",
+  "block": "minecraft:end_gateway",
+  "on": "sampled_volume",
+  "chance_per_check": 0.8,
+  "amount": 22
+}

@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "dynamicatmosphere:block/ash_layer"
+    }
+  }
+}

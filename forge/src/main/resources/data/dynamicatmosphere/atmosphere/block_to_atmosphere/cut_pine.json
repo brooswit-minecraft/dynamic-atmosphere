@@ -1,0 +1,7 @@
+{
+  "material": "dynamicatmosphere:pine_pollen",
+  "block": "minecraft:spruce_leaves",
+  "on": "removed",
+  "chance_per_check": 0.35,
+  "amount": 14
+}

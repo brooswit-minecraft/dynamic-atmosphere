@@ -26,6 +26,16 @@ public final class DynamicAtmosphereRegistry {
     public static final DeferredItem<BlockItem> END_SAND_ITEM =
         ITEMS.registerSimpleBlockItem("end_sand", END_SAND_BLOCK, new Item.Properties());
 
+    public static final DeferredBlock<AshLayerBlock> ASH_LAYER = BLOCKS.register("ash_layer",
+        key -> new AshLayerBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_GRAY)
+            .sound(SoundType.SAND).strength(0.1F).noOcclusion().noCollission()));
+    public static final DeferredItem<BlockItem> ASH_LAYER_ITEM =
+        ITEMS.registerSimpleBlockItem("ash_layer", ASH_LAYER, new Item.Properties());
+
+    static boolean declaresBlock(net.minecraft.resources.ResourceLocation id) {
+        return BLOCKS.getEntries().stream().anyMatch(entry -> entry.getId().equals(id));
+    }
+
     private DynamicAtmosphereRegistry() { }
 
     public static void register(IEventBus modEventBus) {

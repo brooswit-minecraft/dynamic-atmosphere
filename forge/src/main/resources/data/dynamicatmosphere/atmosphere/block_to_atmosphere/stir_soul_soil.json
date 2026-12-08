@@ -1,0 +1,7 @@
+{
+  "material": "dynamicatmosphere:grave_wisp",
+  "block": "minecraft:soul_soil",
+  "on": "removed",
+  "chance_per_check": 0.25,
+  "amount": 18
+}

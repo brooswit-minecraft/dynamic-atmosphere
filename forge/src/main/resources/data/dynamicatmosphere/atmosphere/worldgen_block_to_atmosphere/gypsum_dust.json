@@ -1,0 +1,10 @@
+{
+  "material": "dynamicatmosphere:gypsum_dust",
+  "blocks": [
+    "minecraft:calcite",
+    "minecraft:diorite"
+  ],
+  "placement": "adjacent_air",
+  "chance_per_check": 0.025,
+  "amount": 16
+}

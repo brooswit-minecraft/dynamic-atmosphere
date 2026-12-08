@@ -1,0 +1,7 @@
+{
+  "material": "dynamicatmosphere:reed_pollen",
+  "block": "minecraft:sugar_cane",
+  "on": "removed",
+  "chance_per_check": 0.25,
+  "amount": 10
+}

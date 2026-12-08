@@ -1,0 +1,10 @@
+{
+  "material": "dynamicatmosphere:gateway_afterglow",
+  "blocks": [
+    "minecraft:end_gateway",
+    "minecraft:end_portal"
+  ],
+  "placement": "adjacent_air",
+  "chance_per_check": 0.9,
+  "amount": 40
+}

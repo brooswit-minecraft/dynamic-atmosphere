@@ -1,0 +1,7 @@
+{
+  "material": "dynamicatmosphere:avalanche_powder",
+  "effect": "minecraft:slowness",
+  "min_fullness": 0.55,
+  "duration_ticks": 45,
+  "check_interval_ticks": 40
+}

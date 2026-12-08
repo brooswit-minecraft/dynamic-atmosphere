@@ -1,0 +1,7 @@
+{
+  "material": "dynamicatmosphere:chorus_musk",
+  "block": "minecraft:chorus_flower",
+  "on": "removed",
+  "chance_per_check": 0.9,
+  "amount": 32
+}

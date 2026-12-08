@@ -1,0 +1,7 @@
+{
+  "material": "dynamicatmosphere:bog_gas",
+  "effect": "minecraft:mining_fatigue",
+  "min_fullness": 0.65,
+  "duration_ticks": 50,
+  "check_interval_ticks": 40
+}

@@ -1,0 +1,8 @@
+{
+  "material": "dynamicatmosphere:pollen",
+  "entity": "minecraft:bee",
+  "on": "moving",
+  "amount": 3,
+  "check_interval_ticks": 100,
+  "chance_per_check": 0.15
+}

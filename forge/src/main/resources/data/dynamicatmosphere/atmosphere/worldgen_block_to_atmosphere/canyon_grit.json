@@ -1,0 +1,12 @@
+{
+  "material": "dynamicatmosphere:canyon_grit",
+  "blocks": [
+    "minecraft:terracotta",
+    "minecraft:red_sandstone",
+    "minecraft:orange_terracotta",
+    "minecraft:red_terracotta"
+  ],
+  "placement": "below_air",
+  "chance_per_check": 0.12,
+  "amount": 17
+}

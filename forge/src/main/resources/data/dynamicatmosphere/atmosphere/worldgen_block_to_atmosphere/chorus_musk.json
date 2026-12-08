@@ -1,0 +1,10 @@
+{
+  "material": "dynamicatmosphere:chorus_musk",
+  "blocks": [
+    "minecraft:chorus_flower",
+    "minecraft:chorus_plant"
+  ],
+  "placement": "adjacent_air",
+  "chance_per_check": 0.08,
+  "amount": 20
+}

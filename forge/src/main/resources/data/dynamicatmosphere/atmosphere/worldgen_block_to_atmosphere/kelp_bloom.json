@@ -1,0 +1,9 @@
+{
+  "material": "dynamicatmosphere:kelp_bloom",
+  "blocks": [
+    "minecraft:kelp"
+  ],
+  "placement": "adjacent_water",
+  "chance_per_check": 0.1,
+  "amount": 16
+}

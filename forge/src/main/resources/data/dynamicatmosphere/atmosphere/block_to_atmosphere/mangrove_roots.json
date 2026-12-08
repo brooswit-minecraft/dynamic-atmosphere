@@ -1,0 +1,7 @@
+{
+  "material": "dynamicatmosphere:mangrove_tannin",
+  "block": "minecraft:muddy_mangrove_roots",
+  "on": "removed",
+  "chance_per_check": 0.25,
+  "amount": 10
+}

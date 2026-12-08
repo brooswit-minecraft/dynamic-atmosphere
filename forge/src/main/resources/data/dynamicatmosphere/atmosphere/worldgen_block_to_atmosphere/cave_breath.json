@@ -1,0 +1,12 @@
+{
+  "material": "dynamicatmosphere:cave_breath",
+  "blocks": [
+    "minecraft:stone",
+    "minecraft:deepslate",
+    "minecraft:tuff",
+    "minecraft:andesite"
+  ],
+  "placement": "cave_mouth",
+  "chance_per_check": 0.09,
+  "amount": 16
+}

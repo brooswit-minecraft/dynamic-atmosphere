@@ -164,19 +164,36 @@ final class AtmosphereRuleRunner {
         if (rule.dimension() != null && !rule.dimension().equals(level.dimension().location())) return;
         if (rule.chance() < 1 && level.random.nextDouble() >= rule.chance()) return;
         if (rule.biomeTag() != null && !level.getBiome(pos).is(rule.biomeTag())) return;
+        if (rule.nearbyFluid() != null) {
+            var tag = rule.nearbyFluid() == AtmospherePack.NearbyFluid.LAVA
+                ? net.minecraft.tags.FluidTags.LAVA : net.minecraft.tags.FluidTags.WATER;
+            boolean found = false;
+            for (var face : FACES) {
+                var neighbor = pos.relative(face);
+                if (inSeedChunk(level, chunk, neighbor) && chunk.getFluidState(neighbor).is(tag)) {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) return;
+        }
         BlockPos target = pos;
         switch (rule.placement()) {
-            case ABOVE_AIR -> {
-                target = pos.above();
+            case ABOVE_AIR, BELOW_AIR -> {
+                target = rule.placement() == AtmospherePack.SeedPlacement.BELOW_AIR ? pos.below() : pos.above();
                 if (!level.isInWorldBounds(target) || !chunk.getBlockState(target).isAir()) return;
             }
-            case ADJACENT_AIR -> {
+            case ADJACENT_AIR, ADJACENT_WATER, CAVE_MOUTH -> {
                 target = null;
                 int count = 0;
                 for (var face : FACES) {
                     var neighbor = pos.relative(face);
-                    if (neighbor.getX() >> 4 != chunk.getPos().x || neighbor.getZ() >> 4 != chunk.getPos().z
-                        || !level.isInWorldBounds(neighbor) || !chunk.getBlockState(neighbor).isAir()) continue;
+                    if (!inSeedChunk(level, chunk, neighbor)) continue;
+                    if (rule.placement() == AtmospherePack.SeedPlacement.ADJACENT_WATER) {
+                        if (!chunk.getFluidState(neighbor).is(net.minecraft.tags.FluidTags.WATER)) continue;
+                    } else if (!chunk.getBlockState(neighbor).isAir()) continue;
+                    if (rule.placement() == AtmospherePack.SeedPlacement.CAVE_MOUTH
+                        && !atCaveMouth(level, chunk, neighbor)) continue;
                     if (level.random.nextInt(++count) == 0) target = neighbor;
                 }
                 if (target == null) return;
@@ -184,6 +201,24 @@ final class AtmosphereRuleRunner {
             case AT_BLOCK -> { }
         }
         runtime.emitPack(level, target, rule.material(), rule.amount());
+    }
+
+    private static boolean inSeedChunk(ServerLevel level, LevelChunk chunk, BlockPos pos) {
+        return (pos.getX() >> 4) == chunk.getPos().x && (pos.getZ() >> 4) == chunk.getPos().z
+            && level.isInWorldBounds(pos);
+    }
+
+    /** Sheltered air connected to sky-visible air by a short horizontal opening. */
+    private static boolean atCaveMouth(ServerLevel level, LevelChunk chunk, BlockPos pos) {
+        if (!level.dimensionType().hasSkyLight() || level.canSeeSky(pos)) return false;
+        for (var face : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+            for (int step = 1; step <= 4; step++) {
+                var probe = pos.relative(face, step);
+                if (!inSeedChunk(level, chunk, probe) || !chunk.getBlockState(probe).isAir()) break;
+                if (level.canSeeSky(probe)) return true;
+            }
+        }
+        return false;
     }
 
     private void sample(MinecraftServer server, ForgeAtmospherePrototype.ChunkKey key, AtmospherePack.Rule rule) {
@@ -263,7 +298,8 @@ final class AtmosphereRuleRunner {
                 var state=level.getBlockState(pos);
                 var block=BuiltInRegistries.BLOCK.get(rule.target());
                 if (state.is(BuiltInRegistries.BLOCK.get(rule.match())) && !state.is(block)
-                    && level.hasChunksAt(pos.offset(-1,-1,-1),pos.offset(1,1,1)))
+                    && level.hasChunksAt(pos.offset(-1,-1,-1),pos.offset(1,1,1))
+                    && block.defaultBlockState().canSurvive(level,pos))
                     return level.setBlockAndUpdate(pos,block.defaultBlockState());
             } else if (level.getBlockState(pos).isAir()) {
                 return BuiltInRegistries.ENTITY_TYPE.get(rule.target()).spawn(level,pos,MobSpawnType.EVENT)!=null;

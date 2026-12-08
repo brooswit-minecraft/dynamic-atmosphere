@@ -1,0 +1,9 @@
+{
+  "material": "dynamicatmosphere:pine_pollen",
+  "blocks": [
+    "minecraft:spruce_leaves"
+  ],
+  "placement": "adjacent_air",
+  "chance_per_check": 0.02,
+  "amount": 12
+}
