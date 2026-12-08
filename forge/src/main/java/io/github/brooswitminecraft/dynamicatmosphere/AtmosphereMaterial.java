@@ -5,45 +5,46 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.server.level.ServerLevel;
 
 /** Additional atmospheric materials introduced after the dedicated Vapor and Smoke formats. */
-public enum AtmosphereMaterial {
-    DUST("dust"),
-    OBSIDIAN_POWDER("obsidian_powder"),
-    VOID_GAS("void_gas"),
-    EXHAUST("exhaust"),
-    SLIME("slime"),
-    ZOMBIE_FOG("zombie_fog"),
-    NETHER_GAS("nether_gas"),
-    GLOW_GAS("glow_gas"),
-    NETHER_FOG("nether_fog");
-
-    public static final StreamCodec<RegistryFriendlyByteBuf, AtmosphereMaterial> STREAM_CODEC =
-        new StreamCodec<>() {
-            @Override
-            public AtmosphereMaterial decode(RegistryFriendlyByteBuf buffer) {
-                int ordinal = buffer.readVarInt();
-                AtmosphereMaterial[] values = AtmosphereMaterial.values();
-                if (ordinal < 0 || ordinal >= values.length) {
-                    throw new IllegalArgumentException("unknown atmospheric material " + ordinal);
-                }
-                return values[ordinal];
-            }
-
-            @Override
-            public void encode(RegistryFriendlyByteBuf buffer, AtmosphereMaterial material) {
-                buffer.writeVarInt(material.ordinal());
-            }
-        };
-
+public final class AtmosphereMaterial {
+    public static final AtmosphereMaterial DUST = new AtmosphereMaterial("dust");
+    public static final AtmosphereMaterial OBSIDIAN_POWDER = new AtmosphereMaterial("obsidian_powder");
+    public static final AtmosphereMaterial VOID_GAS = new AtmosphereMaterial("void_gas");
+    public static final AtmosphereMaterial EXHAUST = new AtmosphereMaterial("exhaust");
+    public static final AtmosphereMaterial SLIME = new AtmosphereMaterial("slime");
+    public static final AtmosphereMaterial ZOMBIE_FOG = new AtmosphereMaterial("zombie_fog");
+    public static final AtmosphereMaterial NETHER_GAS = new AtmosphereMaterial("nether_gas");
+    public static final AtmosphereMaterial GLOW_GAS = new AtmosphereMaterial("glow_gas");
+    public static final AtmosphereMaterial NETHER_FOG = new AtmosphereMaterial("nether_fog");
+    static final java.util.List<AtmosphereMaterial> BUILT_INS = java.util.List.of(
+        DUST, OBSIDIAN_POWDER, VOID_GAS, EXHAUST, SLIME, ZOMBIE_FOG, NETHER_GAS, GLOW_GAS, NETHER_FOG);
+    private static volatile java.util.List<AtmosphereMaterial> active = BUILT_INS;
     private final String id;
 
-    AtmosphereMaterial(String id) {
-        this.id = id;
+    private AtmosphereMaterial(String id) { this.id = id; }
+
+    public static AtmosphereMaterial[] values() { return active.toArray(AtmosphereMaterial[]::new); }
+    static void activate(java.util.List<AtmosphereMaterial> materials) { active = java.util.List.copyOf(materials); }
+
+    static AtmosphereMaterial fromId(String id) {
+        var key = net.minecraft.resources.ResourceLocation.parse(id.contains(":") ? id : "dynamicatmosphere:" + id);
+        if (key.getNamespace().equals("dynamicatmosphere")) {
+            for (var builtin : BUILT_INS) if (builtin.id.equals(key.getPath())) return builtin;
+        }
+        return new AtmosphereMaterial(key.toString());
     }
+
+    public String key() { return id.contains(":") ? id : "dynamicatmosphere:" + id; }
+    public String name() { return id.toUpperCase(java.util.Locale.ROOT); }
+    @Override public boolean equals(Object other) { return other instanceof AtmosphereMaterial m && id.equals(m.id); }
+    @Override public String toString() { return id.contains(":") ? id : name(); }
+    @Override public int hashCode() { return id.hashCode(); }
+    public static final StreamCodec<RegistryFriendlyByteBuf, AtmosphereMaterial> STREAM_CODEC =
+        StreamCodec.of((buffer, material) -> buffer.writeUtf(material.key()), buffer -> fromId(buffer.readUtf()));
 
     public String id() { return id; }
     /** Every material shares the grid's cell size; there is no per-material override. */
     public int cellSize() { return AtmosphereGridLayout.CELL_SIZE; }
-    public int simulationIntervalTicks() { return DynamicAtmosphereServerConfig.snapshot().runtime().simulationIntervalTicks(); }
+    public int simulationIntervalTicks() { return AtmospherePack.interval(key(), DynamicAtmosphereServerConfig.snapshot().runtime().simulationIntervalTicks()); }
 
     public int cellCoordinate(int blockCoordinate) {
         return Math.floorDiv(blockCoordinate, cellSize());
@@ -79,11 +80,8 @@ public enum AtmosphereMaterial {
      */
     public int home(ServerLevel level) {
         var snapshot = DynamicAtmosphereServerConfig.snapshot();
-        return switch (this) {
-            case DUST, OBSIDIAN_POWDER, VOID_GAS, EXHAUST, ZOMBIE_FOG, NETHER_GAS, NETHER_FOG -> level.getMinBuildHeight();
-            case SLIME -> Math.clamp(snapshot.slime().preferredHeight(),
-                level.getMinBuildHeight(), level.getMaxBuildHeight());
-            case GLOW_GAS -> Math.clamp(0, level.getMinBuildHeight(), level.getMaxBuildHeight());
-        };
+        int fallback = this == SLIME ? snapshot.slime().preferredHeight()
+            : this == GLOW_GAS ? 0 : level.getMinBuildHeight();
+        return AtmospherePack.home(key(), fallback, level);
     }
 }

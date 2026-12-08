@@ -1,0 +1,6 @@
+{
+  "material": "dynamicatmosphere:nether_gas",
+  "effect": "minecraft:nausea",
+  "min_fullness": 0.1,
+  "duration_ticks": 100
+}

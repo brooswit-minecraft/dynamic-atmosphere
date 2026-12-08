@@ -5,7 +5,7 @@ import net.minecraft.nbt.Tag;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.EnumMap;
+
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -86,7 +86,7 @@ public final class MaterialChunkData {
 
     /**
      * Merges {@code updates} (one pending cell list per dirty material) into {@code previous} with
-     * exactly one {@link EnumMap} copy for the whole batch, reusing every untouched material's
+     * exactly one {@link java.util.LinkedHashMap} copy for the whole batch, reusing every untouched material's
      * {@link StoredMaterial} by reference. A material whose validated cells are byte-for-byte equal
      * to what is already stored is treated as unchanged and left untouched (not just zero-copy, but
      * not even considered for inclusion in a new map). A material whose previous entry is already
@@ -97,14 +97,14 @@ public final class MaterialChunkData {
     public static BatchMerge mergeBatch(Map<AtmosphereMaterial, StoredMaterial> previous,
                                          Map<AtmosphereMaterial, List<Cell>> updates,
                                          int chunkX, int chunkZ, int minBlockY, int maxBlockY) {
-        EnumMap<AtmosphereMaterial, StoredMaterial> materials = null;
+        java.util.LinkedHashMap<AtmosphereMaterial, StoredMaterial> materials = null;
         Map<AtmosphereMaterial, IllegalStateException> failures = null;
         boolean changed = false;
         for (var entry : updates.entrySet()) {
             AtmosphereMaterial material = entry.getKey();
             StoredMaterial oldMaterial = previous.get(material);
             if (oldMaterial != null && oldMaterial.unreadable() != null) {
-                if (failures == null) failures = new EnumMap<>(AtmosphereMaterial.class);
+                if (failures == null) failures = new java.util.LinkedHashMap<>();
                 failures.put(material, new IllegalStateException("Unsupported/corrupt " + material.id()
                     + " data retained; skip this chunk without overwriting it"));
                 continue;
@@ -114,9 +114,9 @@ public final class MaterialChunkData {
                 || (oldMaterial != null && oldMaterial.cells().equals(validated));
             if (unchanged) continue;
             if (materials == null) {
-                // EnumMap's Map constructor throws IllegalArgumentException on an empty map (it
+                // java.util.LinkedHashMap's Map constructor throws IllegalArgumentException on an empty map (it
                 // cannot infer the key type from no entries), so seed the key type explicitly.
-                materials = new EnumMap<>(AtmosphereMaterial.class);
+                materials = new java.util.LinkedHashMap<>();
                 materials.putAll(previous);
             }
             if (validated.isEmpty()) materials.remove(material);

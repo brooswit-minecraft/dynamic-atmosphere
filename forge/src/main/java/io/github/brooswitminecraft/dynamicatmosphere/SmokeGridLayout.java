@@ -23,7 +23,7 @@ public final class SmokeGridLayout {
     }
 
     public static long nextSimulationTick(long tick) {
-        int interval = DynamicAtmosphereServerConfig.snapshot().smoke().simulationIntervalTicks();
+        int interval = AtmospherePack.interval("dynamicatmosphere:smoke", DynamicAtmosphereServerConfig.snapshot().smoke().simulationIntervalTicks());
         return Math.multiplyExact(Math.floorDiv(tick, interval) + 1, (long) interval);
     }
 }

@@ -5,6 +5,8 @@ import io.github.brooswitminecraft.dynamicatmosphere.SmokeGridPayload;
 import io.github.brooswitminecraft.dynamicatmosphere.MaterialGridPayload;
 import io.github.brooswitminecraft.dynamicatmosphere.AtmosphereNetwork;
 import io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereMod;
+import io.github.brooswitminecraft.dynamicatmosphere.MaterialPalettePayload;
+import io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereClientConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.network.Connection;
@@ -18,19 +20,43 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 
 import java.lang.ref.WeakReference;
-import java.util.EnumMap;
+
 
 @EventBusSubscriber(modid = DynamicAtmosphereMod.MODID, value = Dist.CLIENT)
 public final class AtmosphereClient {
     private static final AtmosphereClientSession SESSION = new AtmosphereClientSession();
-    private static final EnumMap<AtmosphereRenderMaterial, MaterialClientSession> MATERIALS = materialSessions();
+    private static final java.util.LinkedHashMap<AtmosphereRenderMaterial, MaterialClientSession> MATERIALS = materialSessions();
 
-    private static EnumMap<AtmosphereRenderMaterial, MaterialClientSession> materialSessions() {
-        var sessions = new EnumMap<AtmosphereRenderMaterial, MaterialClientSession>(AtmosphereRenderMaterial.class);
+    private static java.util.LinkedHashMap<AtmosphereRenderMaterial, MaterialClientSession> materialSessions() {
+        var sessions = new java.util.LinkedHashMap<AtmosphereRenderMaterial, MaterialClientSession>();
         for (var material : AtmosphereRenderMaterial.values()) {
             if (material != AtmosphereRenderMaterial.VAPOR) sessions.put(material, new MaterialClientSession(material));
         }
         return sessions;
+    }
+    private static final java.util.Map<String, AtmosphereRenderMaterial> palette = new java.util.HashMap<>();
+
+    private static void receivePalette(MaterialPalettePayload packet, Connection connection) {
+        var listener = Minecraft.getInstance().getConnection();
+        if (listener == null || listener.getConnection() != connection || !connection.isConnected()) return;
+        for (var m : AtmosphereRenderMaterial.values()) m.override = null;
+        var previous = new java.util.HashMap<>(palette);
+        palette.clear();
+        for (var entry : packet.entries()) {
+            AtmosphereRenderMaterial visual = null;
+            for (var builtin : AtmosphereRenderMaterial.values()) {
+                if (entry.id().equals("dynamicatmosphere:" + builtin.name().toLowerCase(java.util.Locale.ROOT))) visual = builtin;
+            }
+            if (visual == null) visual = previous.get(entry.id());
+            if (visual == null) visual = new AtmosphereRenderMaterial(entry.id(), 2, entry.color(), entry.density());
+            visual.override = new DynamicAtmosphereClientConfig.Material(entry.density(), entry.color());
+            palette.put(entry.id(), visual);
+            if (visual != AtmosphereRenderMaterial.VAPOR) MATERIALS.computeIfAbsent(visual, MaterialClientSession::new);
+        }
+        previous.forEach((id, visual) -> {
+            if (!palette.containsKey(id) && visual.ordinal() < 0) MATERIALS.remove(visual);
+        });
+        AtmosphereVolumeRenderer.close();
     }
     private static ClientLevel observedLevel;
     private static ClientLevel unloadedLevel;
@@ -55,6 +81,7 @@ public final class AtmosphereClient {
             event.enqueueWork(() -> {
                 AtmosphereNetwork.setClientReceiver(AtmosphereClient::receive);
                 AtmosphereNetwork.setSmokeClientReceiver(AtmosphereClient::receiveSmoke);
+                AtmosphereNetwork.setPaletteReceiver(AtmosphereClient::receivePalette);
                 AtmosphereNetwork.setMaterialClientReceiver(AtmosphereClient::receiveMaterial);
             });
         }
@@ -66,7 +93,12 @@ public final class AtmosphereClient {
             || listener.getConnection() != connection || !connection.isConnected()) return;
         syncWorld();
         if (observedLevel != null && !observedLevel.dimension().location().equals(payload.dimension())) return;
-        MaterialClientSession session = MATERIALS.get(AtmosphereRenderMaterial.valueOf(payload.material().name()));
+        AtmosphereRenderMaterial visual = palette.get(payload.material().key());
+        if (visual == null) {
+            if (payload.material().id().contains(":")) return;
+            visual = AtmosphereRenderMaterial.valueOf(payload.material().name());
+        }
+        MaterialClientSession session = MATERIALS.get(visual);
         session.receive(payload.worldId(), payload.dimension().toString(), payload.reset(), payload.snapshotEnd(),
             payload.authoritativeChunks().stream().map(chunk -> new AtmosphereClientCache.Chunk(chunk.x(), chunk.z())).toList(),
             payload.cells().stream().map(cell -> new AtmosphereClientCache.Update(
@@ -126,7 +158,7 @@ public final class AtmosphereClient {
             drainRestoreBatch();
             SESSION.cache().advance();
             MATERIALS.values().forEach(session -> session.cache().advance());
-            if (++saveTicks >= 200) {
+            if (++saveTicks >= DynamicAtmosphereClientConfig.cacheSaveIntervalTicks()) {
                 saveTicks = 0;
                 checkpoint();
                 SAVER.retry();
@@ -148,6 +180,9 @@ public final class AtmosphereClient {
     @SubscribeEvent
     public static void disconnect(ClientPlayerNetworkEvent.LoggingOut event) {
         disconnectedConnection = new WeakReference<>(event.getConnection());
+        palette.clear();
+        MATERIALS.keySet().removeIf(material -> material.ordinal() < 0);
+        for (var material : AtmosphereRenderMaterial.values()) material.override = null;
         clear();
     }
 

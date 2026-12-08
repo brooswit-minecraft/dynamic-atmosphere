@@ -19,22 +19,37 @@ import io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereClientConf
  * a sandier hue); kept in sync with {@code DynamicAtmosphereClientConfig}'s {@code dustColor}
  * default per the smokeOpticalDensity-trap warning above.
  */
-enum AtmosphereRenderMaterial {
-    VAPOR(2, 0, 1.2), SMOKE(2, 0x0D0A08, 4),
-    DUST(0, 0xD2B48C, 1), OBSIDIAN_POWDER(0, 0x1A1025, 0.3),
-    VOID_GAS(1, 0x000000, 4), EXHAUST(0, 0xFFFF00, 1),
-    SLIME(1, 0x00FF00, 4), ZOMBIE_FOG(1, 0x808080, 4), NETHER_GAS(1, 0x6B8E23, 4),
-    /** MINECRAFT-1 (B2): visual only, rendered unlit -- no real block light. */
-    GLOW_GAS(0, 0xFFC83C, 2),
-    /** MINECRAFT-1 (B3): very dark red; vapor-like root level, matching its vapor-like LOD. */
-    NETHER_FOG(2, 0x400000, 1);
-
+final class AtmosphereRenderMaterial {
+    static final AtmosphereRenderMaterial VAPOR = new AtmosphereRenderMaterial("VAPOR", 2, 0, 1.2);
+    static final AtmosphereRenderMaterial SMOKE = new AtmosphereRenderMaterial("SMOKE", 2, 0x0D0A08, 4);
+    static final AtmosphereRenderMaterial DUST = new AtmosphereRenderMaterial("DUST", 0, 0xD2B48C, 1);
+    static final AtmosphereRenderMaterial OBSIDIAN_POWDER = new AtmosphereRenderMaterial("OBSIDIAN_POWDER", 0, 0x1A1025, 0.3);
+    static final AtmosphereRenderMaterial VOID_GAS = new AtmosphereRenderMaterial("VOID_GAS", 1, 0x000000, 4);
+    static final AtmosphereRenderMaterial EXHAUST = new AtmosphereRenderMaterial("EXHAUST", 0, 0xFFFF00, 1);
+    static final AtmosphereRenderMaterial SLIME = new AtmosphereRenderMaterial("SLIME", 1, 0x00FF00, 4);
+    static final AtmosphereRenderMaterial ZOMBIE_FOG = new AtmosphereRenderMaterial("ZOMBIE_FOG", 1, 0x808080, 4);
+    static final AtmosphereRenderMaterial NETHER_GAS = new AtmosphereRenderMaterial("NETHER_GAS", 1, 0x6B8E23, 4);
+    static final AtmosphereRenderMaterial GLOW_GAS = new AtmosphereRenderMaterial("GLOW_GAS", 0, 0xFFC83C, 2);
+    static final AtmosphereRenderMaterial NETHER_FOG = new AtmosphereRenderMaterial("NETHER_FOG", 2, 0x400000, 1);
+    private static final AtmosphereRenderMaterial[] BUILT_INS = {
+        VAPOR, SMOKE, DUST, OBSIDIAN_POWDER, VOID_GAS, EXHAUST, SLIME, ZOMBIE_FOG, NETHER_GAS, GLOW_GAS, NETHER_FOG
+    };
+    static AtmosphereRenderMaterial[] values() { return BUILT_INS.clone(); }
+    String name() { return name; }
+    int ordinal() { return java.util.Arrays.asList(BUILT_INS).indexOf(this); }
+    static AtmosphereRenderMaterial valueOf(String name) {
+        for (var m : BUILT_INS) if (m.name.equals(name)) return m;
+        throw new IllegalArgumentException(name);
+    }
+    private final String name;
+    DynamicAtmosphereClientConfig.Material override;
     final int cellSize = AtmosphereGridLayout.CELL_SIZE;
     final int rootLevel;
     final double opticalDensityMultiplier;
     private final int rgb;
 
-    AtmosphereRenderMaterial(int rootLevel, int rgb, double opticalDensityMultiplier) {
+    AtmosphereRenderMaterial(String name, int rootLevel, int rgb, double opticalDensityMultiplier) {
+        this.name = name;
         this.rootLevel = rootLevel;
         this.rgb = rgb;
         this.opticalDensityMultiplier = opticalDensityMultiplier;
@@ -53,18 +68,20 @@ enum AtmosphereRenderMaterial {
      *  one snapshot it already captured for the whole frame, rather than each material call
      *  taking its own independent (and potentially differently-timed) snapshot. */
     DynamicAtmosphereClientConfig.Material tuning(DynamicAtmosphereClientConfig.Snapshot config) {
-        return switch (this) {
-            case VAPOR -> config.vapor();
-            case SMOKE -> config.smoke();
-            case DUST -> config.dust();
-            case VOID_GAS -> config.voidGas();
-            case EXHAUST -> config.exhaust();
-            case SLIME -> config.slime();
-            case OBSIDIAN_POWDER -> config.obsidianPowder();
-            case ZOMBIE_FOG -> config.zombieFog();
-            case NETHER_GAS -> config.netherGas();
-            case GLOW_GAS -> config.glowGas();
-            case NETHER_FOG -> config.netherFog();
+        if (override != null) return override;
+        return switch (name) {
+            case "VAPOR" -> config.vapor();
+            case "SMOKE" -> config.smoke();
+            case "DUST" -> config.dust();
+            case "VOID_GAS" -> config.voidGas();
+            case "EXHAUST" -> config.exhaust();
+            case "SLIME" -> config.slime();
+            case "OBSIDIAN_POWDER" -> config.obsidianPowder();
+            case "ZOMBIE_FOG" -> config.zombieFog();
+            case "NETHER_GAS" -> config.netherGas();
+            case "GLOW_GAS" -> config.glowGas();
+            case "NETHER_FOG" -> config.netherFog();
+            default -> new DynamicAtmosphereClientConfig.Material(opticalDensityMultiplier, rgb);
         };
     }
 
@@ -77,7 +94,7 @@ enum AtmosphereRenderMaterial {
     float channel(int channel, float[] fog, DynamicAtmosphereClientConfig.Snapshot config) {
         // Reads the CLIENT CONFIG colour, not this enum's own rgb literal: the literal is
         // the catalog default only (see class javadoc re: the smokeOpticalDensity trap).
-        if (this == VAPOR) return fog[channel];
+        if (override == null && this == VAPOR || override != null && override.color() == -1) return fog[channel];
         int colour = tuning(config).color();
         return ((colour >> (16 - 8 * channel)) & 255) / 255f;
     }

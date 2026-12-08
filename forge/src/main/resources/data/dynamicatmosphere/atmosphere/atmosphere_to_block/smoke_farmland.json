@@ -1,0 +1,7 @@
+{
+  "material": "dynamicatmosphere:smoke",
+  "block": "minecraft:dirt",
+  "replace": "minecraft:farmland",
+  "chance_per_check": 0.078125,
+  "cost_on_success": 40
+}

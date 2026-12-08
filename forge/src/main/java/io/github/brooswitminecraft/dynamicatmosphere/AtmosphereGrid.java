@@ -54,6 +54,11 @@ public final class AtmosphereGrid<D> {
     private final Set<CellKey<D>> dirtyKeys = new LinkedHashSet<>();
     private final Map<CellKey<D>, OverflowSearch<D>> overflowSearches = new HashMap<>();
     private final LongUnaryOperator nextSimulationTick;
+    private java.util.function.BiConsumer<CellKey<D>, Boolean> membership;
+    void observeMembership(java.util.function.BiConsumer<CellKey<D>, Boolean> listener) {
+        membership = listener;
+        for (var key : cells.keySet()) listener.accept(key, true);
+    }
     private long nextSequence;
     private final Map<CellKey<D>, Long> lastGameplayTick = new HashMap<>();
 
@@ -167,6 +172,7 @@ public final class AtmosphereGrid<D> {
     public Cell<D> remove(CellKey<D> key) {
         Cell<D> removed = cells.remove(key);
         if (removed != null) {
+            if (membership != null) membership.accept(key, false);
             dueByKey.remove(key);
             lastGameplayTick.remove(key);
             overflowSearches.remove(key);
@@ -337,6 +343,7 @@ public final class AtmosphereGrid<D> {
         for (CellKey<D> key : cells.keySet()) {
             dirtyKeys.add(key);
         }
+        if (membership != null) for (var key : cells.keySet()) membership.accept(key, false);
         cells.clear();
         lastGameplayTick.clear();
         dueByKey.clear();
@@ -695,7 +702,8 @@ public final class AtmosphereGrid<D> {
     }
 
     private void putCell(CellKey<D> key, int amount, int capacity, long emissionTick, long updateTick) {
-        cells.put(key, new Cell<>(key, amount, capacity, emissionTick, updateTick));
+        var old = cells.put(key, new Cell<>(key, amount, capacity, emissionTick, updateTick));
+        if (old == null && membership != null) membership.accept(key, true);
         dirtyKeys.add(key);
     }
 

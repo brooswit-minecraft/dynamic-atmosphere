@@ -68,8 +68,13 @@ public class DynamicAtmosphereMod {
         NeoForge.EVENT_BUS.addListener(prototype::onPlayerLoggedOut);
         NeoForge.EVENT_BUS.addListener(prototype::onPlayerRespawn);
         NeoForge.EVENT_BUS.addListener(prototype::onServerStopped);
-        NeoForge.EVENT_BUS.addListener(VaporHostileSpawnGate::onSpawnPlacementCheck);
-        NeoForge.EVENT_BUS.addListener(EntityDeathMaterialSource::onLivingDeath);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, prototype.naturalSpawns::finalizeSpawn);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, prototype.naturalSpawns::joined);
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.AddReloadListenerEvent event) ->
+            event.addListener(new AtmospherePack(prototype)));
+        NeoForge.EVENT_BUS.addListener(AtmospherePack::sync);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, prototype.packRules::onDeath);
+        NeoForge.EVENT_BUS.addListener(prototype.packRules::onLivingTick);
         NeoForge.EVENT_BUS.addListener(VaporOverheadTerrain::onTagsUpdated);
         NeoForge.EVENT_BUS.addListener(LavaWaterMagmaGameplay::onFluidPlaceBlock);
         DustGameplay dust = prototype.dustGameplay();
@@ -126,6 +131,8 @@ public class DynamicAtmosphereMod {
         ConfigVersionGuard.applyVersionInvalidation(worldServerConfigDir,
             DynamicAtmosphereServerConfig.FILE_NAME, DynamicAtmosphereServerConfig.CURRENT_VERSION);
     }
+
+    static AtmosphereRuleRunner packRules() { return prototype.packRules; }
 
     /** Loaded-only live query for gameplay policy; unknown cells are never treated as dense. */
     public static boolean isVaporMoreThanHalfFull(ServerLevel level, BlockPos pos) {

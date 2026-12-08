@@ -1,0 +1,161 @@
+package io.github.brooswitminecraft.dynamicatmosphere;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.io.Reader;
+import java.util.*;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
+import net.minecraft.util.GsonHelper;
+import net.minecraft.util.profiling.ProfilerFiller;
+import net.neoforged.neoforge.event.OnDatapackSyncEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
+
+/** A complete, validated world datapack snapshot. File paths supply stable rule and material IDs. */
+final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack.Snapshot> {
+    record Material(String id, int color, double density, int interval, String home) {}
+    enum Family {
+        ATMOSPHERE_TO_BLOCK, BLOCK_TO_ATMOSPHERE, ATMOSPHERE_TO_SPAWN_ENTITY,
+        ATMOSPHERE_TO_EFFECT_ENTITY, LIVING_ENTITY_TO_ATMOSPHERE, ENTITY_DEATH_TO_ATMOSPHERE,
+        WORLD_EVENT_TO_ATMOSPHERE
+    }
+    record Rule(ResourceLocation id, Family family, String material, String trigger, ResourceLocation target,
+                ResourceLocation match, int interval, int duration, int amplifier, int amount, int cost,
+                double threshold, double chance, double capacityCost, int cooldown) {}
+    record Snapshot(Map<String, Material> materials, List<Rule> rules, Map<ResourceLocation, NaturalSpawnRule> spawns) {}
+    static volatile Snapshot current = new Snapshot(Map.of(), List.of(), Map.of());
+    private final ForgeAtmospherePrototype runtime;
+    AtmospherePack(ForgeAtmospherePrototype runtime) { this.runtime = runtime; }
+
+    @Override protected Snapshot prepare(ResourceManager resources, ProfilerFiller profiler) {
+        var materials = new TreeMap<String, Material>();
+        var rules = new ArrayList<Rule>();
+        var spawns = new TreeMap<ResourceLocation, NaturalSpawnRule>();
+        var files = new TreeMap<>(resources.listResources("atmosphere", id -> id.getPath().endsWith(".json")));
+        for (var entry : files.entrySet()) {
+            var file = entry.getKey();
+            String[] path = file.getPath().split("/", 3);
+            if (path.length != 3) continue;
+            var id = ResourceLocation.fromNamespaceAndPath(file.getNamespace(), path[2].substring(0, path[2].length()-5));
+            try (Reader reader = entry.getValue().openAsReader()) {
+                var json = JsonParser.parseReader(reader).getAsJsonObject();
+                if (path[1].equals("materials")) {
+                    String home = GsonHelper.getAsString(json, "preferred_height", "dimension_floor");
+                    if (!Set.of("dimension_floor", "cloudline", "legacy").contains(home)) Integer.parseInt(home);
+                    String color = GsonHelper.getAsString(json, "color");
+                    if (!color.equals("fog") && !color.matches("#[0-9a-fA-F]{6}")) throw new IllegalArgumentException("expected fog or #RRGGBB");
+                    materials.put(id.toString(), new Material(id.toString(), color.equals("fog") ? -1 : Integer.parseInt(color.substring(1),16),
+                        decimal(json,"optical_density",1,0.001,128),
+                        optionalInterval(json, "propagation_interval_ticks"), home));
+                } else if (path[1].equals("natural_spawn")) {
+                    if (GsonHelper.getAsBoolean(json, "enabled", true)) {
+                        if (!BuiltInRegistries.ENTITY_TYPE.containsKey(id)) throw new IllegalArgumentException("Unknown entity " + id);
+                        spawns.put(id, NaturalSpawnRule.parse(json));
+                    }
+                } else {
+                    Family family = Family.valueOf(path[1].toUpperCase(Locale.ROOT));
+                    if (GsonHelper.getAsBoolean(json, "enabled", true)) rules.add(parseRule(id, family, json));
+                }
+            } catch (Exception ex) { throw new IllegalArgumentException("Invalid atmospheric definition " + file, ex); }
+        }
+        if (materials.size() > 4096) throw new IllegalArgumentException("Too many atmospheric materials");
+        for (var rule : rules) if (!materials.containsKey(rule.material()))
+            throw new IllegalArgumentException(rule.id() + " references missing material " + rule.material());
+        spawns.forEach((id, rule) -> {
+            for (var m : rule.modifiers()) if (!materials.containsKey(m.material()))
+                throw new IllegalArgumentException(id + " references missing material " + m.material());
+        });
+        return new Snapshot(Collections.unmodifiableMap(materials), List.copyOf(rules), Map.copyOf(spawns));
+    }
+
+    private static Rule parseRule(ResourceLocation id, Family family, JsonObject json) {
+        String material = ResourceLocation.parse(GsonHelper.getAsString(json,"material")).toString();
+        String trigger = GsonHelper.getAsString(json,"on",switch(family) {
+            case BLOCK_TO_ATMOSPHERE -> "sampled";
+            case LIVING_ENTITY_TO_ATMOSPHERE -> "tick";
+            case ENTITY_DEATH_TO_ATMOSPHERE -> "death";
+            case WORLD_EVENT_TO_ATMOSPHERE -> "explosion";
+            default -> "cell";
+        });
+        boolean valid = switch(family) {
+            case BLOCK_TO_ATMOSPHERE -> Set.of("sampled","sampled_volume","placed","removed").contains(trigger);
+            case LIVING_ENTITY_TO_ATMOSPHERE -> Set.of("tick","moving","sprinting").contains(trigger);
+            case ENTITY_DEATH_TO_ATMOSPHERE -> trigger.equals("death");
+            case WORLD_EVENT_TO_ATMOSPHERE -> trigger.equals("explosion");
+            default -> trigger.equals("cell");
+        };
+        if (!valid) throw new IllegalArgumentException("Unknown trigger " + trigger);
+        String field = switch(family) {
+            case BLOCK_TO_ATMOSPHERE, ATMOSPHERE_TO_BLOCK -> "block";
+            case LIVING_ENTITY_TO_ATMOSPHERE, ENTITY_DEATH_TO_ATMOSPHERE, ATMOSPHERE_TO_SPAWN_ENTITY -> "entity";
+            case ATMOSPHERE_TO_EFFECT_ENTITY -> "effect";
+            case WORLD_EVENT_TO_ATMOSPHERE -> null;
+        };
+        ResourceLocation target = field == null ? null : ResourceLocation.parse(GsonHelper.getAsString(json,field));
+        ResourceLocation match = family == Family.ATMOSPHERE_TO_BLOCK
+            ? ResourceLocation.parse(GsonHelper.getAsString(json,"replace","minecraft:air")) : null;
+        if (target != null) {
+            boolean known = switch(field) {
+                case "block" -> BuiltInRegistries.BLOCK.containsKey(target);
+                case "entity" -> BuiltInRegistries.ENTITY_TYPE.containsKey(target);
+                default -> BuiltInRegistries.MOB_EFFECT.containsKey(target);
+            };
+            if (!known) throw new IllegalArgumentException("Unknown " + field + " " + target);
+        }
+        if (match != null && !BuiltInRegistries.BLOCK.containsKey(match))
+            throw new IllegalArgumentException("Unknown replacement target " + match);
+        return new Rule(id,family,material,trigger,target,match,optionalInterval(json,"check_interval_ticks"),
+            integer(json,"duration_ticks",100,1,Integer.MAX_VALUE),integer(json,"amplifier",0,0,255),
+            integer(json,"amount",1,1,AtmosphereGrid.MAX_STORED_AMOUNT),
+            integer(json,"cost_on_success",0,0,AtmosphereGrid.MAX_STORED_AMOUNT),
+            decimal(json,"min_fullness",0,0,Double.MAX_VALUE),decimal(json,"chance_per_check",1,0,1),
+            decimal(json,"cost_capacity_fraction",0,0,1),
+            integer(json,"cooldown_ticks",0,0,Integer.MAX_VALUE));
+    }
+
+    static int integer(JsonObject json,String key,int fallback,int min,int max) {
+        if (!json.has(key)) return fallback;
+        int number = json.get(key).getAsBigDecimal().intValueExact();
+        if (number < min || number > max) throw new IllegalArgumentException(key + " out of bounds");
+        return number;
+    }
+    private static int optionalInterval(JsonObject json,String key) {
+        return integer(json,key,0,1,Integer.MAX_VALUE);
+    }
+    private static double decimal(JsonObject json,String key,double fallback,double min,double max) {
+        double number = GsonHelper.getAsDouble(json,key,fallback);
+        if (!Double.isFinite(number) || number < min || number > max) throw new IllegalArgumentException(key + " out of bounds");
+        return number;
+    }
+    @Override protected void apply(Snapshot snapshot, ResourceManager resources, ProfilerFiller profiler) {
+        runtime.installPack(snapshot);
+    }
+    static int interval(String id,int fallback) {
+        var m = current.materials().get(id);
+        return m == null || m.interval() == 0 ? fallback : m.interval();
+    }
+    static int home(String id,int fallback,ServerLevel level) {
+        var material = current.materials().get(id);
+        int y = material == null ? fallback : switch(material.home()) {
+            case "legacy" -> fallback;
+            case "dimension_floor" -> level.getMinBuildHeight();
+            case "cloudline" -> {
+                var conf = DynamicAtmosphereServerConfig.snapshot().vapor();
+                if (level.dimension() == net.minecraft.world.level.Level.NETHER) yield conf.netherCloudlineHeight();
+                if (level.dimension() == net.minecraft.world.level.Level.END) yield level.getMaxBuildHeight()-conf.endCloudlineBlocksBelowTop();
+                yield conf.rainCloudHeight();
+            }
+            default -> Integer.parseInt(material.home());
+        };
+        return Math.clamp(y,level.getMinBuildHeight(),level.getMaxBuildHeight()-1);
+    }
+    static void sync(OnDatapackSyncEvent event) {
+        var payload = new MaterialPalettePayload(current.materials().values().stream()
+            .map(m -> new MaterialPalettePayload.Entry(m.id(),m.color(),m.density())).toList());
+        if (event.getPlayer() != null) PacketDistributor.sendToPlayer(event.getPlayer(),payload);
+        else for (var player : event.getPlayerList().getPlayers()) PacketDistributor.sendToPlayer(player,payload);
+    }
+}

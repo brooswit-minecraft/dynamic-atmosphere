@@ -1,0 +1,20 @@
+{
+  "base_rate": 0,
+  "max_rate": 1,
+  "dimension": "minecraft:overworld",
+  "exposed_only": true,
+  "modifiers": [
+    {
+      "material": "dynamicatmosphere:vapor",
+      "above_fullness": 0.5,
+      "adjustment": 1,
+      "scale_with_fullness": false
+    },
+    {
+      "material": "dynamicatmosphere:void_gas",
+      "above_fullness": 0.5,
+      "adjustment": 1,
+      "scale_with_fullness": false
+    }
+  ]
+}

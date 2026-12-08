@@ -5,6 +5,43 @@ MIT licensed.
 
 This documentation describes the combined `0.19.0-alpha.1` release behavior.
 
+## Atmospheric datapacks
+
+Put one JSON file per material or interaction in `data/<namespace>/atmosphere/<directory>/<name>.json`. The file path supplies its namespaced ID. Higher-priority packs can override a single rule by supplying that file at the same path, or disable it with `{"enabled":false}`. Apply changes with `/reload`. Material amounts are saved by ID. Removing a custom definition makes its stored amounts dormant until the same ID returns.
+
+| Directory | Required fields besides the file ID | Operation |
+| --- | --- | --- |
+| `materials` | `color` as #RRGGBB | Configure optical density, preferred height and propagation interval |
+| `block_to_atmosphere` | material, block | Emit on surface sampling, volume sampling, placement or removal |
+| `atmosphere_to_block` | material, block | Change a matching block in the cell, defaulting to air |
+| `atmosphere_to_spawn_entity` | material, entity | Spawn the named entity inside the cell |
+| `atmosphere_to_effect_entity` | material, effect | Apply a potion effect to living entities whose eyes are in the cell |
+| `living_entity_to_atmosphere` | material, entity | Emit on a living entity tick, movement or sprint |
+| `entity_death_to_atmosphere` | material, entity | Emit once on death |
+| `world_event_to_atmosphere` | material | Emit at an explosion |
+
+For example, create `data/sickos/atmosphere/materials/spore_haze.json`:
+
+```json
+{"color":"#9A795D","optical_density":1.4,"preferred_height":"dimension_floor","propagation_interval_ticks":100}
+```
+
+Create `data/sickos/atmosphere/block_to_atmosphere/mushrooms.json` in the same pack:
+
+```json
+{"material":"sickos:spore_haze","block":"minecraft:red_mushroom","on":"sampled","amount":12,"check_interval_ticks":40}
+```
+
+`sampled` checks one random surface column per loaded chunk per opportunity. `sampled_volume` checks one random block in the chunk. The event alternatives are `placed` and `removed`. Living entity sources accept `tick`, `moving` and `sprinting`. Event emissions can set `cooldown_ticks` per source and rule. Timed checks accept `check_interval_ticks` and `chance_per_check`. Cell rules also accept `min_fullness`, `cost_on_success`, and `cost_capacity_fraction` (the greater cost applies). Block rules select the old block with `replace`. Potion rules use `duration_ticks` and a zero-based `amplifier`. All intervals are positive whole game ticks. Scheduled work can wait for a processing budget. Natural spawning has an optional per-entity definition. For example, `data/minecraft/atmosphere/natural_spawn/skeleton.json` can contain:
+
+```json
+{"base_rate":0.5,"modifiers":[{"material":"dynamicatmosphere:smoke","adjustment":2,"scale_with_fullness":true}]}
+```
+
+An eligible skeleton has a 50% chance to spawn in clear air. At half Smoke fullness the rate is 1.5, giving the original plus a 50% chance at a second. At full Smoke it is 2.5. Adjustments add together and can be negative. Optional `above_fullness` is a strict lower threshold. Scaling uses fullness up to 100%. A negative total becomes zero. Optional `max_rate` caps the total. Additional attempts use nearby loaded positions and respect placement checks, collision, and spawn vetoes. Commands, eggs and spawners follow their ordinary behavior. An absent or disabled definition leaves that entity's vanilla attempts alone. The bundled zombie definition preserves the exposed Overworld Vapor/Void Gas rule and can be overridden independently.
+
+See the shipped JSON under `forge/src/main/resources/data/dynamicatmosphere/atmosphere` for one working example of each family. Earlier gameplay adapters, including pressure relief, portal transport, and the evaporation and condensation cycle, retain their existing config.
+
 ## Atmospheric Grid Alpha
 
 **BREAKING behavior in 0.6.0-alpha.1: pressure destruction is enabled by default

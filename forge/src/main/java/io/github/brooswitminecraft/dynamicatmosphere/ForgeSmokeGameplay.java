@@ -32,6 +32,7 @@ public final class ForgeSmokeGameplay {
     public static void observeMutation(LevelChunk chunk, BlockPos pos, BlockState previous, BlockState next) {
         if (previous == null || !(chunk.getLevel() instanceof ServerLevel level)
             || !level.getServer().isSameThread()) return;
+        DynamicAtmosphereMod.packRules().mutation(level,pos,previous,next);
         int smoke = ForgeSmokeSources.transition(previous, next);
         int vapor = ForgeSnowSources.transition(previous, next);
         if (smoke > 0) enqueue(level, pos, smoke, true);
@@ -47,7 +48,7 @@ public final class ForgeSmokeGameplay {
 
     public static void explosionBurst(Level level, BlockPos pos) {
         if (level instanceof ServerLevel server && server.getServer().isSameThread()) {
-            enqueue(server, pos, SmokeProducerRules.explosionBurst(true), true);
+            DynamicAtmosphereMod.packRules().explosion(server,pos);
         }
     }
 
@@ -114,25 +115,6 @@ public final class ForgeSmokeGameplay {
                 return neighborsLoaded(level, pos) && chunk.getBlockState(pos).is(BlockTags.LEAVES)
                     && level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
             });
-        remaining -= SmokeFarmlandEffect.attempt(remaining, level.random::nextDouble,
-            index -> {
-                position(pos, cellOrigin, index);
-                return level.isInWorldBounds(pos) && chunk.getBlockState(pos).is(Blocks.FARMLAND);
-            }, index -> {
-                position(pos, cellOrigin, index);
-                return neighborsLoaded(level, pos) && chunk.getBlockState(pos).is(Blocks.FARMLAND)
-                    && level.setBlockAndUpdate(pos, Blocks.DIRT.defaultBlockState());
-            });
-        AABB bounds = new AABB(cellOrigin.getX(), cellOrigin.getY(), cellOrigin.getZ(),
-            cellOrigin.getX() + size, cellOrigin.getY() + size, cellOrigin.getZ() + size);
-        remaining -= SmokeVillagerEffect.attempt(remaining, level.random::nextDouble,
-            () -> {
-                var villagers = new ArrayList<Villager>();
-                level.getEntities(EntityTypeTest.forClass(Villager.class), bounds, entity -> true,
-                    villagers, SmokeVillagerEffect.MAX_CANDIDATES);
-                return villagers.iterator();
-            }, villager -> bounds.contains(villager.position()) && ForgeSmokeVillagerEffect.eligible(villager),
-            ForgeSmokeVillagerEffect::convert);
         remaining -= SmokeDissipation.amount(remaining, level.random::nextDouble);
         return currentAmount - remaining;
     }

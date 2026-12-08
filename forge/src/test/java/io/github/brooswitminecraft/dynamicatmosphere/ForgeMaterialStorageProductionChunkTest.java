@@ -134,6 +134,21 @@ class ForgeMaterialStorageProductionChunkTest {
         assertEquals(List.of(cell(B, 0, 0, 20)), ForgeMaterialStorage.read(chunk, B));
     }
 
+    @Test
+    void customMaterialSurvivesAttachmentSaveWhileItsPackIsAbsent() {
+        var material = AtmosphereMaterial.fromId("sickos:spore_haze");
+        var chunk = newChunk(4,0);
+        var cells = List.of(cell(material,4,0,71));
+        ForgeMaterialStorage.writeBatch(chunk, Map.of(material,cells));
+        var saved = chunk.writeAttachmentsToNBT(RegistryAccess.EMPTY);
+        var reloaded = newChunk(4,0);
+        reloaded.readAttachmentsFromNBT(RegistryAccess.EMPTY,saved);
+        ForgeMaterialStorage.writeBatch(reloaded,Map.of(A,List.of(cell(A,4,0,10))));
+        var twice = newChunk(4,0);
+        twice.readAttachmentsFromNBT(RegistryAccess.EMPTY,reloaded.writeAttachmentsToNBT(RegistryAccess.EMPTY));
+        assertEquals(cells,ForgeMaterialStorage.read(twice,AtmosphereMaterial.fromId("sickos:spore_haze")));
+    }
+
     /** Deletion: a batch that empties a previously-stored material actually removes it on read-back. */
     @Test
     void batchThatEmptiesAPreviouslyStoredMaterialRemovesItOnReadBack() {

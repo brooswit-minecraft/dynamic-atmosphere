@@ -26,7 +26,7 @@ public final class AtmosphereGridLayout {
     }
 
     public static int simulationIntervalTicks() {
-        return DynamicAtmosphereServerConfig.snapshot().vapor().simulationIntervalTicks();
+        return AtmospherePack.interval("dynamicatmosphere:vapor", DynamicAtmosphereServerConfig.snapshot().vapor().simulationIntervalTicks());
     }
 
     public static boolean isSimulationTick(long tick) {
