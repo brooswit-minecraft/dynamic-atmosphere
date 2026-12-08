@@ -49,7 +49,7 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
     }
     record Rule(ResourceLocation id, Family family, String material, String trigger, ResourceLocation target,
                 ResourceLocation match, int interval, int duration, int amplifier, int amount, int cost,
-                double threshold, double chance, double capacityCost, int cooldown, FluidExchange exchange, Map<net.minecraft.world.level.block.state.properties.Property<?>, Comparable<?>> state, BlockDeposition deposition) {
+                double threshold, double chance, double capacityCost, int cooldown, FluidExchange exchange, Map<net.minecraft.world.level.block.state.properties.Property<?>, Comparable<?>> state, BlockDeposition deposition, AtmosphereSpawn spawn) {
         boolean matchesState(net.minecraft.world.level.block.state.BlockState block) {
             for (var entry : state.entrySet()) {
                 if (!entry.getValue().equals(block.getValue(entry.getKey()))) return false;
@@ -205,7 +205,8 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             decimal(json,"min_fullness",0,0,Double.MAX_VALUE),decimal(json,"chance_per_check",1,0,1),
             decimal(json,"cost_capacity_fraction",0,0,1),
             integer(json,"cooldown_ticks",0,0,Integer.MAX_VALUE), FluidExchange.parse(json,family,trigger,target), Map.copyOf(state),
-            family == Family.ATMOSPHERE_TO_BLOCK ? BlockDeposition.parse(json, target, match) : null);
+            family == Family.ATMOSPHERE_TO_BLOCK ? BlockDeposition.parse(json, target, match) : null,
+            family == Family.ATMOSPHERE_TO_SPAWN_ENTITY ? AtmosphereSpawn.parse(json) : null);
     }
 
     static int integer(JsonObject json,String key,int fallback,int min,int max) {

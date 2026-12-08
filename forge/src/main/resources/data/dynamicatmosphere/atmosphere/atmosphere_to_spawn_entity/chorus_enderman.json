@@ -1,0 +1,13 @@
+{
+  "material": "dynamicatmosphere:chorus_musk",
+  "entity": "minecraft:enderman",
+  "spawn_site": "ground",
+  "min_fullness": 0.64,
+  "chance_per_check": 0.006,
+  "cost_on_success": 108,
+  "check_interval_ticks": 480,
+  "nearby_limit": 3,
+  "nearby_radius": 24,
+  "dimension": "minecraft:the_end",
+  "support_block": "minecraft:end_stone"
+}

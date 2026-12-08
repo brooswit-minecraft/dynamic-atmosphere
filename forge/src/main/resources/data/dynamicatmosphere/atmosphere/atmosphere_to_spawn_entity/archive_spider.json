@@ -1,0 +1,14 @@
+{
+  "material": "dynamicatmosphere:basement_dust",
+  "entity": "minecraft:spider",
+  "spawn_site": "ground",
+  "min_fullness": 0.65,
+  "chance_per_check": 0.005,
+  "cost_on_success": 96,
+  "check_interval_ticks": 480,
+  "nearby_limit": 2,
+  "nearby_radius": 24,
+  "dimension": "minecraft:overworld",
+  "sky": "covered",
+  "max_light": 0
+}

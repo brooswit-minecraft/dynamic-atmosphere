@@ -1,0 +1,12 @@
+{
+  "material": "dynamicatmosphere:brimstone",
+  "entity": "minecraft:strider",
+  "spawn_site": "lava_surface",
+  "min_fullness": 0.5,
+  "chance_per_check": 0.018,
+  "cost_on_success": 72,
+  "check_interval_ticks": 400,
+  "nearby_limit": 3,
+  "nearby_radius": 24,
+  "dimension": "minecraft:the_nether"
+}

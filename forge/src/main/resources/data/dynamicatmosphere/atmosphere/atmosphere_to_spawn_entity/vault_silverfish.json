@@ -1,0 +1,15 @@
+{
+  "material": "dynamicatmosphere:vault_dust",
+  "entity": "minecraft:silverfish",
+  "spawn_site": "ground",
+  "min_fullness": 0.62,
+  "chance_per_check": 0.006,
+  "cost_on_success": 80,
+  "check_interval_ticks": 440,
+  "nearby_limit": 2,
+  "nearby_radius": 24,
+  "dimension": "minecraft:overworld",
+  "sky": "covered",
+  "max_light": 7,
+  "support_block": "minecraft:stone_bricks"
+}

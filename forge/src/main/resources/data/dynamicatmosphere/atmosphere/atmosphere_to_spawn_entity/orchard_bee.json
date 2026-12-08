@@ -1,0 +1,16 @@
+{
+  "material": "dynamicatmosphere:orchard_bloom",
+  "entity": "minecraft:bee",
+  "spawn_site": "air",
+  "min_fullness": 0.32,
+  "chance_per_check": 0.02,
+  "cost_on_success": 52,
+  "check_interval_ticks": 320,
+  "nearby_limit": 3,
+  "nearby_radius": 24,
+  "dimension": "minecraft:overworld",
+  "sky": "open",
+  "start_day_tick": 0,
+  "end_day_tick": 11500,
+  "min_light": 9
+}

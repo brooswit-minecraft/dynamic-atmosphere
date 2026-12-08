@@ -1,0 +1,18 @@
+{
+  "material": "dynamicatmosphere:sea_spray",
+  "entity": "minecraft:turtle",
+  "spawn_site": "ground",
+  "min_fullness": 0.52,
+  "chance_per_check": 0.012,
+  "cost_on_success": 80,
+  "check_interval_ticks": 480,
+  "nearby_limit": 3,
+  "nearby_radius": 24,
+  "dimension": "minecraft:overworld",
+  "sky": "open",
+  "start_day_tick": 0,
+  "end_day_tick": 11500,
+  "min_light": 9,
+  "biome": "#minecraft:is_beach",
+  "support_block": "minecraft:sand"
+}

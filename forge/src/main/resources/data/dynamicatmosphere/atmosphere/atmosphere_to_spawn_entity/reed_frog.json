@@ -1,0 +1,13 @@
+{
+  "material": "dynamicatmosphere:reed_pollen",
+  "entity": "minecraft:frog",
+  "spawn_site": "ground",
+  "min_fullness": 0.42,
+  "chance_per_check": 0.018,
+  "cost_on_success": 56,
+  "check_interval_ticks": 360,
+  "nearby_limit": 3,
+  "nearby_radius": 24,
+  "dimension": "minecraft:overworld",
+  "biome": "#minecraft:allows_surface_slime_spawns"
+}

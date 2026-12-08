@@ -1,0 +1,17 @@
+{
+  "material": "dynamicatmosphere:dandelion_down",
+  "entity": "minecraft:rabbit",
+  "spawn_site": "ground",
+  "min_fullness": 0.35,
+  "chance_per_check": 0.02,
+  "cost_on_success": 48,
+  "check_interval_ticks": 340,
+  "nearby_limit": 3,
+  "nearby_radius": 24,
+  "dimension": "minecraft:overworld",
+  "sky": "open",
+  "start_day_tick": 0,
+  "end_day_tick": 11500,
+  "min_light": 9,
+  "support_block": "minecraft:grass_block"
+}

@@ -1,0 +1,14 @@
+{
+  "material": "dynamicatmosphere:amethyst_haze",
+  "entity": "minecraft:bat",
+  "spawn_site": "air",
+  "min_fullness": 0.4,
+  "chance_per_check": 0.02,
+  "cost_on_success": 52,
+  "check_interval_ticks": 340,
+  "nearby_limit": 4,
+  "nearby_radius": 24,
+  "dimension": "minecraft:overworld",
+  "sky": "covered",
+  "max_light": 7
+}
