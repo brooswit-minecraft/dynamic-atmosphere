@@ -1,0 +1,14 @@
+{
+  "on": "ongoing",
+  "blocks": [
+    "minecraft:campfire",
+    "minecraft:soul_campfire"
+  ],
+  "material": "dynamicatmosphere:smoke",
+  "placement": "above",
+  "amount": 20,
+  "check_interval_ticks": 300,
+  "state": {
+    "lit": true
+  }
+}

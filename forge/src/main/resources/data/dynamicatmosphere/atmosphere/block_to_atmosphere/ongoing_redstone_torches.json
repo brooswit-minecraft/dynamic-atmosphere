@@ -1,0 +1,14 @@
+{
+  "on": "ongoing",
+  "blocks": [
+    "minecraft:redstone_torch",
+    "minecraft:redstone_wall_torch"
+  ],
+  "material": "dynamicatmosphere:smoke",
+  "placement": "above",
+  "amount": 2,
+  "check_interval_ticks": 300,
+  "state": {
+    "lit": true
+  }
+}

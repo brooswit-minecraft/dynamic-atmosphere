@@ -86,9 +86,9 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
         }
     }
     record Snapshot(Map<String, Material> materials, List<Rule> rules, Map<ResourceLocation, NaturalSpawnRule> spawns,
-                    List<WorldgenRule> worldgen) {
+                    List<WorldgenRule> worldgen, List<RecurringBlockSource> recurring) {
         Snapshot(Map<String, Material> materials, List<Rule> rules, Map<ResourceLocation, NaturalSpawnRule> spawns) {
-            this(materials, rules, spawns, List.of());
+            this(materials, rules, spawns, List.of(), List.of());
         }
     }
     static volatile Snapshot current = new Snapshot(Map.of(), List.of(), Map.of());
@@ -98,6 +98,7 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
     @Override protected Snapshot prepare(ResourceManager resources, ProfilerFiller profiler) {
         var materials = new TreeMap<String, Material>();
         var rules = new ArrayList<Rule>();
+        var recurring = new ArrayList<RecurringBlockSource>();
         var worldgen = new ArrayList<WorldgenRule>();
         var spawns = new TreeMap<ResourceLocation, NaturalSpawnRule>();
         var files = new TreeMap<>(resources.listResources("atmosphere", id -> id.getPath().endsWith(".json")));
@@ -117,6 +118,9 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
                         decimal(json,"optical_density",1,0.001,128),
                         optionalInterval(json, "propagation_interval_ticks"), home, heightBands(json),
                         decimal(json,"daily_temperature_variation",0.25,0,Double.MAX_VALUE)));
+                } else if (path[1].equals("block_to_atmosphere") && Set.of("ongoing","create_rotation")
+                    .contains(GsonHelper.getAsString(json,"on",""))) {
+                    if (GsonHelper.getAsBoolean(json, "enabled", true)) recurring.add(RecurringBlockSource.parse(json));
                 } else if (path[1].equals("worldgen_block_to_atmosphere")) {
                     if (GsonHelper.getAsBoolean(json, "enabled", true)) worldgen.add(WorldgenRule.parse(json));
                 } else if (path[1].equals("natural_spawn")) {
@@ -135,11 +139,13 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             throw new IllegalArgumentException(rule.id() + " references missing material " + rule.material());
         for (var rule : worldgen) if (!materials.containsKey(rule.material()))
             throw new IllegalArgumentException("Worldgen rule references missing material " + rule.material());
+        for (var rule : recurring) if (!materials.containsKey(rule.material()))
+            throw new IllegalArgumentException("Recurring source references missing material " + rule.material());
         spawns.forEach((id, rule) -> {
             for (var m : rule.modifiers()) if (!materials.containsKey(m.material()))
                 throw new IllegalArgumentException(id + " references missing material " + m.material());
         });
-        return new Snapshot(Collections.unmodifiableMap(materials), List.copyOf(rules), Map.copyOf(spawns), List.copyOf(worldgen));
+        return new Snapshot(Collections.unmodifiableMap(materials), List.copyOf(rules), Map.copyOf(spawns), List.copyOf(worldgen), List.copyOf(recurring));
     }
 
     private static Rule parseRule(ResourceLocation id, Family family, JsonObject json) {

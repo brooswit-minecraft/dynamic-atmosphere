@@ -56,7 +56,7 @@ repositories {
 
 dependencies {
     implementation project(":engine")
-    // Only the optional kinetic adapters link Create; never bundle it or require it at runtime.
+    // Only the isolated fan adapter links Create; never bundle it or require it at runtime.
     compileOnly("com.simibubi.create:create-1.21.1:6.0.10-217:slim") { transitive = false }
     compileOnly("net.createmod.ponder:ponder-neoforge:1.0.81+mc1.21.1") { transitive = false }
     testImplementation platform("org.junit:junit-bom:5.11.4")

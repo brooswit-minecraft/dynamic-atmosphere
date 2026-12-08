@@ -67,8 +67,13 @@ A block replacement evaluates the removed block and the placed block independent
 | End | chorus flower | state_changed (age=5) | chorus_pollen | 65% | 16 |
 | End | end sand | placed | void_frost | 12% | 8 |
 
-## Recurring combustion and machine wear
+## Recurring sources and Create stress
 
-Lit furnaces, blast furnaces, smokers, campfires and soul campfires emit smoke above the block on each smoke producer visit (20 units by default). Fire emits 40, lava emits 4, and torches or lanterns emit 2. Lit candles emit 2 units per flame, including a single flame on a candle cake. Heated Create blaze burners use the furnace amount. These ongoing checks use the server's `runtime.producerIntervalTicks` (300 by default) and the bounded chunk scheduler. An ignition puff configured by a block transition is a separate, one-time emission.
+Edit or override the JSON files in `atmosphere/block_to_atmosphere/`, then use `/reload`. A same-path override containing only `{"enabled":false}` disables that source. Recurring smoke and kinetic dust are driven by these rules. The shared server work budget limits how many loaded chunks are serviced in a tick.
 
-With Create installed, each rotating block in `#dynamicatmosphere:wooden_kinetics` gets one dust check per Dust producer visit. The expected yield is `0.25 + 1.75 × network stress / network capacity` units, with the load fraction clamped to 0–1. Fractional units are rolled probabilistically. A wheel turning in reverse sheds the same amount; a stopped or overstressed part produces none. Edit the block tag in a datapack to change which wooden parts or add-on machines participate.
+* `on: "ongoing"` checks all matching blocks in a bounded pass. `block` or `blocks` accepts block IDs and `#` block tags. `state` filters property values, including lists of eligible values. `amount_property` multiplies emission by an integer block property, such as the number of candles.
+* `on: "create_rotation"` checks rotating kinetic block entities matching the selector. A stopped or overstressed part emits nothing. `min_abs_rpm` accepts either direction of rotation. Each point in `stress_curve` gives the expected units per successful check at a fraction of Create's network capacity. Points must run from load 0 to 1 in increasing order. Intermediate loads interpolate linearly; fractional units round probabilistically. Networks without positive capacity use the zero-load value.
+* Both support `material`, `placement` (`above` or `at_block`), `chance_per_check`, and `check_interval_ticks`. Omitting the interval uses the server's producer interval. The shipped interval is 300 ticks.
+* The recurring furnace, fire, campfire, lava, torch, lantern, candle, candle cake and blaze burner amounts come from their datapack files. Separate event-driven emissions such as fire ignition and lava removal retain their existing settings.
+
+[Wooden kinetics rule](../forge/src/main/resources/data/dynamicatmosphere/atmosphere/block_to_atmosphere/wooden_kinetic_dust.json) · [Furnace rule](../forge/src/main/resources/data/dynamicatmosphere/atmosphere/block_to_atmosphere/ongoing_furnaces.json)

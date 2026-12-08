@@ -1,0 +1,11 @@
+{
+  "on": "ongoing",
+  "blocks": [
+    "minecraft:lantern",
+    "minecraft:soul_lantern"
+  ],
+  "material": "dynamicatmosphere:smoke",
+  "placement": "above",
+  "amount": 2,
+  "check_interval_ticks": 300
+}

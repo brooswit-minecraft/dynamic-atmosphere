@@ -1,33 +1,27 @@
 package io.github.brooswitminecraft.dynamicatmosphere;
 
+import java.util.List;
 import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
 import io.github.brooswitminecraft.dynamicatmosphere.mixin.CreateStressAccess;
-import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.tags.TagKey;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.chunk.LevelChunk;
 
-/** Only registered when Create is installed. Reads Create's cached stress snapshot in O(1) per part. */
+/** Loaded only when Create is installed and a rotation rule is present. */
 final class CreateWoodDust {
-    private static final TagKey<Block> WOODEN_KINETICS = TagKey.create(Registries.BLOCK,
-        ResourceLocation.fromNamespaceAndPath("dynamicatmosphere", "wooden_kinetics"));
-
-    static boolean sample(ServerLevel level, LevelChunk chunk) {
+    static void sample(ForgeAtmospherePrototype runtime, ServerLevel level, LevelChunk chunk,
+                       List<RecurringBlockSource> rules) {
         for (var entity : chunk.getBlockEntities().values()) {
-            if (entity.isRemoved() || !entity.getBlockState().is(WOODEN_KINETICS)
-                || !(entity instanceof KineticBlockEntity part)) continue;
+            if (entity.isRemoved() || !(entity instanceof KineticBlockEntity part)) continue;
             float speed = part.getSpeed();
             if (!Float.isFinite(speed) || speed == 0) continue;
+            var state = part.getBlockState();
             var stress = (CreateStressAccess) part;
-            double expected = WoodDustYield.expected(speed, stress.dynamicatmosphere$currentStress(),
-                stress.dynamicatmosphere$stressCapacity());
-            int amount = (int) expected;
-            if (level.random.nextDouble() < expected - amount) amount++;
-            if (amount > 0) DynamicAtmosphereMod.emitMaterial(level, AtmosphereMaterial.DUST, part.getBlockPos(), amount);
+            for (var rule : rules) if (rule.matches(state)) {
+                double amount = rule.kinetics().yield(speed, stress.dynamicatmosphere$currentStress(),
+                    stress.dynamicatmosphere$stressCapacity());
+                RecurringSourcePass.emit(runtime, level, part.getBlockPos(), state, rule, amount);
+            }
         }
-        return true;
     }
 
     private CreateWoodDust() {}

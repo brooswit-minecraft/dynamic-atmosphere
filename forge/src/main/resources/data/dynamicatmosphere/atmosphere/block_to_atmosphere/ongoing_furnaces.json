@@ -1,0 +1,15 @@
+{
+  "on": "ongoing",
+  "blocks": [
+    "minecraft:furnace",
+    "minecraft:blast_furnace",
+    "minecraft:smoker"
+  ],
+  "material": "dynamicatmosphere:smoke",
+  "placement": "above",
+  "amount": 20,
+  "check_interval_ticks": 300,
+  "state": {
+    "lit": true
+  }
+}

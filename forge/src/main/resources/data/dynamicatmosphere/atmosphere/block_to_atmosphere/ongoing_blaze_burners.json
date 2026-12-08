@@ -1,0 +1,18 @@
+{
+  "on": "ongoing",
+  "blocks": [
+    "#dynamicatmosphere:blaze_burner_smoke"
+  ],
+  "material": "dynamicatmosphere:smoke",
+  "placement": "above",
+  "amount": 20,
+  "check_interval_ticks": 300,
+  "state": {
+    "blaze": [
+      "smouldering",
+      "fading",
+      "kindled",
+      "seething"
+    ]
+  }
+}

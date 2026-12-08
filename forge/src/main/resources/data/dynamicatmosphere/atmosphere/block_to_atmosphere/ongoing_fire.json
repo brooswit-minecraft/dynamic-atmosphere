@@ -1,0 +1,10 @@
+{
+  "on": "ongoing",
+  "blocks": [
+    "#minecraft:fire"
+  ],
+  "material": "dynamicatmosphere:smoke",
+  "placement": "above",
+  "amount": 40,
+  "check_interval_ticks": 300
+}
