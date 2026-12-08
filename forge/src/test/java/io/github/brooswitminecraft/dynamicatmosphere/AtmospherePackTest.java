@@ -24,6 +24,32 @@ class AtmospherePackTest {
             assertEquals(11,snapshot.materials().size());
             assertEquals(EnumSet.allOf(AtmospherePack.Family.class), snapshot.rules().stream()
                 .map(AtmospherePack.Rule::family).collect(java.util.stream.Collectors.toSet()));
+            var cold = snapshot.rules().stream().filter(r -> r.id().getPath().equals("cold_water")).findFirst().orElseThrow();
+            var warm = snapshot.rules().stream().filter(r -> r.id().getPath().equals("warm_water")).findFirst().orElseThrow();
+            assertEquals(1,cold.exchange().units());
+            assertEquals(cold.cost(),warm.amount());
+            assertTrue(cold.threshold() > warm.exchange().maxFullness());
+            assertTrue(cold.exchange().maxTemperature() < warm.exchange().minTemperature());
+            assertEquals(0.95,warm.exchange().temperature(0.70,6000),1e-9);
+            assertEquals(0.45,cold.exchange().temperature(0.70,18000),1e-9);
+            assertEquals(1.75,cold.exchange().temperature(2.0,18000),1e-9);
+            assertEquals(0.70,cold.exchange().temperature(0.70,24000),1e-9);
+
+            var water = net.minecraft.world.level.block.Blocks.WATER;
+            var air = net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
+            var liquid = air;
+            for (int units = 1; units <= 8; units++) {
+                liquid = FluidExchange.change(liquid,water,1);
+                assertEquals(units,liquid.getFluidState().getAmount());
+            }
+            assertNull(FluidExchange.change(liquid,water,1));
+            for (int units = 7; units >= 1; units--) {
+                liquid = FluidExchange.change(liquid,water,-1);
+                assertEquals(units,liquid.getFluidState().getAmount());
+            }
+            assertTrue(FluidExchange.change(liquid,water,-1).isAir());
+            assertNull(FluidExchange.change(air,water,-1));
+            assertNull(FluidExchange.change(net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(),water,1));
             var zombie = snapshot.spawns().get(net.minecraft.resources.ResourceLocation.withDefaultNamespace("zombie"));
             assertNotNull(zombie);
             assertEquals(0,zombie.rate(id -> 0.5));

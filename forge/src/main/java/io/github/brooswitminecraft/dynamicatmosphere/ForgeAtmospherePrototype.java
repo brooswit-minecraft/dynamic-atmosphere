@@ -309,23 +309,63 @@ final class ForgeAtmospherePrototype {
         };
     }
 
-    void applyCellRule(ServerLevel level, AtmosphereGrid.CellKey<ResourceKey<Level>> key,AtmospherePack.Rule rule) {
-        var target = switch(rule.material()) {
+    boolean evaporate(ServerLevel level, BlockPos pos, AtmospherePack.Rule rule) {
+        var exchange = rule.exchange();
+        if (!level.hasChunksAt(pos.offset(-1,-1,-1),pos.offset(1,1,1)) || !exchange.matches(level,pos)) return false;
+        var liquid = net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(rule.target());
+        var next = FluidExchange.change(level.getBlockState(pos),liquid,-exchange.units());
+        if (next == null) return false;
+        var key = cellKey(level,pos);
+        var target = packGrid(rule.material());
+        var cell = target.get(key);
+        int amount = cell == null ? 0 : cell.amount();
+        int capacity = packCapacity(level,key,rule.material(),target);
+        if (capacity <= 0 || !hasExactHeadroom(amount,rule.amount())) return false;
+        double fullness = (double)amount/capacity;
+        if (fullness < rule.threshold() || fullness > exchange.maxFullness()) return false;
+        // Reserve the exact credit before notifying block listeners. Undo only our credit on failure.
+        if (!emitPack(level,pos,rule.material(),rule.amount())) return false;
+        if (FluidExchange.write(level,pos,next)) return true;
+        var current = target.get(key);
+        if (current != null) target.set(key,Math.max(0,current.amount()-rule.amount()),serverTicks,capacity);
+        return false;
+    }
+
+    private AtmosphereGrid<ResourceKey<Level>> packGrid(String id) {
+        return switch (id) {
             case "dynamicatmosphere:vapor" -> grid;
             case "dynamicatmosphere:smoke" -> smokeGrid;
-            default -> materialGrids.get(AtmosphereMaterial.fromId(rule.material()));
+            default -> materialGrids.get(AtmosphereMaterial.fromId(id));
         };
+    }
+
+    private int packCapacity(ServerLevel level, AtmosphereGrid.CellKey<ResourceKey<Level>> key,
+                             String id, AtmosphereGrid<ResourceKey<Level>> target) {
+        return target == grid ? capacityAt(level,key) : target == smokeGrid ? smokeCapacityAt(level,key)
+            : materialCapacityAt(level,AtmosphereMaterial.fromId(id),key);
+    }
+
+    void applyCellRule(ServerLevel level, AtmosphereGrid.CellKey<ResourceKey<Level>> key,AtmospherePack.Rule rule) {
+        var target = packGrid(rule.material());
         var cell = target.get(key);
         if (cell == null || level.getChunkSource().getChunkNow(Math.floorDiv(key.x(),4),Math.floorDiv(key.z(),4))==null) return;
-        int capacity = target == grid ? capacityAt(level,key) : target == smokeGrid ? smokeCapacityAt(level,key)
-            : materialCapacityAt(level,AtmosphereMaterial.fromId(rule.material()),key);
+        int capacity = packCapacity(level,key,rule.material(),target);
         int cost = Math.max(rule.cost(),(int)Math.round(rule.capacityCost()*capacity));
         if (capacity<=0 || (double)cell.amount()/capacity < rule.threshold() || cell.amount()<cost) return;
+        if (rule.exchange()!=null && (double)cell.amount()/capacity > rule.exchange().maxFullness()) return;
         if (rule.chance()<1 && level.random.nextDouble()>=rule.chance()) return;
         var origin = new BlockPos(key.x()*4,key.y()*4,key.z()*4);
         if (cost>0) target.set(key,cell.amount()-cost,serverTicks,capacity);
-        if (!AtmosphereRuleRunner.perform(level,origin,rule) && cost>0)
+        boolean waterExchange = rule.exchange()!=null && target==grid && rule.target().toString().equals("minecraft:water");
+        if (waterExchange) condensationChecks++;
+        if (AtmosphereRuleRunner.perform(level,origin,rule)) {
+            if (waterExchange) {
+                waterBlocksCreated++;
+                materialCondensed += cost;
+            }
+        } else if (cost>0) {
             target.emit(key,cost,serverTicks,capacity);
+        }
     }
 
     ForgeAtmospherePrototype() {
@@ -1407,7 +1447,6 @@ final class ForgeAtmospherePrototype {
             if (!grid.gameplayDue(key, serverTicks, tuning().runtime().gameplayIntervalTicks())) return;
             growPlants(server.getLevel(key.dimension()), grid, key, AtmosphereGrid.CELL_SIZE, capacityAt);
             capacities.clear();
-            if (condense(server.getLevel(key.dimension()), key, capacityAt.applyAsInt(key))) capacities.clear();
             if (evaluateVaporEvents(server.getLevel(key.dimension()), key, capacityAt.applyAsInt(key))) capacities.clear();
         }, key -> server.getLevel(key.dimension()) != null, canTransfer);
         materialMoved += spread.moved();
@@ -1936,42 +1975,6 @@ final class ForgeAtmospherePrototype {
                 material.chunkCoordinate(key.z())) == state.chunk;
     }
 
-    private boolean condense(ServerLevel level, AtmosphereGrid.CellKey<ResourceKey<Level>> key, int capacity) {
-        var cell = grid.get(key);
-        if (level == null || level.dimensionType().ultraWarm() || cell == null || capacity <= 0) return false;
-        condensationChecks++;
-        if (!AtmosphereCondensation.shouldCondense(cell.amount(), capacity, level.random.nextDouble())) return false;
-
-        int size = AtmosphereGridLayout.CELL_SIZE;
-        BlockPos origin = new BlockPos(key.x() * size, key.y() * size, key.z() * size);
-        if (!level.hasChunkAt(origin)) return false;
-        // Vanilla placement notifies neighboring blocks; defer at unloaded edges.
-        for (int dx = -16; dx <= 16; dx += 16) {
-            for (int dz = -16; dz <= 16; dz += 16) {
-                if (!level.hasChunkAt(origin.offset(dx, 0, dz))) return false;
-            }
-        }
-        BlockPos chosen = null;
-        int airBlocks = 0;
-        BlockPos.MutableBlockPos probe = new BlockPos.MutableBlockPos();
-        // Reservoir sampling chooses uniformly among air blocks without allocating a list.
-        for (int x = 0; x < size; x++) {
-            for (int y = 0; y < size; y++) {
-                for (int z = 0; z < size; z++) {
-                    probe.set(origin.getX() + x, origin.getY() + y, origin.getZ() + z);
-                    if (!level.isOutsideBuildHeight(probe) && level.getBlockState(probe).isAir()
-                        && level.random.nextInt(++airBlocks) == 0) chosen = probe.immutable();
-                }
-            }
-        }
-        if (chosen == null || !level.setBlockAndUpdate(chosen, Blocks.WATER.defaultBlockState())) return false;
-        int consumed = AtmosphereCondensation.consumedAmount(cell.amount());
-        grid.set(key, cell.amount() - consumed, serverTicks, capacityAt(level, key));
-        waterBlocksCreated++;
-        materialCondensed += consumed;
-        return true;
-    }
-
     /**
      * Lightning (spec sections 25/40/41/46): the generic event/action system's proof
      * case. A dense, precipitating Vapor/Cloud cell occasionally spawns a lightning
@@ -2028,39 +2031,10 @@ final class ForgeAtmospherePrototype {
         if (!level.isInWorldBounds(surface)) return;
 
         sampleLandingSources(level, state.chunk, x, z, localX, localZ, emittedSources);
-        if (state.chunk.getFluidState(surface).is(FluidTags.WATER)) {
-            var column = AtmosphereWaterTransitions.evaporationColumn(
-                surface.getY(),
-                level.getMinBuildHeight(),
-                y -> state.chunk.getFluidState(new BlockPos(x, y, z)).is(FluidTags.WATER),
-                y -> state.chunk.getBlockState(new BlockPos(x, y, z)).is(Blocks.MAGMA_BLOCK));
-            BlockPos bottom = new BlockPos(x, column.bottomY(), z);
-            double temperature = state.chunk.getNoiseBiome(x >> 2, surface.getY() >> 2, z >> 2)
-                .value().getModifiedClimateSettings().temperature();
-            if (!AtmosphereWaterTransitions.evaporationPasses(
-                column.magma(), temperature, level.random::nextDouble)) return;
-            evaporateWater(level, bottom);
-            if (column.removesSurface(surface.getY())) evaporateWater(level, surface);
-        } else if (surfaceY >= level.getSeaLevel() + tuning().vapor().highTerrainBlocksAboveSeaLevel()) {
+        if (!state.chunk.getFluidState(surface).is(FluidTags.WATER) && surfaceY >= level.getSeaLevel() + tuning().vapor().highTerrainBlocksAboveSeaLevel()) {
             AtmosphereGrid.CellKey<ResourceKey<Level>> cell = cellKey(level, new BlockPos(x, surfaceY + 5, z));
             SourceKey source = new SourceKey(SourceKind.HIGH_TERRAIN, level.dimension(), surface.immutable());
             emitSource(level, emittedSources, source, cell, tuning().vapor().highTerrainEmission());
-        }
-    }
-
-    private void evaporateWater(ServerLevel level, BlockPos pos) {
-        var water = level.getBlockState(pos);
-        var action = AtmosphereWaterTransitions.evaporationAction(
-            water.getFluidState().is(FluidTags.WATER),
-            water.hasProperty(BlockStateProperties.WATERLOGGED)
-                && water.getValue(BlockStateProperties.WATERLOGGED),
-            water.getBlock() instanceof LiquidBlock || water.is(Blocks.BUBBLE_COLUMN));
-        // Only the successful mutation hook emits; recheck after earlier block updates.
-        switch (action) {
-            case DRAIN_WATERLOGGED -> level.setBlockAndUpdate(pos,
-                water.setValue(BlockStateProperties.WATERLOGGED, false));
-            case REMOVE_FLUID -> level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
-            case KEEP -> { }
         }
     }
 

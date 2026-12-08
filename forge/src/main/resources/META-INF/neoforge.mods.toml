@@ -26,3 +26,10 @@ description='''A persistent, chunk-owned 4-block fog grid with fullness-based sp
     versionRange="[1.21.1]"
     ordering="NONE"
     side="BOTH"
+
+[[dependencies.dynamicatmosphere]]
+    modId="flowing_fluids"
+    type="required"
+    versionRange="[1.0.6,)"
+    ordering="AFTER"
+    side="BOTH"

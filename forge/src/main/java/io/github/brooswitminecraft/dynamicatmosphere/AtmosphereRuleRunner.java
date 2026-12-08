@@ -100,7 +100,9 @@ final class AtmosphereRuleRunner {
         var map = cooldowns.get(rule);
         if (map != null && map.getOrDefault(source,0L)>tick) return;
         if (rule.chance() < 1 && level.random.nextDouble() >= rule.chance()) return;
-        if (runtime.emitPack(level,pos,rule.material(),rule.amount()) && rule.cooldown()>0)
+        boolean emitted = rule.exchange() == null ? runtime.emitPack(level,pos,rule.material(),rule.amount())
+            : runtime.evaporate(level,pos,rule);
+        if (emitted && rule.cooldown()>0)
             cooldowns.computeIfAbsent(rule,unused -> new LinkedHashMap<>()).put(source,tick+rule.cooldown());
     }
     void explosion(ServerLevel level,BlockPos pos) {
@@ -135,6 +137,7 @@ final class AtmosphereRuleRunner {
     }
 
     static boolean perform(ServerLevel level, BlockPos origin, AtmospherePack.Rule rule) {
+        if (rule.exchange()!=null) return rule.exchange().deposit(level,origin,rule.target());
         if (rule.family()==ATMOSPHERE_TO_EFFECT_ENTITY) {
             var effect = BuiltInRegistries.MOB_EFFECT.wrapAsHolder(BuiltInRegistries.MOB_EFFECT.get(rule.target()));
             var box = new AABB(origin).expandTowards(3,3,3);
