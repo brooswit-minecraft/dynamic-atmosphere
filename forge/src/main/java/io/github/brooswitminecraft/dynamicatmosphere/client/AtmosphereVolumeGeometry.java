@@ -4,7 +4,6 @@ import io.github.brooswitminecraft.dynamicatmosphere.AtmosphereGridLayout;
 import io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereClientConfig;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 
 /** Camera-facing slices clipped to fixed world cells, including when the camera is inside. */
@@ -183,76 +182,112 @@ public final class AtmosphereVolumeGeometry {
                                          float amount, Point camera, Basis basis, int baseCellSize,
                                          double opticalDensityMultiplier, AlphaAdjust alphaAdjust) {
         if (amount <= 0) return List.of();
-        Point forward = basis.forward();
-        Point right = basis.right();
-        Point up = basis.up();
-        Point[] corners = new Point[8];
-        double near = Double.POSITIVE_INFINITY;
-        double far = Double.NEGATIVE_INFINITY;
-        for (int i = 0; i < 8; i++) {
-            // Subtract in double precision before submitting floats to avoid far-world jitter.
-            Point point = new Point(
-                x + ((i & 1) == 0 ? 0 : size) - camera.x,
-                y + ((i & 2) == 0 ? 0 : size) - camera.y,
-                z + ((i & 4) == 0 ? 0 : size) - camera.z);
-            corners[i] = point;
-            near = Math.min(near, point.dot(forward));
-            far = Math.max(far, point.dot(forward));
+        BoxScratch scratch = BOX_SCRATCH.get();
+        if (scratch.inUse) scratch = new BoxScratch(); // An alpha hook may request nested geometry.
+        scratch.inUse = true;
+        try {
+            return scratch.build(x, y, z, size, spacing, amount, camera, basis, baseCellSize,
+                opticalDensityMultiplier, alphaAdjust);
+        } finally {
+            scratch.inUse = false;
         }
-        List<Slice> result = new ArrayList<>(16);
-        if (far <= 0.05) {
+    }
+
+    private static final ThreadLocal<BoxScratch> BOX_SCRATCH = ThreadLocal.withInitial(BoxScratch::new);
+
+    private static final class BoxScratch {
+        private final double[] x = new double[8], y = new double[8], z = new double[8];
+        private final double[] cornerDepth = new double[8];
+        private final ArrayList<Point> polygon = new ArrayList<>(6);
+        private final double[] angles = new double[EDGES.length];
+        private boolean inUse;
+
+        List<Slice> build(double blockX, double blockY, double blockZ, int size, double spacing,
+                          float amount, Point camera, Basis basis, int baseCellSize,
+                          double opticalDensityMultiplier, AlphaAdjust alphaAdjust) {
+            Point forward = basis.forward();
+            double near = Double.POSITIVE_INFINITY, far = Double.NEGATIVE_INFINITY;
+            for (int i = 0; i < 8; i++) {
+                x[i] = blockX + ((i & 1) == 0 ? 0 : size) - camera.x;
+                y[i] = blockY + ((i & 2) == 0 ? 0 : size) - camera.y;
+                z[i] = blockZ + ((i & 4) == 0 ? 0 : size) - camera.z;
+                double depth = x[i] * forward.x + y[i] * forward.y + z[i] * forward.z;
+                cornerDepth[i] = depth;
+                near = Math.min(near, depth);
+                far = Math.max(far, depth);
+            }
+            if (far <= 0.05) return List.of();
+            List<Slice> result = new ArrayList<>(16);
+            // Shared world-depth planes and partial slab thickness keep neighboring cells seamless.
+            for (double start = Math.floor(Math.max(near, 0.05) / spacing) * spacing;
+                 start < far; start += spacing) {
+                double low = Math.max(Math.max(start, near), 0.05);
+                double high = Math.min(start + spacing, far);
+                if (high <= low) continue;
+                double depth = (low + high) / 2;
+                intersect(depth);
+                if (polygon.size() < 3) continue;
+                sortVertices(basis);
+                float alpha = sliceAlpha(amount, high - low, baseCellSize, opticalDensityMultiplier);
+                result.add(new Slice(depth, alphaAdjust.apply(alpha), List.copyOf(polygon)));
+            }
             return result;
         }
-        // MINECRAFT-432: one mutable workspace reused for every slice this call builds, instead
-        // of a fresh ArrayList per slice -- only its List.copyOf snapshot ever escapes into a
-        // Slice, so clearing and refilling it on the next iteration cannot affect a slice already
-        // added to result. Safe because boxSlices is neither reentrant nor called concurrently
-        // (render-thread only, one call per volume, never recursive).
-        List<Point> polygon = new ArrayList<>(6);
-        // Global view-depth planes keep adjacent cells' samples aligned; partial end slabs
-        // receive proportionally smaller opacity instead of adding an opaque boundary shell.
-        for (double start = Math.floor(Math.max(near, 0.05) / spacing) * spacing;
-             start < far; start += spacing) {
-            double low = Math.max(Math.max(start, near), 0.05);
-            double high = Math.min(start + spacing, far);
-            if (high <= low) {
-                continue;
-            }
-            double depth = (low + high) / 2;
+
+        private void intersect(double depth) {
             polygon.clear();
             for (int[] edge : EDGES) {
-                Point a = corners[edge[0]];
-                Point b = corners[edge[1]];
-                double aDepth = a.dot(forward);
-                double difference = b.dot(forward) - aDepth;
-                if (Math.abs(difference) < 1.0e-9) {
-                    continue;
-                }
-                double t = (depth - aDepth) / difference;
-                if (t < 0 || t > 1) {
-                    continue;
-                }
-                Point intersection = a.add(b.subtract(a).scale(t));
-                if (polygon.stream().noneMatch(p -> p.subtract(intersection).dot(p.subtract(intersection)) < 1.0e-12)) {
-                    polygon.add(intersection);
-                }
+                int a = edge[0], b = edge[1];
+                double difference = cornerDepth[b] - cornerDepth[a];
+                if (Math.abs(difference) < 1.0e-9) continue;
+                double t = (depth - cornerDepth[a]) / difference;
+                if (t < 0 || t > 1) continue;
+                double px = x[a] + (x[b] - x[a]) * t;
+                double py = y[a] + (y[b] - y[a]) * t;
+                double pz = z[a] + (z[b] - z[a]) * t;
+                if (!containsVertex(px, py, pz)) polygon.add(new Point(px, py, pz));
             }
-            if (polygon.size() < 3) {
-                continue;
-            }
-            Point center = new Point(0, 0, 0);
-            for (Point point : polygon) {
-                center = center.add(point);
-            }
-            Point centroid = center.scale(1.0 / polygon.size());
-            polygon.sort(Comparator.comparingDouble(p -> Math.atan2(p.subtract(centroid).dot(up), p.subtract(centroid).dot(right))));
-            // MINECRAFT-432: the final opacity/fade adjustment (e.g. Vapor's fog-darkness boost
-            // and/or distance fade) is applied here, at generation time, instead of the caller
-            // copying this whole list again afterward just to rewrite every slice's alpha.
-            result.add(new Slice(depth, alphaAdjust.apply(sliceAlpha(amount, high - low, baseCellSize, opticalDensityMultiplier)),
-                List.copyOf(polygon)));
         }
-        return result;
+
+        private boolean containsVertex(double px, double py, double pz) {
+            for (int i = 0; i < polygon.size(); i++) {
+                Point p = polygon.get(i);
+                double dx = p.x - px, dy = p.y - py, dz = p.z - pz;
+                if (dx * dx + dy * dy + dz * dz < 1.0e-12) return true;
+            }
+            return false;
+        }
+
+        private void sortVertices(Basis basis) {
+            double cx = 0, cy = 0, cz = 0;
+            for (int i = 0; i < polygon.size(); i++) {
+                Point p = polygon.get(i);
+                cx += p.x;
+                cy += p.y;
+                cz += p.z;
+            }
+            double inverseCount = 1.0 / polygon.size();
+            cx *= inverseCount;
+            cy *= inverseCount;
+            cz *= inverseCount;
+            Point up = basis.up(), right = basis.right();
+            // A plane cuts a box in at most six vertices. Stable insertion sort keeps edge order
+            // for equal angles and needs just one atan2 per surviving intersection.
+            for (int i = 0; i < polygon.size(); i++) {
+                Point p = polygon.get(i);
+                double dx = p.x - cx, dy = p.y - cy, dz = p.z - cz;
+                double angle = Math.atan2(dx * up.x + dy * up.y + dz * up.z,
+                    dx * right.x + dy * right.y + dz * right.z);
+                int j = i;
+                while (j > 0 && Double.compare(angles[j - 1], angle) > 0) {
+                    angles[j] = angles[j - 1];
+                    polygon.set(j, polygon.get(j - 1));
+                    j--;
+                }
+                angles[j] = angle;
+                polygon.set(j, p);
+            }
+        }
     }
 
     private AtmosphereVolumeGeometry() { }

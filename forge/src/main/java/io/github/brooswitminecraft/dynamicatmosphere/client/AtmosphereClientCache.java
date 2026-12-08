@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Predicate;
 import io.github.brooswitminecraft.dynamicatmosphere.AtmosphereGridLayout;
 
@@ -33,6 +34,8 @@ public final class AtmosphereClientCache {
     }
 
     private final Map<Cell, Amount> cells = new LinkedHashMap<>(16, 0.75f, true);
+    // An active cell has no expiry entry. Deadlines can arrive out of order after config reload.
+    private final TreeMap<Long, Set<Cell>> fadeExpiries = new TreeMap<>();
     private final Map<Chunk, Set<Cell>> chunkMembers = new LinkedHashMap<>();
     private final Set<Chunk> dirtyChunks = new java.util.LinkedHashSet<>();
     /** Chunks live authority has ever declared for the current dimension/session; a disk restore
@@ -84,6 +87,7 @@ public final class AtmosphereClientCache {
 
     public void clear() {
         cells.clear();
+        fadeExpiries.clear();
         chunkMembers.clear();
         dirtyChunks.clear();
         lod.clear();
@@ -137,6 +141,7 @@ public final class AtmosphereClientCache {
             if (wholeViewSnapshot) {
                 Map<Cell, Amount> previous = new LinkedHashMap<>(cells);
                 cells.clear();
+                fadeExpiries.clear();
                 dirtyChunks.addAll(chunkMembers.keySet());
                 chunkMembers.clear();
                 lod.clear();
@@ -246,6 +251,7 @@ public final class AtmosphereClientCache {
             var entry = iterator.next();
             if (!detailedView.test(entry.getKey())) {
                 lod.remove(entry.getKey(), tick);
+                cancelExpiry(entry.getKey(), entry.getValue());
                 markRemoved(entry.getKey());
                 iterator.remove();
                 revision++;
@@ -272,11 +278,29 @@ public final class AtmosphereClientCache {
     }
 
     private void put(Cell cell, Amount amount, boolean dirty) {
-        cells.put(cell, amount);
+        Amount prior = cells.put(cell, amount);
+        // Repeated authoritative values preserve interpolation, expiry and LOD signals.
+        // Whole-view snapshots rebuild into an empty map, so they still seed the hierarchy.
+        if (prior == amount) return;
+        cancelExpiry(cell, prior);
+        if (amount.material() == 0) {
+            long deadline = amount.since() + amount.duration();
+            fadeExpiries.computeIfAbsent(deadline, ignored -> new java.util.LinkedHashSet<>()).add(cell);
+        }
         lod.put(cell, amount.from(), amount.target(), amount.since(), tick);
         Chunk key = chunk(cell);
         chunkMembers.computeIfAbsent(key, ignored -> new HashSet<>()).add(cell);
         if (dirty) dirtyChunks.add(key);
+    }
+
+    private void cancelExpiry(Cell cell, Amount amount) {
+        if (amount == null || amount.material() != 0) return;
+        long deadline = amount.since() + amount.duration();
+        Set<Cell> bucket = fadeExpiries.get(deadline);
+        if (bucket != null) {
+            bucket.remove(cell);
+            if (bucket.isEmpty()) fadeExpiries.remove(deadline);
+        }
     }
 
     private void markRemoved(Cell cell) {
@@ -297,13 +321,14 @@ public final class AtmosphereClientCache {
 
     public void advance() {
         tick++;
-        if (cells.entrySet().removeIf(entry -> {
-            Amount amount = entry.getValue();
-            if (amount.material() != 0 || tick - amount.since() < amount.duration()) return false;
-            lod.remove(entry.getKey(), tick);
-            markRemoved(entry.getKey());
-            return true;
-        })) revision++;
+        while (!fadeExpiries.isEmpty() && fadeExpiries.firstKey() <= tick) {
+            for (Cell cell : fadeExpiries.pollFirstEntry().getValue()) {
+                cells.remove(cell);
+                lod.remove(cell, tick);
+                markRemoved(cell);
+            }
+            revision++;
+        }
     }
 
     public List<VisibleCell> visibleDetailed(float partialTick) {
