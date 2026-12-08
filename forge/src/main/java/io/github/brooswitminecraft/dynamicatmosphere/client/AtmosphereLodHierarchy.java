@@ -39,6 +39,7 @@ final class AtmosphereLodHierarchy {
         private int count;
         private double target;
         private TreeMap<Long, Double> corrections;
+        private long latestCorrectionEnd = Long.MIN_VALUE;
 
         private Volume(int x, int y, int z, int level, int baseCellSize) {
             this.x = x;
@@ -57,7 +58,7 @@ final class AtmosphereLodHierarchy {
         float amount(double tick) {
             if (count == 0) return 0;
             double sum = target;
-            if (corrections != null) {
+            if (tick < latestCorrectionEnd && corrections != null) {
                 for (var entry : corrections.entrySet()) {
                     sum += entry.getValue() * Math.max(0, entry.getKey() - tick);
                 }
@@ -74,6 +75,7 @@ final class AtmosphereLodHierarchy {
             if (value.end() > tick && value.correction() != 0) {
                 if (corrections == null) corrections = new TreeMap<>();
                 corrections.merge(value.end(), sign * value.correction(), Double::sum);
+                latestCorrectionEnd = Math.max(latestCorrectionEnd, value.end());
             }
         }
     }

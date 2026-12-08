@@ -199,7 +199,7 @@ public final class AtmosphereVolumeGeometry {
         private final double[] x = new double[8], y = new double[8], z = new double[8];
         private final double[] cornerDepth = new double[8];
         private final ArrayList<Point> polygon = new ArrayList<>(6);
-        private final double[] angles = new double[EDGES.length];
+        private final double[] horizontal = new double[EDGES.length], vertical = new double[EDGES.length];
         private boolean inUse;
 
         List<Slice> build(double blockX, double blockY, double blockZ, int size, double spacing,
@@ -272,21 +272,33 @@ public final class AtmosphereVolumeGeometry {
             cz *= inverseCount;
             Point up = basis.up(), right = basis.right();
             // A plane cuts a box in at most six vertices. Stable insertion sort keeps edge order
-            // for equal angles and needs just one atan2 per surviving intersection.
+            // for equal angles. Compare projected directions directly around the centroid.
             for (int i = 0; i < polygon.size(); i++) {
                 Point p = polygon.get(i);
                 double dx = p.x - cx, dy = p.y - cy, dz = p.z - cz;
-                double angle = Math.atan2(dx * up.x + dy * up.y + dz * up.z,
-                    dx * right.x + dy * right.y + dz * right.z);
+                double v = dx * up.x + dy * up.y + dz * up.z;
+                double h = dx * right.x + dy * right.y + dz * right.z;
                 int j = i;
-                while (j > 0 && Double.compare(angles[j - 1], angle) > 0) {
-                    angles[j] = angles[j - 1];
+                while (j > 0 && after(horizontal[j - 1], vertical[j - 1], h, v)) {
+                    horizontal[j] = horizontal[j - 1];
+                    vertical[j] = vertical[j - 1];
                     polygon.set(j, polygon.get(j - 1));
                     j--;
                 }
-                angles[j] = angle;
+                horizontal[j] = h;
+                vertical[j] = v;
                 polygon.set(j, p);
             }
+        }
+        // Inside one half-plane the determinant orders directions counterclockwise.
+        // atan2 resolves collinear and signed-zero cases with the original tie semantics.
+        private static boolean after(double ax, double ay, double bx, double by) {
+            boolean lowerA = Double.doubleToRawLongBits(ay) < 0;
+            boolean lowerB = Double.doubleToRawLongBits(by) < 0;
+            if (lowerA != lowerB) return lowerB;
+            double cross = ax * by - ay * bx;
+            if (cross != 0) return cross < 0;
+            return Double.compare(Math.atan2(ay, ax), Math.atan2(by, bx)) > 0;
         }
     }
 
