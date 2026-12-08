@@ -111,6 +111,7 @@ final class AtmosphereRuleRunner {
     void seedGeneratedChunks(MinecraftServer server) {
         if (seedQueue.isEmpty()) return;
         int remaining = 16384;
+        var terrainSources = new IdentityHashMap<BlockState, List<ForgeAtmospherePrototype.SeedSource>>();
         int chunks = Math.min(16, seedQueue.size());
         while (chunks-- > 0 && remaining > 0) {
             var entry = seedQueue.pollFirstEntry();
@@ -129,11 +130,22 @@ final class AtmosphereRuleRunner {
             int budget = Math.min(remaining, 4096);
             int spent = 0;
             var pos = new BlockPos.MutableBlockPos();
-            while (!blockSources.isEmpty() && position < end && spent < budget) {
+            // Append the chunk-scale trials after the existing block cursor range. Old
+            // partial scans resume at exactly the same block when upgrading.
+            int finish = end + GENERATION_PHASES.length * CHECKS_PER_PHASE;
+            while (position < finish && spent < budget) {
+                if (position >= end) {
+                    int phase = GENERATION_PHASES[(position - end) / CHECKS_PER_PHASE];
+                    runtime.seedChunkConditions(level, chunk, key, phase);
+                    position++;
+                    spent += 4;
+                    continue;
+                }
                 int sectionIndex = chunk.getSectionsCount() - 1 - position / 4096;
                 var section = chunk.getSection(sectionIndex);
                 int offset = position % 4096;
-                if (offset == 0 && !section.maybeHas(state -> blockSources.containsKey(state.getBlock()))) {
+                if (offset == 0 && !section.maybeHas(state -> blockSources.containsKey(state.getBlock())
+                        || !terrainSources.computeIfAbsent(state, ForgeAtmospherePrototype::seedSources).isEmpty())) {
                     position += 4096;
                     spent++;
                     continue;
@@ -141,14 +153,22 @@ final class AtmosphereRuleRunner {
                 int x = offset & 15, z = (offset >>> 4) & 15, y = 15 - (offset >>> 8);
                 position++;
                 spent++;
-                var block = section.getBlockState(x, y, z).getBlock();
+                var state = section.getBlockState(x, y, z);
+                var block = state.getBlock();
+                var terrain = terrainSources.computeIfAbsent(state, ForgeAtmospherePrototype::seedSources);
                 var rules = blockSources.get(block);
-                if (rules == null) continue;
+                if (rules == null && terrain.isEmpty()) continue;
                 pos.set(key.x() * 16 + x, chunk.getMinBuildHeight() + sectionIndex * 16 + y, key.z() * 16 + z);
-                spent += seedBlock(level, chunk, pos, block, rules);
+                if (rules != null) spent += seedBlock(level, chunk, pos, block, rules);
+                for (var source : terrain) {
+                    // These terrain sources do not depend on the phase clock.
+                    int trials = GENERATION_PHASES.length * CHECKS_PER_PHASE;
+                    runtime.seedTerrain(level, pos, state, source, trials);
+                    spent += trials;
+                }
             }
             remaining -= spent;
-            if (position < end && !blockSources.isEmpty()) {
+            if (position < finish) {
                 ForgeAtmosphereStorage.seedCursor(chunk, position);
                 seedQueue.put(key, chunk);
             } else ForgeAtmosphereStorage.seedCursor(chunk, -1);
