@@ -1,0 +1,18 @@
+{
+  "blocks": [
+    "minecraft:moss_block",
+    "minecraft:moss_carpet",
+    "minecraft:azalea",
+    "minecraft:azalea_leaves",
+    "minecraft:hanging_roots",
+    "minecraft:small_dripleaf",
+    "minecraft:big_dripleaf",
+    "minecraft:big_dripleaf_stem",
+    "minecraft:cave_vines",
+    "minecraft:cave_vines_plant"
+  ],
+  "material": "dynamicatmosphere:lush_spores",
+  "chance_per_check": 0.037,
+  "amount": 12,
+  "placement": "adjacent_air"
+}

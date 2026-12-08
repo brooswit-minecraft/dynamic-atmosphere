@@ -1,0 +1,12 @@
+{
+  "blocks": [
+    "minecraft:ice",
+    "minecraft:blue_ice",
+    "minecraft:packed_ice",
+    "minecraft:frosted_ice"
+  ],
+  "material": "dynamicatmosphere:ice_crystals",
+  "chance_per_check": 0.035,
+  "amount": 14,
+  "placement": "adjacent_air"
+}

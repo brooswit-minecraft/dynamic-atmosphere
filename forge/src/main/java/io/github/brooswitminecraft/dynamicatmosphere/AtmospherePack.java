@@ -52,7 +52,8 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
                 double threshold, double chance, double capacityCost, int cooldown, FluidExchange exchange) {}
     enum SeedPlacement { ABOVE_AIR, ADJACENT_AIR, AT_BLOCK }
     record WorldgenRule(String material, List<ResourceLocation> blocks, int amount, double chance,
-                        SeedPlacement placement, ResourceLocation dimension, int minY, int maxY) {
+                        SeedPlacement placement, ResourceLocation dimension, net.minecraft.tags.TagKey<net.minecraft.world.level.biome.Biome> biomeTag,
+                        int minY, int maxY) {
         static WorldgenRule parse(JsonObject json) {
             var blocks = new LinkedHashSet<ResourceLocation>();
             if (json.has("block")) blocks.add(ResourceLocation.parse(GsonHelper.getAsString(json,"block")));
@@ -64,11 +65,15 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             int min = integer(json,"min_y",Integer.MIN_VALUE,Integer.MIN_VALUE,Integer.MAX_VALUE);
             int max = integer(json,"max_y",Integer.MAX_VALUE,Integer.MIN_VALUE,Integer.MAX_VALUE);
             if (min > max) throw new IllegalArgumentException("Inverted worldgen height range");
+            String biome = GsonHelper.getAsString(json, "biome", "");
+            if (!biome.isEmpty() && !biome.startsWith("#")) throw new IllegalArgumentException("Expected a biome tag starting with #");
+            var biomeTag = biome.isEmpty() ? null : net.minecraft.tags.TagKey.create(
+                net.minecraft.core.registries.Registries.BIOME, ResourceLocation.parse(biome.substring(1)));
             return new WorldgenRule(ResourceLocation.parse(GsonHelper.getAsString(json,"material")).toString(),
                 List.copyOf(blocks), integer(json,"amount",1,1,AtmosphereGrid.MAX_STORED_AMOUNT),
                 decimal(json,"chance_per_check",1,0,1), SeedPlacement.valueOf(
                     GsonHelper.getAsString(json,"placement","above_air").toUpperCase(Locale.ROOT)),
-                json.has("dimension") ? ResourceLocation.parse(GsonHelper.getAsString(json,"dimension")) : null, min, max);
+                json.has("dimension") ? ResourceLocation.parse(GsonHelper.getAsString(json,"dimension")) : null, biomeTag, min, max);
         }
     }
     record Snapshot(Map<String, Material> materials, List<Rule> rules, Map<ResourceLocation, NaturalSpawnRule> spawns,

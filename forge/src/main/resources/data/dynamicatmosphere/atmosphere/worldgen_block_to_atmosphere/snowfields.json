@@ -1,0 +1,11 @@
+{
+  "blocks": [
+    "minecraft:snow",
+    "minecraft:snow_block",
+    "minecraft:powder_snow"
+  ],
+  "material": "dynamicatmosphere:snow_haze",
+  "chance_per_check": 0.035,
+  "amount": 12,
+  "placement": "above_air"
+}

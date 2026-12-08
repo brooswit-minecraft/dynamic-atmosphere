@@ -1,0 +1,13 @@
+{
+  "blocks": [
+    "minecraft:podzol",
+    "minecraft:mycelium",
+    "minecraft:rooted_dirt",
+    "minecraft:brown_mushroom",
+    "minecraft:red_mushroom"
+  ],
+  "material": "dynamicatmosphere:spores",
+  "chance_per_check": 0.045,
+  "amount": 14,
+  "placement": "adjacent_air"
+}

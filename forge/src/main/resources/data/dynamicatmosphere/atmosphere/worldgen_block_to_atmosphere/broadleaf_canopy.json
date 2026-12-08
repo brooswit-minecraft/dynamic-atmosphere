@@ -1,0 +1,14 @@
+{
+  "blocks": [
+    "minecraft:oak_leaves",
+    "minecraft:birch_leaves",
+    "minecraft:dark_oak_leaves",
+    "minecraft:acacia_leaves",
+    "minecraft:jungle_leaves",
+    "minecraft:mangrove_leaves"
+  ],
+  "material": "dynamicatmosphere:forest_haze",
+  "chance_per_check": 0.007,
+  "amount": 10,
+  "placement": "adjacent_air"
+}

@@ -1,0 +1,18 @@
+{
+  "color": "#DFE7ED",
+  "optical_density": 0.6,
+  "preferred_height": "110",
+  "temperature_heights": [
+    {
+      "below_temperature": 0.5,
+      "offset_blocks": -8
+    },
+    {
+      "below_temperature": 0.8,
+      "offset_blocks": 0
+    },
+    {
+      "offset_blocks": 12
+    }
+  ]
+}

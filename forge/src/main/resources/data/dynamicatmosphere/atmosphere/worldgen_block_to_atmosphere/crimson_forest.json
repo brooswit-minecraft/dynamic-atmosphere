@@ -1,0 +1,16 @@
+{
+  "blocks": [
+    "minecraft:crimson_nylium",
+    "minecraft:crimson_fungus",
+    "minecraft:crimson_roots",
+    "minecraft:crimson_stem",
+    "minecraft:crimson_hyphae",
+    "minecraft:nether_wart_block",
+    "minecraft:weeping_vines",
+    "minecraft:weeping_vines_plant"
+  ],
+  "material": "dynamicatmosphere:crimson_spores",
+  "chance_per_check": 0.033,
+  "amount": 14,
+  "placement": "adjacent_air"
+}

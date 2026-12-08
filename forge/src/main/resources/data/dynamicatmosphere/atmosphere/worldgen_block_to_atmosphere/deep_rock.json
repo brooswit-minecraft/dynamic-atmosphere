@@ -1,0 +1,16 @@
+{
+  "blocks": [
+    "minecraft:stone",
+    "minecraft:granite",
+    "minecraft:andesite",
+    "minecraft:deepslate",
+    "minecraft:cobbled_deepslate",
+    "minecraft:tuff",
+    "minecraft:gravel"
+  ],
+  "material": "dynamicatmosphere:cave_mist",
+  "chance_per_check": 0.0025,
+  "amount": 10,
+  "placement": "adjacent_air",
+  "max_y": 40
+}

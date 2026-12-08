@@ -1,0 +1,16 @@
+{
+  "blocks": [
+    "minecraft:cobweb",
+    "minecraft:spawner",
+    "minecraft:rail",
+    "minecraft:powered_rail",
+    "minecraft:detector_rail",
+    "minecraft:activator_rail",
+    "minecraft:chain",
+    "minecraft:iron_bars"
+  ],
+  "material": "dynamicatmosphere:basement_dust",
+  "chance_per_check": 0.05,
+  "amount": 12,
+  "placement": "adjacent_air"
+}

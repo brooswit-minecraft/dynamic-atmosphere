@@ -1,0 +1,13 @@
+{
+  "blocks": [
+    "minecraft:basalt",
+    "minecraft:smooth_basalt",
+    "minecraft:polished_basalt",
+    "minecraft:blackstone",
+    "minecraft:gilded_blackstone"
+  ],
+  "material": "dynamicatmosphere:ash",
+  "chance_per_check": 0.024,
+  "amount": 14,
+  "placement": "adjacent_air"
+}

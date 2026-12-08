@@ -1,0 +1,7 @@
+{
+  "block": "minecraft:chorus_plant",
+  "material": "dynamicatmosphere:chorus_pollen",
+  "chance_per_check": 0.035,
+  "amount": 9,
+  "placement": "adjacent_air"
+}

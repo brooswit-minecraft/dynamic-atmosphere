@@ -1,0 +1,15 @@
+{
+  "blocks": [
+    "minecraft:purpur_block",
+    "minecraft:purpur_pillar",
+    "minecraft:purpur_stairs",
+    "minecraft:purpur_slab",
+    "minecraft:end_rod",
+    "minecraft:end_gateway",
+    "minecraft:end_portal_frame"
+  ],
+  "material": "dynamicatmosphere:end_haze",
+  "chance_per_check": 0.04,
+  "amount": 14,
+  "placement": "adjacent_air"
+}

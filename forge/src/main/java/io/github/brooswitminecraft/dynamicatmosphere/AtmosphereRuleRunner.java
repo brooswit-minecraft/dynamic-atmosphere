@@ -163,6 +163,7 @@ final class AtmosphereRuleRunner {
         if (pos.getY() < rule.minY() || pos.getY() > rule.maxY()) return;
         if (rule.dimension() != null && !rule.dimension().equals(level.dimension().location())) return;
         if (rule.chance() < 1 && level.random.nextDouble() >= rule.chance()) return;
+        if (rule.biomeTag() != null && !level.getBiome(pos).is(rule.biomeTag())) return;
         BlockPos target = pos;
         switch (rule.placement()) {
             case ABOVE_AIR -> {

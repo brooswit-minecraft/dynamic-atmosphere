@@ -1,0 +1,17 @@
+{
+  "blocks": [
+    "minecraft:warped_nylium",
+    "minecraft:warped_fungus",
+    "minecraft:warped_roots",
+    "minecraft:warped_stem",
+    "minecraft:warped_hyphae",
+    "minecraft:warped_wart_block",
+    "minecraft:twisting_vines",
+    "minecraft:twisting_vines_plant",
+    "minecraft:nether_sprouts"
+  ],
+  "material": "dynamicatmosphere:warped_spores",
+  "chance_per_check": 0.033,
+  "amount": 14,
+  "placement": "adjacent_air"
+}

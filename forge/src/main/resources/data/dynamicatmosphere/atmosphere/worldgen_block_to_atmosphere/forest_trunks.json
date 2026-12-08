@@ -1,0 +1,18 @@
+{
+  "blocks": [
+    "minecraft:oak_log",
+    "minecraft:birch_log",
+    "minecraft:dark_oak_log",
+    "minecraft:jungle_log",
+    "minecraft:acacia_log",
+    "minecraft:oak_wood",
+    "minecraft:birch_wood",
+    "minecraft:jungle_wood",
+    "minecraft:dark_oak_wood",
+    "minecraft:acacia_wood"
+  ],
+  "material": "dynamicatmosphere:forest_haze",
+  "chance_per_check": 0.004,
+  "amount": 7,
+  "placement": "adjacent_air"
+}

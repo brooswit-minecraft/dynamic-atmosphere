@@ -1,0 +1,11 @@
+{
+  "blocks": [
+    "minecraft:end_stone",
+    "minecraft:end_stone_bricks"
+  ],
+  "material": "dynamicatmosphere:end_haze",
+  "chance_per_check": 0.008,
+  "amount": 10,
+  "placement": "adjacent_air",
+  "dimension": "minecraft:the_end"
+}

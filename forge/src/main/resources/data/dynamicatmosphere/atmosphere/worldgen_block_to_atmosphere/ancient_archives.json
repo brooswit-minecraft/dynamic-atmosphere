@@ -1,0 +1,14 @@
+{
+  "blocks": [
+    "minecraft:bookshelf",
+    "minecraft:chiseled_bookshelf",
+    "minecraft:lectern",
+    "minecraft:barrel",
+    "minecraft:chest",
+    "minecraft:trapped_chest"
+  ],
+  "material": "dynamicatmosphere:basement_dust",
+  "chance_per_check": 0.055,
+  "amount": 14,
+  "placement": "adjacent_air"
+}

@@ -1,0 +1,20 @@
+{
+  "blocks": [
+    "minecraft:dandelion",
+    "minecraft:poppy",
+    "minecraft:blue_orchid",
+    "minecraft:allium",
+    "minecraft:azure_bluet",
+    "minecraft:oxeye_daisy",
+    "minecraft:cornflower",
+    "minecraft:lily_of_the_valley",
+    "minecraft:orange_tulip",
+    "minecraft:red_tulip",
+    "minecraft:pink_tulip",
+    "minecraft:white_tulip"
+  ],
+  "material": "dynamicatmosphere:pollen",
+  "chance_per_check": 0.18,
+  "amount": 10,
+  "placement": "adjacent_air"
+}

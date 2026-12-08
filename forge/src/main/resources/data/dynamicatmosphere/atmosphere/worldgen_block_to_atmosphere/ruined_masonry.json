@@ -1,0 +1,15 @@
+{
+  "blocks": [
+    "minecraft:cobblestone",
+    "minecraft:mossy_cobblestone",
+    "minecraft:cobblestone_wall",
+    "minecraft:mossy_cobblestone_wall",
+    "minecraft:bricks",
+    "minecraft:packed_mud",
+    "minecraft:mud_bricks"
+  ],
+  "material": "dynamicatmosphere:dust",
+  "chance_per_check": 0.01,
+  "amount": 9,
+  "placement": "adjacent_air"
+}

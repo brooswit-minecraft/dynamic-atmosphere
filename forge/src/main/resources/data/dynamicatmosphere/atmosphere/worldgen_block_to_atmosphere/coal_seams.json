@@ -1,0 +1,11 @@
+{
+  "blocks": [
+    "minecraft:coal_ore",
+    "minecraft:deepslate_coal_ore",
+    "minecraft:coal_block"
+  ],
+  "material": "dynamicatmosphere:coal_dust",
+  "chance_per_check": 0.05,
+  "amount": 12,
+  "placement": "adjacent_air"
+}

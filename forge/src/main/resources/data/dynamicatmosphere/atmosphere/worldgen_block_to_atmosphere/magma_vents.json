@@ -1,0 +1,7 @@
+{
+  "block": "minecraft:magma_block",
+  "material": "dynamicatmosphere:brimstone",
+  "chance_per_check": 0.15,
+  "amount": 22,
+  "placement": "adjacent_air"
+}

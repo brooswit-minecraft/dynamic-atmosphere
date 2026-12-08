@@ -927,3 +927,5 @@ Place a JSON file in `data/<namespace>/atmosphere/worldgen_block_to_atmosphere/`
 ```
 
 Use `block` for a single block ID or `blocks` for a list. Set `material` to a registered atmospheric material. The default chance is 1 and the default amount is 1. The default placement, `above_air`, requires air directly overhead. `adjacent_air` chooses a random air face within the chunk, and `at_block` emits into the source block's atmospheric cell. Optional `dimension`, `min_y`, and `max_y` restrict the source location (both height bounds inclusive). To disable a bundled preset, override its file in a higher-priority pack with `{"enabled": false}`.
+
+The optional `biome` field accepts a biome tag such as `"#minecraft:is_ocean"`. Use it to give the same block different atmosphere in different regions. [Bundled worldgen rules](forge/src/main/resources/data/dynamicatmosphere/atmosphere/worldgen_block_to_atmosphere) · [Material catalog](docs/worldgen-atmosphere.md)
