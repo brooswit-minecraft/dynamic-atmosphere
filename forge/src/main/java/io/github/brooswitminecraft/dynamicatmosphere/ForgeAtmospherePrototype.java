@@ -310,12 +310,12 @@ final class ForgeAtmospherePrototype {
         };
     }
 
-    boolean evaporate(ServerLevel level, BlockPos pos, AtmospherePack.Rule rule) {
+    boolean evaporate(ServerLevel level, BlockPos pos, AtmospherePack.Rule rule, long dayTime) {
         var exchange = rule.exchange();
         boolean waterToVapor = rule.material().equals("dynamicatmosphere:vapor") && rule.target().toString().equals("minecraft:water");
         if (waterToVapor) evaporationSamples++;
         if (!level.hasChunksAt(pos.offset(-1,-1,-1),pos.offset(1,1,1))) return false;
-        if (!exchange.matches(level,pos)) {
+        if (!exchange.acceptsTemperature(LocalTemperature.at(level, pos, exchange.dailyVariation(), dayTime))) {
             if (waterToVapor) evaporationTemperatureSkips++;
             return false;
         }

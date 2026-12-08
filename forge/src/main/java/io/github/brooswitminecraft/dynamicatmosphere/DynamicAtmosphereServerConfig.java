@@ -23,7 +23,6 @@ public final class DynamicAtmosphereServerConfig {
     private static final IntOption FULL_SNAPSHOT_INTERVAL;
     private static final IntOption SIMULATION_INTERVAL;
     private static final IntOption PRODUCER_INTERVAL;
-    private static final IntOption GENERATION_CHECKS;
     private static final DoubleOption VAPOR_HOME_BIAS;
     private static final IntOption CHUNK_IMPORTS;
     private static final IntOption PRODUCER_CHUNKS;
@@ -181,8 +180,6 @@ public final class DynamicAtmosphereServerConfig {
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
         builder.push("runtime");
-        builder.comment("Initial checks per matching block and block-to-atmosphere rule in newly generated chunks. Zero disables seeding.");
-        GENERATION_CHECKS = integer(builder, "generationChecksPerBlock", 30, 0, 4096);
         SYNC_INTERVAL = integer(builder, "syncIntervalTicks", 20, 1, 1200);
         FULL_SNAPSHOT_INTERVAL = integer(builder, "fullSnapshotIntervalTicks", 200, 1, 72000);
         SIMULATION_INTERVAL = integer(builder, "simulationIntervalTicks", 200, 1, 72000);
@@ -522,8 +519,6 @@ public final class DynamicAtmosphereServerConfig {
         SPEC = builder.build();
         cached = readSnapshot();
     }
-
-    static int generationChecksPerBlock() { return GENERATION_CHECKS.get(); }
 
     public static Snapshot snapshot() {
         return cached;
