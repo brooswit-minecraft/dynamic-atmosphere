@@ -7,8 +7,12 @@ final class LocalTemperature {
     private LocalTemperature() {}
 
     static double at(ServerLevel level, BlockPos pos, double dailyVariation) {
+        return at(level, pos, dailyVariation, level.getDayTime());
+    }
+
+    static double at(ServerLevel level, BlockPos pos, double dailyVariation, long dayTime) {
         double biome = level.getBiome(pos).value().getModifiedClimateSettings().temperature();
-        long time = level.dimensionType().fixedTime().orElse(level.getDayTime());
+        long time = level.dimensionType().fixedTime().orElse(dayTime);
         return adjusted(biome, time, dailyVariation);
     }
 
