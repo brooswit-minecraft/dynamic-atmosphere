@@ -1,0 +1,13 @@
+{
+  "material": "dynamicatmosphere:pine_pollen",
+  "entity": "minecraft:rabbit",
+  "spawn_site": "ground",
+  "min_fullness": 0.38,
+  "chance_per_check": 0.016,
+  "cost_on_success": 52,
+  "check_interval_ticks": 380,
+  "nearby_limit": 3,
+  "nearby_radius": 24,
+  "dimension": "minecraft:overworld",
+  "biome": "#minecraft:is_taiga"
+}

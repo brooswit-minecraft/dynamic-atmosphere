@@ -71,6 +71,19 @@ class AtmospherePackTest {
             assertTrue(grown.getValue(wet));
             assertEquals(BlockDeposition.Exposure.WATER, depositionRules.get("silt_clay_bed").exposure());
             assertEquals(0.5, accumulation.maxTemp());
+            var spawnRules = snapshot.rules().stream()
+                .filter(r -> r.family() == AtmospherePack.Family.ATMOSPHERE_TO_SPAWN_ENTITY)
+                .collect(java.util.stream.Collectors.toMap(r -> r.id().getPath(), AtmospherePack.Rule::spawn));
+            assertEquals(40, spawnRules.size());
+            assertTrue(spawnRules.values().stream().allMatch(r -> r.nearbyLimit() > 0));
+            assertEquals(AtmosphereSpawn.Site.WATER, spawnRules.get("reef_fish").site());
+            assertEquals(AtmosphereSpawn.Site.LAVA_SURFACE, spawnRules.get("nether_fog_strider").site());
+            assertEquals(1, spawnRules.get("smoke_ghast").nearbyLimit());
+            var overnight = AtmosphereSpawn.parse(JsonParser.parseString(
+                "{\"start_day_tick\":18000,\"end_day_tick\":3000}").getAsJsonObject());
+            assertTrue(overnight.timeMatches(24000));
+            assertTrue(overnight.timeMatches(18000));
+            assertFalse(overnight.timeMatches(6000));
             var ash = snapshot.rules().stream().filter(r -> r.id().getPath().equals("smoke_ash_layer"))
                 .findFirst().orElseThrow();
             assertEquals("dynamicatmosphere:ash_layer", ash.target().toString());

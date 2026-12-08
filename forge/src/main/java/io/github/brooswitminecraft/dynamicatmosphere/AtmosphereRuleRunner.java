@@ -8,7 +8,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -308,6 +307,7 @@ final class AtmosphereRuleRunner {
                 applied |= e.addEffect(new MobEffectInstance(effect,rule.duration(),rule.amplifier()));
             return applied;
         }
+        if (rule.spawn() != null) return rule.spawn().attempt(level, origin, BuiltInRegistries.ENTITY_TYPE.get(rule.target()));
         int start = level.random.nextInt(64);
         for (int i=0;i<64;i++) {
             int index=(start+i)%64;
@@ -322,8 +322,6 @@ final class AtmosphereRuleRunner {
                 var next = deposition.result(state, BuiltInRegistries.BLOCK.get(rule.target()));
                 if (next != null && next != state && next.canSurvive(level,pos))
                     return level.setBlockAndUpdate(pos,next);
-            } else if (level.getBlockState(pos).isAir()) {
-                return BuiltInRegistries.ENTITY_TYPE.get(rule.target()).spawn(level,pos,MobSpawnType.EVENT)!=null;
             }
         }
         return false;

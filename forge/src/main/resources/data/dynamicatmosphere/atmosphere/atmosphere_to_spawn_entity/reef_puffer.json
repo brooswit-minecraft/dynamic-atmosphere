@@ -1,0 +1,13 @@
+{
+  "material": "dynamicatmosphere:reef_mist",
+  "entity": "minecraft:pufferfish",
+  "spawn_site": "water",
+  "min_fullness": 0.58,
+  "chance_per_check": 0.009,
+  "cost_on_success": 72,
+  "check_interval_ticks": 460,
+  "nearby_limit": 2,
+  "nearby_radius": 24,
+  "dimension": "minecraft:overworld",
+  "biome": "#minecraft:is_ocean"
+}

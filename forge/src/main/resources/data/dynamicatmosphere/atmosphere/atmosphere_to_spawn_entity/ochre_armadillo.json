@@ -1,0 +1,17 @@
+{
+  "material": "dynamicatmosphere:red_ochre",
+  "entity": "minecraft:armadillo",
+  "spawn_site": "ground",
+  "min_fullness": 0.42,
+  "chance_per_check": 0.018,
+  "cost_on_success": 64,
+  "check_interval_ticks": 360,
+  "nearby_limit": 3,
+  "nearby_radius": 24,
+  "dimension": "minecraft:overworld",
+  "sky": "open",
+  "start_day_tick": 0,
+  "end_day_tick": 11500,
+  "min_light": 9,
+  "biome": "#minecraft:is_badlands"
+}

@@ -1,0 +1,13 @@
+{
+  "material": "dynamicatmosphere:warped_spores",
+  "entity": "minecraft:enderman",
+  "spawn_site": "ground",
+  "min_fullness": 0.72,
+  "chance_per_check": 0.004,
+  "cost_on_success": 128,
+  "check_interval_ticks": 540,
+  "nearby_limit": 2,
+  "nearby_radius": 24,
+  "dimension": "minecraft:the_nether",
+  "support_block": "minecraft:warped_nylium"
+}

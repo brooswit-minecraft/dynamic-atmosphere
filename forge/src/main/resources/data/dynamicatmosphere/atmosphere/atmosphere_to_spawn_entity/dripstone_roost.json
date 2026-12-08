@@ -1,0 +1,14 @@
+{
+  "material": "dynamicatmosphere:drip_spray",
+  "entity": "minecraft:bat",
+  "spawn_site": "air",
+  "min_fullness": 0.38,
+  "chance_per_check": 0.024,
+  "cost_on_success": 48,
+  "check_interval_ticks": 300,
+  "nearby_limit": 4,
+  "nearby_radius": 24,
+  "dimension": "minecraft:overworld",
+  "sky": "covered",
+  "max_light": 7
+}

@@ -1,0 +1,13 @@
+{
+  "material": "dynamicatmosphere:grave_wisp",
+  "entity": "minecraft:skeleton",
+  "spawn_site": "ground",
+  "min_fullness": 0.68,
+  "chance_per_check": 0.005,
+  "cost_on_success": 96,
+  "check_interval_ticks": 480,
+  "nearby_limit": 2,
+  "nearby_radius": 24,
+  "dimension": "minecraft:the_nether",
+  "support_block": "minecraft:soul_soil"
+}

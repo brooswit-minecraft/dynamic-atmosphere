@@ -3,5 +3,8 @@
   "entity": "minecraft:ghast",
   "min_fullness": 0.9,
   "chance_per_check": 0.0001,
-  "cost_capacity_fraction": 0.2
+  "cost_capacity_fraction": 0.2,
+  "spawn_site": "air",
+  "nearby_limit": 1,
+  "nearby_radius": 48
 }

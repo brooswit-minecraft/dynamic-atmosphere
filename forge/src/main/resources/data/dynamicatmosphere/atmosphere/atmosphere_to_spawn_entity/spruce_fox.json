@@ -1,0 +1,15 @@
+{
+  "material": "dynamicatmosphere:conifer_haze",
+  "entity": "minecraft:fox",
+  "spawn_site": "ground",
+  "min_fullness": 0.48,
+  "chance_per_check": 0.015,
+  "cost_on_success": 72,
+  "check_interval_ticks": 420,
+  "nearby_limit": 2,
+  "nearby_radius": 24,
+  "dimension": "minecraft:overworld",
+  "biome": "#minecraft:is_taiga",
+  "start_day_tick": 11500,
+  "end_day_tick": 20000
+}

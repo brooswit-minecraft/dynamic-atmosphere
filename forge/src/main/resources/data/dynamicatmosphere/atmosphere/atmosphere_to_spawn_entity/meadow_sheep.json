@@ -1,0 +1,17 @@
+{
+  "material": "dynamicatmosphere:meadow_haze",
+  "entity": "minecraft:sheep",
+  "spawn_site": "ground",
+  "min_fullness": 0.55,
+  "chance_per_check": 0.009,
+  "cost_on_success": 80,
+  "check_interval_ticks": 480,
+  "nearby_limit": 3,
+  "nearby_radius": 24,
+  "dimension": "minecraft:overworld",
+  "sky": "open",
+  "start_day_tick": 0,
+  "end_day_tick": 11500,
+  "min_light": 9,
+  "support_block": "minecraft:grass_block"
+}

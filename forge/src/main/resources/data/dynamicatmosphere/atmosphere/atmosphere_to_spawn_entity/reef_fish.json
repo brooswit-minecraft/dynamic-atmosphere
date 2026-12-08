@@ -1,0 +1,13 @@
+{
+  "material": "dynamicatmosphere:reef_mist",
+  "entity": "minecraft:tropical_fish",
+  "spawn_site": "water",
+  "min_fullness": 0.3,
+  "chance_per_check": 0.035,
+  "cost_on_success": 36,
+  "check_interval_ticks": 280,
+  "nearby_limit": 6,
+  "nearby_radius": 24,
+  "dimension": "minecraft:overworld",
+  "biome": "#minecraft:is_ocean"
+}

@@ -1,0 +1,12 @@
+{
+  "material": "dynamicatmosphere:drowned_silt",
+  "entity": "minecraft:squid",
+  "spawn_site": "water",
+  "min_fullness": 0.4,
+  "chance_per_check": 0.018,
+  "cost_on_success": 64,
+  "check_interval_ticks": 360,
+  "nearby_limit": 3,
+  "nearby_radius": 24,
+  "dimension": "minecraft:overworld"
+}

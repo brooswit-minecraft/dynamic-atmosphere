@@ -1,0 +1,16 @@
+{
+  "material": "dynamicatmosphere:snow_haze",
+  "entity": "minecraft:stray",
+  "spawn_site": "ground",
+  "min_fullness": 0.64,
+  "chance_per_check": 0.006,
+  "cost_on_success": 100,
+  "check_interval_ticks": 500,
+  "nearby_limit": 2,
+  "nearby_radius": 24,
+  "dimension": "minecraft:overworld",
+  "start_day_tick": 13000,
+  "end_day_tick": 22500,
+  "max_light": 7,
+  "sky": "open"
+}

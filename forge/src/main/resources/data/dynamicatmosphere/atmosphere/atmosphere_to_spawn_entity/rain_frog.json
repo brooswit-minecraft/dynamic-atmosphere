@@ -1,0 +1,13 @@
+{
+  "material": "dynamicatmosphere:bog_gas",
+  "entity": "minecraft:frog",
+  "spawn_site": "ground",
+  "min_fullness": 0.32,
+  "chance_per_check": 0.035,
+  "cost_on_success": 48,
+  "check_interval_ticks": 280,
+  "nearby_limit": 3,
+  "nearby_radius": 24,
+  "dimension": "minecraft:overworld",
+  "require_rain": true
+}
