@@ -27,6 +27,8 @@ final class AtmosphereRuleRunner {
     private final Map<Block, List<AtmospherePack.Rule>> blockSources = new HashMap<>();
     private final LinkedHashMap<ForgeAtmospherePrototype.ChunkKey, LevelChunk> seedQueue =
         new LinkedHashMap<>();
+    private static final int CHECKS_PER_PHASE = 8;
+    enum BlockUse { PRESERVE, CONSUME }
     private static final int[] GENERATION_PHASES = {0, 6000, 12000, 18000};
     private int first;
     private long tick;
@@ -164,19 +166,21 @@ final class AtmosphereRuleRunner {
             for (int i = 0; i < rules.size(); i++) {
                 if (!chunk.getBlockState(pos).is(block)) break;
                 var rule = rules.get(i);
-                spent++;
+                spent += CHECKS_PER_PHASE;
                 if (rule.cooldown() > 0) {
                     if (source == null) source = GlobalPosKey.of(level, pos);
                     var live = cooldowns.get(rule);
                     if (live != null && live.getOrDefault(source, Long.MIN_VALUE) > tick) continue;
                     if (readyAt != null && readyAt[i] > simulatedTick) continue;
                 }
-                if (tryEmit(level, pos, rule, phase) && rule.cooldown() > 0) {
+                for (int attempt = 0; attempt < CHECKS_PER_PHASE; attempt++) {
+                    if (!tryEmit(level, pos, rule, phase, BlockUse.PRESERVE) || rule.cooldown() == 0) continue;
                     if (readyAt == null) {
                         readyAt = new long[rules.size()];
                         Arrays.fill(readyAt, Long.MIN_VALUE);
                     }
                     readyAt[i] = simulatedTick + rule.cooldown();
+                    break; // Remaining checks at this same phase are on cooldown.
                 }
             }
         }
@@ -205,14 +209,14 @@ final class AtmosphereRuleRunner {
     private void emit(ServerLevel level, BlockPos pos, AtmospherePack.Rule rule,Object source) {
         var map = cooldowns.get(rule);
         if (map != null && map.getOrDefault(source,0L)>tick) return;
-        if (tryEmit(level, pos, rule, level.getDayTime()) && rule.cooldown() > 0)
+        if (tryEmit(level, pos, rule, level.getDayTime(), BlockUse.CONSUME) && rule.cooldown() > 0)
             cooldowns.computeIfAbsent(rule,unused -> new LinkedHashMap<>()).put(source,tick+rule.cooldown());
     }
 
-    private boolean tryEmit(ServerLevel level, BlockPos pos, AtmospherePack.Rule rule, long dayTime) {
+    private boolean tryEmit(ServerLevel level, BlockPos pos, AtmospherePack.Rule rule, long dayTime, BlockUse blockUse) {
         if (rule.chance() < 1 && level.random.nextDouble() >= rule.chance()) return false;
         return rule.exchange() == null ? runtime.emitPack(level,pos,rule.material(),rule.amount())
-            : runtime.evaporate(level,pos,rule,dayTime);
+            : runtime.evaporate(level,pos,rule,dayTime,blockUse);
     }
     void explosion(ServerLevel level,BlockPos pos) {
         for (var rule : events.getOrDefault("explosion",List.of())) emit(level,pos,rule,GlobalPosKey.of(level,pos));
