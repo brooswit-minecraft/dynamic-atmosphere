@@ -1,0 +1,7 @@
+{
+  "block": "minecraft:netherrack",
+  "material": "dynamicatmosphere:void_gas",
+  "chance_per_check": 0.01,
+  "amount": 8,
+  "placement": "adjacent_air"
+}

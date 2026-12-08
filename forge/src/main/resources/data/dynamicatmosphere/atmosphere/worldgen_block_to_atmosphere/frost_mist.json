@@ -1,0 +1,14 @@
+{
+  "blocks": [
+    "minecraft:snow",
+    "minecraft:snow_block",
+    "minecraft:ice",
+    "minecraft:packed_ice",
+    "minecraft:blue_ice",
+    "minecraft:powder_snow"
+  ],
+  "material": "dynamicatmosphere:vapor",
+  "chance_per_check": 0.08,
+  "amount": 16,
+  "placement": "above_air"
+}

@@ -310,8 +310,7 @@ final class ForgeAtmospherePrototype {
         };
     }
 
-    boolean evaporate(ServerLevel level, BlockPos pos, AtmospherePack.Rule rule, long dayTime,
-                      AtmosphereRuleRunner.BlockUse blockUse) {
+    boolean evaporate(ServerLevel level, BlockPos pos, AtmospherePack.Rule rule, long dayTime) {
         var exchange = rule.exchange();
         boolean waterToVapor = rule.material().equals("dynamicatmosphere:vapor") && rule.target().toString().equals("minecraft:water");
         if (waterToVapor) evaporationSamples++;
@@ -333,7 +332,6 @@ final class ForgeAtmospherePrototype {
         if (fullness < rule.threshold() || fullness > exchange.maxFullness()) return false;
         // Reserve the exact credit before notifying block listeners. Undo only our credit on failure.
         if (!emitPack(level,pos,rule.material(),rule.amount())) return false;
-        if (blockUse == AtmosphereRuleRunner.BlockUse.PRESERVE) return true;
         if (FluidExchange.write(level,pos,next)) {
             if (waterToVapor) evaporationTransfers++;
             return true;
@@ -1413,7 +1411,9 @@ final class ForgeAtmospherePrototype {
             (sectionIndex, blockIndex, blockState) -> {
                 int amount = ForgeSmokeGameplay.sourceAmount(blockState);
                 BlockPos fire = LevelChunkSectionSource.positionOf(state.chunk, sectionIndex, blockIndex);
-                emitOngoingSmoke(level, fire, amount);
+                var smokeCell = smokeCellKey(level, fire.above());
+                int capacity = smokeCapacityAt(level, smokeCell);
+                if (capacity > 0 && smokeGrid.emit(smokeCell, amount, serverTicks, capacity)) smokeEmissions++;
             });
         if (result.exhausted()) {
             fireScanCursor.remove(key);
@@ -1421,12 +1421,6 @@ final class ForgeAtmospherePrototype {
         }
         fireScanCursor.put(key, result.nextSection());
         return false;
-    }
-
-    private void emitOngoingSmoke(ServerLevel level, BlockPos fire, int amount) {
-        var key = smokeCellKey(level, fire.above());
-        int capacity = smokeCapacityAt(level, key);
-        if (capacity > 0 && smokeGrid.emit(key, amount, serverTicks, capacity)) smokeEmissions++;
     }
 
     private void drainWaterTransitions(MinecraftServer server) {
@@ -1453,7 +1447,7 @@ final class ForgeAtmospherePrototype {
         Set<SourceKey> emittedSources = new HashSet<>();
         for (ChunkKey key : producerSchedule.poll(tuning().runtime().maxProducerChunksPerTick(),
             candidate -> isProducerChunkActive(server, candidate))) {
-            sampleAutomaticChunk(server, key, emittedSources, -1);
+            sampleAutomaticChunk(server, key, emittedSources);
         }
     }
 
@@ -2043,47 +2037,14 @@ final class ForgeAtmospherePrototype {
         return true;
     }
 
-    enum SeedSource { SMOKE, GLOWSTONE, OBSIDIAN, PORTAL, NETHERRACK, LAVA_FOG }
-
-    static List<SeedSource> seedSources(BlockState state) {
-        var sources = new ArrayList<SeedSource>();
-        if (ForgeSmokeSources.source(state) != SmokeProducerRules.Source.NONE) sources.add(SeedSource.SMOKE);
-        if (state.is(Blocks.GLOWSTONE)) sources.add(SeedSource.GLOWSTONE);
-        if (state.is(Blocks.NETHER_PORTAL)) sources.add(SeedSource.PORTAL);
-        else if (ObsidianPowderGameplay.isPassiveSource(state)) sources.add(SeedSource.OBSIDIAN);
-        if (state.is(Blocks.NETHERRACK)) sources.add(SeedSource.NETHERRACK);
-        if (state.is(Blocks.LAVA) && state.getFluidState().isSource()) sources.add(SeedSource.LAVA_FOG);
-        return List.copyOf(sources);
-    }
-
-    void seedTerrain(ServerLevel level, BlockPos pos, BlockState state, SeedSource source, int trials) {
-        int smoke = source == SeedSource.SMOKE ? ForgeSmokeGameplay.sourceAmount(state) : 0;
-        if (source == SeedSource.SMOKE) {
-            var chunk = chunks.get(new ChunkKey(level.dimension(), pos.getX() >> 4, pos.getZ() >> 4));
-            if (smoke <= 0 || chunk == null || !chunk.smokeReadable) return;
-        }
-        if (source == SeedSource.LAVA_FOG && !level.dimensionType().ultraWarm()) return;
-        for (int i = 0; i < trials; i++) {
-            switch (source) {
-                case SMOKE -> emitOngoingSmoke(level, pos, smoke);
-                case GLOWSTONE -> emitMaterial(level, AtmosphereMaterial.GLOW_GAS, pos, tuning().glowGas().glowstoneEmission());
-                case OBSIDIAN -> obsidianPowderGameplay.onPassiveBlockSample(level, pos, state);
-                case PORTAL -> obsidianPowderGameplay.onLoadedChunkProducerCheck(level, Set.of(pos));
-                case NETHERRACK -> voidGasGameplay.onPassiveBlockSample(level, pos, state);
-                case LAVA_FOG -> emitMaterial(level, AtmosphereMaterial.NETHER_FOG, pos,
-                    AtmosphereMaterial.NETHER_FOG.capacityForAirBlocks(1));
-            }
-        }
-    }
-
-    void seedChunkConditions(ServerLevel level, LevelChunk chunk, ChunkKey key, int phase) {
-        sampleAutomaticChunk(level.getServer(), key, new HashSet<>(), phase);
+    void seedChunkConditions(ServerLevel level, LevelChunk chunk, ChunkKey key) {
+        sampleAutomaticChunk(level.getServer(), key, new HashSet<>());
         slimeGameplay.onLoadedChunkProducerCheck(level, chunk);
         voidGasGameplay.onLoadedChunkProducerCheck(level, chunk);
         sampleEndEnderGasChunk(level, chunk);
     }
 
-    private void sampleAutomaticChunk(MinecraftServer server, ChunkKey key, Set<SourceKey> emittedSources, int phase) {
+    private void sampleAutomaticChunk(MinecraftServer server, ChunkKey key, Set<SourceKey> emittedSources) {
         ServerLevel level = server.getLevel(key.dimension());
         ChunkState state = chunks.get(key);
         if (level == null || state == null || !state.readable) return;
@@ -2099,7 +2060,7 @@ final class ForgeAtmospherePrototype {
         BlockPos surface = new BlockPos(x, surfaceY - 1, z);
         if (!level.isInWorldBounds(surface)) return;
 
-        sampleLandingSources(level, state.chunk, x, z, localX, localZ, emittedSources, phase);
+        sampleLandingSources(level, state.chunk, x, z, localX, localZ, emittedSources);
         if (!state.chunk.getFluidState(surface).is(FluidTags.WATER) && surfaceY >= level.getSeaLevel() + tuning().vapor().highTerrainBlocksAboveSeaLevel()) {
             AtmosphereGrid.CellKey<ResourceKey<Level>> cell = cellKey(level, new BlockPos(x, surfaceY + 5, z));
             SourceKey source = new SourceKey(SourceKind.HIGH_TERRAIN, level.dimension(), surface.immutable());
@@ -2114,8 +2075,7 @@ final class ForgeAtmospherePrototype {
         int z,
         int localX,
         int localZ,
-        Set<SourceKey> emittedSources,
-        int phase
+        Set<SourceKey> emittedSources
     ) {
         BlockPos landing = new BlockPos(x, chunk.getHeight(Heightmap.Types.MOTION_BLOCKING, localX, localZ) + 1, z);
         BlockPos surface = landing.below();
@@ -2154,7 +2114,7 @@ final class ForgeAtmospherePrototype {
         }
 
         int darkGroundEmission = AtmosphereSourceStrength.lightToEmission(
-            phase < 0 ? level.getMaxLocalRawBrightness(landing) : level.getRawBrightness(landing, skyDarkening(level, phase)));
+            level.getMaxLocalRawBrightness(landing));
         SourceKey darkGroundSource = new SourceKey(
             SourceKind.DARK_GROUND, level.dimension(), landing.immutable());
         if (darkGroundEmission > 0
@@ -2163,15 +2123,6 @@ final class ForgeAtmospherePrototype {
             && emitSource(level, emittedSources, darkGroundSource, cellKey(level, landing), darkGroundEmission)) {
             darkGroundEmissions++;
         }
-    }
-
-    // Vanilla sky darkening, sampled at the seed phase with the dimension's clock and actual weather.
-    private static int skyDarkening(ServerLevel level, int phase) {
-        float day = level.dimensionType().timeOfDay(level.dimensionType().fixedTime().orElse(phase));
-        double daylight = net.minecraft.util.Mth.clamp(Math.cos(day * Math.PI * 2.0) * 2.0 + 0.2, 0, 1);
-        daylight *= 1.0 - level.getRainLevel(1) * 5.0 / 16.0;
-        daylight *= 1.0 - level.getThunderLevel(1) * 5.0 / 16.0;
-        return (int) ((1.0 - daylight) * 11.0);
     }
 
     private boolean emitSource(

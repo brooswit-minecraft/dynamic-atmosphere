@@ -1,0 +1,8 @@
+{
+  "block": "minecraft:lava",
+  "material": "dynamicatmosphere:nether_fog",
+  "chance_per_check": 0.1,
+  "amount": 24,
+  "placement": "above_air",
+  "dimension": "minecraft:the_nether"
+}

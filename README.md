@@ -911,3 +911,19 @@ or cache correctness; those checks remain pending user verification.
 After adding the published Modrinth version to Sickos, use Sickos' normal version
 bump and CI release/deploy path. Verify the hosted jar hash, restarted server, and
 runtime command; retain the existing world.
+
+## World generation atmosphere
+
+Place a JSON file in `data/<namespace>/atmosphere/worldgen_block_to_atmosphere/`. During initialization of a newly generated chunk, each rule gets one roll per matching block. A successful roll adds material to the atmospheric cell at the chosen position and preserves the source block. The scan resumes after unloads. Ordinary `block_to_atmosphere` rules handle ongoing gameplay independently.
+
+```json
+{
+  "blocks": ["minecraft:sand", "minecraft:red_sand"],
+  "material": "dynamicatmosphere:dust",
+  "chance_per_check": 0.12,
+  "amount": 16,
+  "placement": "above_air"
+}
+```
+
+Use `block` for a single block ID or `blocks` for a list. Set `material` to a registered atmospheric material. The default chance is 1 and the default amount is 1. The default placement, `above_air`, requires air directly overhead. `adjacent_air` chooses a random air face within the chunk, and `at_block` emits into the source block's atmospheric cell. Optional `dimension`, `min_y`, and `max_y` restrict the source location (both height bounds inclusive). To disable a bundled preset, override its file in a higher-priority pack with `{"enabled": false}`.

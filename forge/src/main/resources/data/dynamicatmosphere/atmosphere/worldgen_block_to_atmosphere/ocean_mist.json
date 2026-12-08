@@ -1,0 +1,7 @@
+{
+  "block": "minecraft:water",
+  "material": "dynamicatmosphere:vapor",
+  "chance_per_check": 0.15,
+  "amount": 18,
+  "placement": "above_air"
+}
