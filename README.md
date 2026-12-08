@@ -89,30 +89,13 @@ place real water sources (below), but does not generate Minecraft rain or change
 world generation. All seven materials and their MVP gameplay systems are enabled
 (see below); exact terrain-aware transport and further balance tuning remain future work.
 
-### Rain and Evaporation in 0.14.0
+### Rain and manual water removal
 
 Each passed rain check splits 320 units between ground and an airborne position:
 an integer ground allocation from 0 through 320, with the remainder at a random
 height between ground and the configurable default cloud height of Y=256 (ground itself if already above that height).
 The existing rain gate is retained; the total is not doubled.
-Evaporation traces the sampled contiguous water column to its bottom. Bottom water
-directly above magma bypasses the temperature roll and also targets the original
-surface, once if both positions coincide. The outer 300-tick/10% chunk gate remains.
-Waterlogged hosts are drained, not destroyed; only successful mutations emit through
-the existing humidity-scaled removal hook. No existing atmosphere or world is cleared.
-High-terrain clouds and dark exposed-ground sources remain independent.
-Sampled surface water now evaporates: plain water fluid blocks become air, while
-waterlogged blocks retain their host with WATERLOGGED cleared. Non-water solids
-and unsupported water-containing hosts are preserved. Depth-based direct emissions
-are removed. This removes real water, including previously condensed water;
-natural fluid updates may refill it. No world reset or data migration is required.
-The mod does not create rain or change the world's weather.
-
-After the outer 10% chunk gate, scheduled water evaporation gets a second chance
-of `clamp(biome temperature / 2, 0, 1)`: temperature 0.8 gives 40%, 2 gives 100%,
-and 0 or below gives zero chance through this roll. The magma-bottom exception
-above bypasses it. Only the scheduled producer uses this roll.
-Every successful non-transport water-to-nonwater mutation, including manual removals, emits
+Manual water removals outside fluid transport emit
 `round(10 + 70 * clamp(biome downfall, 0, 1))` material units (10 dry to 80 wet).
 Downfall is a biome humidity proxy, not instantaneous rain or weather; climate
 comes from the loaded chunk's biome. Humidity is captured at removal and queued
@@ -121,8 +104,7 @@ changes, failed mutations, and chunk unloads do not trigger this source.
 
 Fluid transport during vanilla/Flowing Fluids fluid ticks does not emit removal
 material. The fluid-tick scope includes Flowing Fluids 1.0.6's injected movement
-and always clears on return or exception. Direct bucket/removal, block replacement,
-and scheduled atmospheric evaporation outside transport still emit by humidity.
+and always clears on return or exception. Direct bucket removal and block replacement still emit by humidity. Atmospheric fluid exchanges account for their own material.
 
 ### Preferred resting heights and fill-biased vertical movement
 
@@ -207,25 +189,18 @@ block**. ICE-tagged blocks, SNOW, SNOW_BLOCK, and POWDER_SNOW qualify. This uses
 a `WORLD_SURFACE` lookup and the existing 15-second / 10% loaded-chunk gate,
 with no additional column scan or forced chunk load. A capacity scan may still occur.
 
-## Water Condensation
+## Water and Vapor exchange
 
-The 0.8.0-alpha.1 feature adds a water-placement roll on each cell's scheduled
-check. With fullness `f = current material / capacity`, the probability is
-`clamp(0.2 * (f - 0.5), 0, 0.1)`: zero at or below 50% fullness, 5% at 75%,
-and capped at 10% at or above 100%. A cell with no air cannot place water.
+Install Flowing Fluids 1.0.6 or newer for Minecraft 1.21.1 on both sides. The shipped datapack rules exchange one liquid level (one eighth of a full water block) for one Vapor unit. Each rule evaluates temperature at the water or placement position and Vapor fullness in its 4×4×4 cell.
 
-On a successful roll, one water source is placed at a random air block in the
-same cell, without replacing solids. Only successful placement removes
-`max(1, floor(current material * 0.25))` units. No air or a failed placement
-consumes nothing. Ultrawarm dimensions, including the Nether, skip both water
-placement and consumption. Checks now use the fixed 200-tick simulation cadence,
-about 10 seconds at 20 TPS, subject to work budgets. Probability and consumption
-per check are unchanged.
+| Rule | Temperature | Vapor fullness | Result |
+| --- | --- | --- | --- |
+| `atmosphere_to_block/cold_water` | At most 0.50 | At least 0.60 | Spend one Vapor to top up partial water, or form one level in air |
+| `block_to_atmosphere/warm_water` | At least 0.80 | At most 0.40 | Remove one level from sampled surface water and credit one Vapor, including in a previously empty cell |
 
-**This places real water that flows normally and can wet builds. Back up worlds
-before upgrading.** It changes the world, not just the visual cache. Existing
-destructive-pressure warnings remain unchanged, and no data or world reset is
-required.
+The baseline is the local biome's climate temperature in Minecraft units. `daily_temperature_variation` defaults to 0.25. At noon (tick 6000) it adds 0.25, at midnight (18000) it subtracts 0.25, and at dawn and dusk the offset is zero. Fixed-time dimensions use their fixed clock. Set the variation to zero for biome temperature alone.
+
+In either rule family, `fluid_units` selects an exact transfer of 1–8 liquid levels of the named liquid block. Set `min_temperature`, `max_temperature`, `min_fullness`, `max_fullness` and `check_interval_ticks` independently. Omitted tick intervals inherit the server gameplay or producer interval. The bundled rules leave an intermediate range where neither transition happens. Waterlogged hosts are preserved. Water condensation skips ultrawarm dimensions.
 
 ## Ten Materials
 

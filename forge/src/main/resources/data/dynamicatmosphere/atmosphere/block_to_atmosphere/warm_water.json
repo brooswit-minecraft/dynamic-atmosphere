@@ -1,0 +1,9 @@
+{
+  "material": "dynamicatmosphere:vapor",
+  "block": "minecraft:water",
+  "fluid_units": 1,
+  "daily_temperature_variation": 0.25,
+  "min_temperature": 0.8,
+  "max_fullness": 0.4,
+  "amount": 1
+}

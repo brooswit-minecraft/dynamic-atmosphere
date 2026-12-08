@@ -24,7 +24,7 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
     }
     record Rule(ResourceLocation id, Family family, String material, String trigger, ResourceLocation target,
                 ResourceLocation match, int interval, int duration, int amplifier, int amount, int cost,
-                double threshold, double chance, double capacityCost, int cooldown) {}
+                double threshold, double chance, double capacityCost, int cooldown, FluidExchange exchange) {}
     record Snapshot(Map<String, Material> materials, List<Rule> rules, Map<ResourceLocation, NaturalSpawnRule> spawns) {}
     static volatile Snapshot current = new Snapshot(Map.of(), List.of(), Map.of());
     private final ForgeAtmospherePrototype runtime;
@@ -113,7 +113,7 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             integer(json,"cost_on_success",0,0,AtmosphereGrid.MAX_STORED_AMOUNT),
             decimal(json,"min_fullness",0,0,Double.MAX_VALUE),decimal(json,"chance_per_check",1,0,1),
             decimal(json,"cost_capacity_fraction",0,0,1),
-            integer(json,"cooldown_ticks",0,0,Integer.MAX_VALUE));
+            integer(json,"cooldown_ticks",0,0,Integer.MAX_VALUE), FluidExchange.parse(json,family,trigger,target));
     }
 
     static int integer(JsonObject json,String key,int fallback,int min,int max) {
@@ -125,7 +125,7 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
     private static int optionalInterval(JsonObject json,String key) {
         return integer(json,key,0,1,Integer.MAX_VALUE);
     }
-    private static double decimal(JsonObject json,String key,double fallback,double min,double max) {
+    static double decimal(JsonObject json,String key,double fallback,double min,double max) {
         double number = GsonHelper.getAsDouble(json,key,fallback);
         if (!Double.isFinite(number) || number < min || number > max) throw new IllegalArgumentException(key + " out of bounds");
         return number;
