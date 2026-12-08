@@ -39,10 +39,7 @@ chunks, not just player-offset samples. Each chunk has a random **10% default
 gate**, with one random X/Z column per pass. A bounded fair queue permits backlog,
 so scheduling is not a guarantee every chunk completes within 15 seconds. Checks
 never force chunks to load. Actual simulation progress remains work-budgeted.
-Each due cell has a **75% skip chance**. Skipped cells are rescheduled at the
-normal 200-tick interval rather than retried next tick. They can still receive
-incoming material from neighbors: skipping does not freeze a cell or establish
-a fixed 400-tick schedule. Condensation rules are unchanged on processed checks.
+Every due cell propagates. Gameplay checks are serviced on cell turns with a separate configurable minimum interval (`runtime.gameplayIntervalTicks`, default 800 ticks).
 Cache/render/sync intervals are unchanged; no data reset is required.
 Live cell visibility follows Minecraft's actual
 tracked chunks and the client's effective render distance, loaded chunks, and
@@ -318,10 +315,7 @@ and migrated chunks are saved in the new format.
   chests, portals/portal occupants, soul torches/fire/sand, Crying Obsidian, and ender-pearl use and
   impact are sources. Pearl use adds 24 and impact 48. Random full-moon bursts
   have been removed; only source-driven emissions remain.
-  Obsidian Powder never gates spawning. Overworld monsters, including Endermen,
-  follow the Vapor (fog) spawn rule: no qualifying terrain above and Vapor
-  not strictly more than half full denies natural/chunk-generation monster
-  spawns. Nether and End monster spawns follow vanilla rules.
+  Obsidian Powder never gates spawning. Only natural and chunk-generation `minecraft:zombie` spawns on exposed Overworld terrain require Vapor or Void Gas above half fullness. Other monsters retain their ordinary eligibility.
 - **Void Gas:** hostile mob deaths add 320, sampled netherrack adds 16, and a
   world-bottom producer unconditionally adds 64 every producer check. At 10% through 25% fullness,
   eligible villagers can receive three bread for vanilla breeding readiness,
@@ -331,7 +325,7 @@ and migrated chunks are saved in the new format.
   now-dead `voidGas.spawnChanceDenominator`/`voidGas.spawnAttempts` keys, and no
   damage path was added in its place. Instead, a Void Gas cell strictly more than
   half full makes its position eligible for the Vapor surface-spawn rule above, the
-  same way a more-than-half-full Vapor cell is — monsters there spawn under vanilla
+  same way a more-than-half-full Vapor cell is — zombies there spawn under vanilla
   control instead of being denied. This eligibility is Overworld-only, like the
   Vapor rule itself (Brooswit's explicit product decision on MINECRAFT-17); there is
   no configurable or broader-dimension option.

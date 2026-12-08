@@ -3,7 +3,6 @@ package io.github.brooswitminecraft.dynamicatmosphere;
 import net.minecraft.SharedConstants;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.MobSpawnType;
 import net.neoforged.fml.loading.LoadingModList;
 import org.junit.jupiter.api.BeforeAll;
@@ -43,7 +42,7 @@ class VaporHostileSpawnGateTest {
     @Test
     void nonHostileAndExplicitSpawnSourcesRemainUnderVanillaControl() {
         assertEquals(PASS_THROUGH,
-            VaporHostileSpawnGate.evaluate(MobSpawnType.NATURAL, MobCategory.CREATURE, true, false, false));
+            VaporHostileSpawnGate.evaluate(MobSpawnType.NATURAL, EntityType.COW, true, false, false));
         assertEquals(PASS_THROUGH, decide(MobSpawnType.COMMAND, false, false));
         assertEquals(PASS_THROUGH, decide(MobSpawnType.SPAWN_EGG, false, false));
         assertEquals(PASS_THROUGH, decide(MobSpawnType.SPAWNER, false, false));
@@ -80,26 +79,21 @@ class VaporHostileSpawnGateTest {
         // broader/configurable option: `overworld = false` must still mean PASS_THROUGH no
         // matter how denseAtmosphere was computed, including when it is true.
         assertEquals(PASS_THROUGH, VaporHostileSpawnGate.evaluate(
-            MobSpawnType.NATURAL, MobCategory.MONSTER, false, false, false));
+            MobSpawnType.NATURAL, EntityType.ZOMBIE, false, false, false));
         assertEquals(PASS_THROUGH, VaporHostileSpawnGate.evaluate(
-            MobSpawnType.CHUNK_GENERATION, MobCategory.MONSTER, false, false, false));
+            MobSpawnType.CHUNK_GENERATION, EntityType.ZOMBIE, false, false, false));
         assertEquals(PASS_THROUGH, VaporHostileSpawnGate.evaluate(
-            MobSpawnType.NATURAL, MobCategory.MONSTER, false, false, true));
+            MobSpawnType.NATURAL, EntityType.ZOMBIE, false, false, true));
     }
 
     @Test
-    void endermenAreNotSpecialCased() {
-        // ATMO-19: the Enderman exemption (and the independent Obsidian Powder spawn gate it used) is
-        // removed. Endermen must get the exact same natural/chunk-generation decision as any
-        // other Overworld monster. These call evaluate() with EntityType.ENDERMAN specifically,
-        // not just MobCategory.MONSTER, so a reintroduced Enderman carve-out in the decision
-        // layer would flip these assertions.
-        assertEquals(DENY, VaporHostileSpawnGate.evaluate(
-            MobSpawnType.NATURAL, EntityType.ENDERMAN, true, false, false));
-        assertEquals(DENY, VaporHostileSpawnGate.evaluate(
-            MobSpawnType.CHUNK_GENERATION, EntityType.ENDERMAN, true, false, false));
-        assertEquals(PASS_THROUGH, VaporHostileSpawnGate.evaluate(
-            MobSpawnType.NATURAL, EntityType.ENDERMAN, true, false, true));
+    void otherMonstersKeepVanillaEligibility() {
+        for (var type : List.of(EntityType.ENDERMAN, EntityType.CREEPER, EntityType.HUSK, EntityType.DROWNED)) {
+            assertEquals(PASS_THROUGH, VaporHostileSpawnGate.evaluate(
+                MobSpawnType.NATURAL, type, true, false, false));
+            assertEquals(PASS_THROUGH, VaporHostileSpawnGate.evaluate(
+                MobSpawnType.CHUNK_GENERATION, type, true, false, false));
+        }
         assertEquals(PASS_THROUGH, VaporHostileSpawnGate.evaluate(
             MobSpawnType.NATURAL, EntityType.ENDERMAN, true, true, false));
     }
@@ -133,6 +127,6 @@ class VaporHostileSpawnGateTest {
         boolean vaporMoreThanHalfFull
     ) {
         return VaporHostileSpawnGate.evaluate(
-            spawnType, MobCategory.MONSTER, true, qualifyingTerrainAbove, vaporMoreThanHalfFull);
+            spawnType, EntityType.ZOMBIE, true, qualifyingTerrainAbove, vaporMoreThanHalfFull);
     }
 }

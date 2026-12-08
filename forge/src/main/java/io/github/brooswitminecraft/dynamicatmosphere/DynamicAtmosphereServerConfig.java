@@ -33,7 +33,7 @@ public final class DynamicAtmosphereServerConfig {
     private static final IntOption VERTICAL_MOVEMENT_DEAD_BAND;
     private static final DoubleOption VERTICAL_MOVEMENT_W;
     private static final DoubleOption VERTICAL_MOVEMENT_DRIFT_FRACTION;
-    private static final DoubleOption SIMULATION_SKIP_CHANCE;
+    private static final IntOption GAMEPLAY_INTERVAL;
     private static final IntOption RAIN_CLOUD_HEIGHT;
     private static final IntOption NETHER_CLOUDLINE_HEIGHT;
     private static final IntOption END_CLOUDLINE_BLOCKS_BELOW_TOP;
@@ -183,7 +183,7 @@ public final class DynamicAtmosphereServerConfig {
         FULL_SNAPSHOT_INTERVAL = integer(builder, "fullSnapshotIntervalTicks", 200, 1, 72000);
         SIMULATION_INTERVAL = integer(builder, "simulationIntervalTicks", 200, 1, 72000);
         PRODUCER_INTERVAL = integer(builder, "producerIntervalTicks", 300, 1, 72000);
-        SIMULATION_SKIP_CHANCE = decimal(builder, "simulationSkipChance", 0.75, 0, 1);
+        GAMEPLAY_INTERVAL = integer(builder, "gameplayIntervalTicks", 800, 1, 72000);
         CHUNK_IMPORTS = integer(builder, "maxChunkImportsPerTick", 8, 1, 1024);
         PRODUCER_CHUNKS = integer(builder, "maxProducerChunksPerTick", 32, 1, 4096);
         SMOKE_PRODUCER_CHUNKS = integer(builder, "maxSmokeProducerChunksPerTick", 4, 1, 4096);
@@ -550,7 +550,7 @@ public final class DynamicAtmosphereServerConfig {
         return new Snapshot(
             new RuntimeTuning(SYNC_INTERVAL.get(), FULL_SNAPSHOT_INTERVAL.get(), SIMULATION_INTERVAL.get(),
                 PRODUCER_INTERVAL.get(), CHUNK_IMPORTS.get(), PRODUCER_CHUNKS.get(), SMOKE_PRODUCER_CHUNKS.get(),
-                MAX_SCAN_SECTIONS_PER_CALL.get(), SIMULATION_SKIP_CHANCE.get(), MAX_SYNC_OPERATIONS_PER_TICK.get()),
+                MAX_SCAN_SECTIONS_PER_CALL.get(), GAMEPLAY_INTERVAL.get(), MAX_SYNC_OPERATIONS_PER_TICK.get()),
             new Vapor(VAPOR_PRODUCER_CHANCE.get(),
                 HIGH_TERRAIN.get(), RAIN_CLOUD.get(), SNOW_ICE.get(), DARK_GROUND.get(),
                 SNOW_LAYER.get(), ICE_REMOVAL.get(), CONDENSATION_CHANCE.get(),
@@ -672,7 +672,7 @@ public final class DynamicAtmosphereServerConfig {
                                 int simulationIntervalTicks, int producerIntervalTicks,
                                 int maxChunkImportsPerTick, int maxProducerChunksPerTick,
                                 int maxSmokeProducerChunksPerTick, int maxScanSectionsPerCall,
-                                double simulationSkipChance, int maxSyncOperationsPerPlayerPerTick) { }
+                                int gameplayIntervalTicks, int maxSyncOperationsPerPlayerPerTick) { }
     public record Vapor(double producerChance,
                         int highTerrainEmission, int rainCloudEmission, int snowIceEmission,
                         int maxDarkGroundEmission, int snowRemovalPerLayer, int iceRemovalEmission,

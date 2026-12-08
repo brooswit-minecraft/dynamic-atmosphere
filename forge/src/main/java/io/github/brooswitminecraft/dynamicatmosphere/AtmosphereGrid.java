@@ -55,6 +55,21 @@ public final class AtmosphereGrid<D> {
     private final Map<CellKey<D>, OverflowSearch<D>> overflowSearches = new HashMap<>();
     private final LongUnaryOperator nextSimulationTick;
     private long nextSequence;
+    private final Map<CellKey<D>, Long> lastGameplayTick = new HashMap<>();
+
+    /** Stagger new cells across the interval; backlogged cells receive one check when serviced. */
+    boolean gameplayDue(CellKey<D> key, long tick, int interval) {
+        if (!cells.containsKey(key)) return false;
+        Long last = lastGameplayTick.get(key);
+        if (last == null) {
+            long phase = Math.floorMod(key.hashCode(), interval);
+            last = tick - phase - 1;
+            lastGameplayTick.put(key, last);
+        }
+        if (tick - last < interval) return false;
+        lastGameplayTick.put(key, tick);
+        return true;
+    }
 
     // Pool of reusable spreadOneHop scratch frames (see SpreadFrame below). The common,
     // non-reentrant case checks out and returns the same single frame every call -- zero
@@ -153,6 +168,7 @@ public final class AtmosphereGrid<D> {
         Cell<D> removed = cells.remove(key);
         if (removed != null) {
             dueByKey.remove(key);
+            lastGameplayTick.remove(key);
             overflowSearches.remove(key);
             dirtyKeys.add(key);
         }
@@ -322,6 +338,7 @@ public final class AtmosphereGrid<D> {
             dirtyKeys.add(key);
         }
         cells.clear();
+        lastGameplayTick.clear();
         dueByKey.clear();
         workQueue.clear();
         overflowSearches.clear();

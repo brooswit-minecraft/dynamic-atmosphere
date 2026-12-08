@@ -1306,11 +1306,12 @@ final class ForgeAtmospherePrototype {
                 (source, destination) -> canTransferDown(server, source, destination, false);
         var spread = grid.spread(serverTicks, capacityAt, key -> {
             applyPreferredHeightDrift(server, grid, key, AtmosphereGrid.CELL_SIZE, this::vaporHome, capacityAt, canTransfer);
+            if (!grid.gameplayDue(key, serverTicks, tuning().runtime().gameplayIntervalTicks())) return;
             growPlants(server.getLevel(key.dimension()), grid, key, AtmosphereGrid.CELL_SIZE, capacityAt);
             capacities.clear();
             if (condense(server.getLevel(key.dimension()), key, capacityAt.applyAsInt(key))) capacities.clear();
             if (evaluateVaporEvents(server.getLevel(key.dimension()), key, capacityAt.applyAsInt(key))) capacities.clear();
-        }, key -> shouldSimulate(server, key), canTransfer);
+        }, key -> server.getLevel(key.dimension()) != null, canTransfer);
         materialMoved += spread.moved();
         blockedOverflow += spread.blockedOverflow();
         sourcesProcessed += spread.sourcesProcessed();
@@ -1394,6 +1395,7 @@ final class ForgeAtmospherePrototype {
             applyPreferredHeightDrift(server, smokeGrid, key, SmokeGridLayout.CELL_SIZE,
                 level -> Math.clamp(tuning().smoke().preferredHeight(), level.getMinBuildHeight(), level.getMaxBuildHeight()),
                 capacityAt, canTransfer);
+            if (!smokeGrid.gameplayDue(key, serverTicks, tuning().runtime().gameplayIntervalTicks())) return;
             ServerLevel level = server.getLevel(key.dimension());
             var cell = smokeGrid.get(key);
             if (level == null || cell == null) return;
@@ -1405,7 +1407,7 @@ final class ForgeAtmospherePrototype {
             if (used > 0 && current != null) smokeGrid.set(key,
                 Math.max(0, current.amount() - used), serverTicks, capacityAt.applyAsInt(key));
             evaluateSmokeEvents(level, key, capacityAt.applyAsInt(key));
-        }, key -> shouldSimulate(server, key), canTransfer);
+        }, key -> server.getLevel(key.dimension()) != null, canTransfer);
         materialMoved += spread.moved();
         blockedOverflow += spread.blockedOverflow();
         sourcesProcessed += spread.sourcesProcessed();
@@ -1428,6 +1430,7 @@ final class ForgeAtmospherePrototype {
             var spread = materialGrid.spread(serverTicks, capacityAt, key -> {
                 applyPreferredHeightDrift(server, materialGrid, key, material.cellSize(), material::home,
                     capacityAt, canTransfer);
+                if (!materialGrid.gameplayDue(key, serverTicks, tuning().runtime().gameplayIntervalTicks())) return;
                 ServerLevel cellLevel = server.getLevel(key.dimension());
                 if (cellLevel == null) return;
                 BlockPos origin = materialCellOrigin(material, key);
@@ -1482,7 +1485,7 @@ final class ForgeAtmospherePrototype {
                     && condenseNetherFog(cellLevel, materialGrid, key, capacityAt)) {
                     capacities.clear();
                 }
-            }, key -> shouldSimulate(server, key), canTransfer);
+            }, key -> server.getLevel(key.dimension()) != null, canTransfer);
             materialMoved += spread.moved();
             blockedOverflow += spread.blockedOverflow();
             sourcesProcessed += spread.sourcesProcessed();
@@ -1645,11 +1648,6 @@ final class ForgeAtmospherePrototype {
     ObsidianPowderGameplay obsidianPowderGameplay() { return obsidianPowderGameplay; }
     VoidGasGameplay voidGasGameplay() { return voidGasGameplay; }
     ExhaustGameplay exhaustGameplay() { return exhaustGameplay; }
-
-    private boolean shouldSimulate(MinecraftServer server, AtmosphereGrid.CellKey<ResourceKey<Level>> key) {
-        ServerLevel level = server.getLevel(key.dimension());
-        return level != null && level.random.nextDouble() >= tuning().runtime().simulationSkipChance();
-    }
 
     private void processFans(MinecraftServer server) {
         var config = tuning().integrations();
