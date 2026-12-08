@@ -78,10 +78,12 @@ public final class AtmosphereMaterial {
      * ground-hugging gas/fog introduced here); Slime rests at an absolute, configurable height
      * clamped to the dimension's build range; Glow Gas rests at a literal Y=0, not configurable.
      */
-    public int home(ServerLevel level) {
+    public int home(ServerLevel level) { return home(level,null); }
+
+    public int home(ServerLevel level, net.minecraft.core.BlockPos pos) {
         var snapshot = DynamicAtmosphereServerConfig.snapshot();
         int fallback = this == SLIME ? snapshot.slime().preferredHeight()
             : this == GLOW_GAS ? 0 : level.getMinBuildHeight();
-        return AtmospherePack.home(key(), fallback, level);
+        return AtmospherePack.home(key(), fallback, level, pos);
     }
 }

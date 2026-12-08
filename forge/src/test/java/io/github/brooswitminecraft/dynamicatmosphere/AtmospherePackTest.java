@@ -26,6 +26,15 @@ class AtmospherePackTest {
                 .map(AtmospherePack.Rule::family).collect(java.util.stream.Collectors.toSet()));
             var cold = snapshot.rules().stream().filter(r -> r.id().getPath().equals("cold_water")).findFirst().orElseThrow();
             var warm = snapshot.rules().stream().filter(r -> r.id().getPath().equals("warm_water")).findFirst().orElseThrow();
+            assertEquals(10,cold.interval());
+            assertEquals(2,warm.interval());
+            var vapor = snapshot.materials().get("dynamicatmosphere:vapor");
+            assertEquals(128, AtmospherePack.restingHeight(256,vapor.heights(),0.45,-64,319));
+            assertEquals(256, AtmospherePack.restingHeight(256,vapor.heights(),0.5,-64,319));
+            assertEquals(288, AtmospherePack.restingHeight(256,vapor.heights(),0.8,-64,319));
+            assertEquals(127, AtmospherePack.restingHeight(120,vapor.heights(),0.95,0,127));
+            for (var material : snapshot.materials().values())
+                assertTrue(material.heights().getLast().offsetBlocks() > material.heights().getFirst().offsetBlocks());
             assertEquals(1,cold.exchange().units());
             assertEquals(cold.cost(),warm.amount());
             assertTrue(cold.threshold() > warm.exchange().maxFullness());
@@ -54,6 +63,17 @@ class AtmospherePackTest {
             assertNotNull(zombie);
             assertEquals(0,zombie.rate(id -> 0.5));
             assertEquals(1,zombie.rate(id -> 0.51));
+        }
+    }
+
+    @Test void heightBandsAreOptionalAndRejectInvalidRanges() {
+        var empty = JsonParser.parseString("{}").getAsJsonObject();
+        assertEquals(64, AtmospherePack.restingHeight(64,AtmospherePack.heightBands(empty),1,-64,319));
+        for (String rows : List.of("[]","[{}]","[{\"below_temperature\":0.5,\"offset_blocks\":0}]",
+                "[{\"offset_blocks\":2},{\"offset_blocks\":3}]",
+                "[{\"below_temperature\":0.5,\"offset_blocks\":3},{\"offset_blocks\":1}]")) {
+            var json = JsonParser.parseString("{\"temperature_heights\":"+rows+"}").getAsJsonObject();
+            assertThrows(IllegalArgumentException.class,() -> AtmospherePack.heightBands(json));
         }
     }
 

@@ -5,5 +5,6 @@
   "daily_temperature_variation": 0.25,
   "max_temperature": 0.5,
   "min_fullness": 0.6,
-  "cost_on_success": 1
+  "cost_on_success": 1,
+  "check_interval_ticks": 10
 }
