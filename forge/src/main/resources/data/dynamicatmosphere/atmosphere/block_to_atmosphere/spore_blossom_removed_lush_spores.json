@@ -1,0 +1,7 @@
+{
+  "block": "minecraft:spore_blossom",
+  "material": "dynamicatmosphere:lush_spores",
+  "on": "removed",
+  "chance_per_check": 0.65,
+  "amount": 20
+}

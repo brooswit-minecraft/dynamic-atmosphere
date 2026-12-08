@@ -1,0 +1,7 @@
+{
+  "block": "minecraft:amethyst_block",
+  "material": "dynamicatmosphere:amethyst_haze",
+  "on": "removed",
+  "chance_per_check": 0.65,
+  "amount": 18
+}

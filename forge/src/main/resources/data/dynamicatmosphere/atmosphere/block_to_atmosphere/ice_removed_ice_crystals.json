@@ -1,0 +1,7 @@
+{
+  "block": "minecraft:ice",
+  "material": "dynamicatmosphere:ice_crystals",
+  "on": "removed",
+  "chance_per_check": 0.5,
+  "amount": 15
+}

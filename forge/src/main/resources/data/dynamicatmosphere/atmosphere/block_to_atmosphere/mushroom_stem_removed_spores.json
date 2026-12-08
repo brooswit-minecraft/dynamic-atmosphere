@@ -1,0 +1,7 @@
+{
+  "block": "minecraft:mushroom_stem",
+  "material": "dynamicatmosphere:spores",
+  "on": "removed",
+  "chance_per_check": 0.55,
+  "amount": 14
+}

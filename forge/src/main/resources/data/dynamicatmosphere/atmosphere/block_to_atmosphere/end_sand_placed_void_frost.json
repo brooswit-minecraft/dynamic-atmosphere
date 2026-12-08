@@ -1,0 +1,8 @@
+{
+  "block": "dynamicatmosphere:end_sand",
+  "material": "dynamicatmosphere:void_frost",
+  "on": "placed",
+  "chance_per_check": 0.12,
+  "amount": 8,
+  "cooldown_ticks": 200
+}

@@ -1,0 +1,7 @@
+{
+  "block": "minecraft:cherry_leaves",
+  "material": "dynamicatmosphere:cherry_pollen",
+  "on": "removed",
+  "chance_per_check": 0.45,
+  "amount": 14
+}

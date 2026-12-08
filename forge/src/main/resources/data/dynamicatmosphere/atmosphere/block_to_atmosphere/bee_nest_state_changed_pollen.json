@@ -1,0 +1,11 @@
+{
+  "block": "minecraft:bee_nest",
+  "material": "dynamicatmosphere:pollen",
+  "on": "state_changed",
+  "chance_per_check": 0.75,
+  "amount": 18,
+  "state": {
+    "honey_level": "5"
+  },
+  "cooldown_ticks": 200
+}

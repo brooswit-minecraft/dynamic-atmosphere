@@ -1,0 +1,7 @@
+{
+  "block": "minecraft:dripstone_block",
+  "material": "dynamicatmosphere:cave_mist",
+  "on": "removed",
+  "chance_per_check": 0.28,
+  "amount": 14
+}

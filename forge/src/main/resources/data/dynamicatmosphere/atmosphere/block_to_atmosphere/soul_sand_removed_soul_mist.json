@@ -1,0 +1,7 @@
+{
+  "block": "minecraft:soul_sand",
+  "material": "dynamicatmosphere:soul_mist",
+  "on": "removed",
+  "chance_per_check": 0.45,
+  "amount": 14
+}

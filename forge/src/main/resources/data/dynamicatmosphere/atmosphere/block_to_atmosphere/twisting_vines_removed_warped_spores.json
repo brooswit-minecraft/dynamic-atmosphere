@@ -1,0 +1,7 @@
+{
+  "block": "minecraft:twisting_vines",
+  "material": "dynamicatmosphere:warped_spores",
+  "on": "removed",
+  "chance_per_check": 0.5,
+  "amount": 14
+}

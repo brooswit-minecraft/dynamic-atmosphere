@@ -1,0 +1,11 @@
+{
+  "block": "minecraft:vault",
+  "material": "dynamicatmosphere:vault_dust",
+  "on": "state_changed",
+  "chance_per_check": 1,
+  "amount": 28,
+  "state": {
+    "vault_state": "ejecting"
+  },
+  "cooldown_ticks": 100
+}

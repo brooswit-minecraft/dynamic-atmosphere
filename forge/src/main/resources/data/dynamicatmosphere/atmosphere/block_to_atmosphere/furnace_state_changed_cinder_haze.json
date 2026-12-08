@@ -1,0 +1,11 @@
+{
+  "block": "minecraft:furnace",
+  "material": "dynamicatmosphere:cinder_haze",
+  "on": "state_changed",
+  "chance_per_check": 0.75,
+  "amount": 18,
+  "state": {
+    "lit": "true"
+  },
+  "cooldown_ticks": 200
+}

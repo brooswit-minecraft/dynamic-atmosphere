@@ -1,0 +1,7 @@
+{
+  "block": "minecraft:brown_terracotta",
+  "material": "dynamicatmosphere:red_ochre",
+  "on": "removed",
+  "chance_per_check": 0.4,
+  "amount": 16
+}

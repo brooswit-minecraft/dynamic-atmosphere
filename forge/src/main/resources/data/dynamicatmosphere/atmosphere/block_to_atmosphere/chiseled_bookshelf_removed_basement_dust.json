@@ -1,0 +1,7 @@
+{
+  "block": "minecraft:chiseled_bookshelf",
+  "material": "dynamicatmosphere:basement_dust",
+  "on": "removed",
+  "chance_per_check": 0.7,
+  "amount": 16
+}
