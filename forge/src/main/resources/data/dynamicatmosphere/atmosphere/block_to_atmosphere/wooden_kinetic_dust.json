@@ -9,15 +9,15 @@
   "stress_curve": [
     {
       "load": 0,
-      "amount": 0.25
+      "amount": 0.128
     },
     {
       "load": 0.5,
-      "amount": 1.125
+      "amount": 0.576
     },
     {
       "load": 1,
-      "amount": 2
+      "amount": 1.024
     }
   ]
 }

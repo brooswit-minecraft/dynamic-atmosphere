@@ -7,7 +7,7 @@ import java.util.function.Supplier;
 
 /** Independent cell-local villager effect; no query is requested before the cost/chance gates. */
 public final class SmokeVillagerEffect {
-    public static final int COST = 40;
+    public static final int COST = 20;
     public static final double CHANCE = 10.0 / 256;
     public static final int MAX_CANDIDATES = 128;
 

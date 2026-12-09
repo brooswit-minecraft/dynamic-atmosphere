@@ -30,14 +30,15 @@ public final class ForgeAtmosphereStorage {
                         throw new IllegalArgumentException("atmospheric storage requires a chunk");
                     }
                     try {
-                        if (!tag.contains("version", Tag.TAG_INT) || tag.getInt("version") != AtmosphereChunkData.VERSION
+                        if (!tag.contains("version", Tag.TAG_INT) || (tag.getInt("version") != AtmosphereChunkData.VERSION && tag.getInt("version") != 1)
                             || !tag.contains("cell_size", Tag.TAG_INT)
                             || tag.getInt("cell_size") != AtmosphereGridLayout.CELL_SIZE
                             || !tag.contains("cells", Tag.TAG_INT_ARRAY)) {
                             throw new IllegalArgumentException("unsupported atmospheric chunk format");
                         }
                         return new Snapshot(AtmosphereChunkData.decode(chunk.getPos().x, chunk.getPos().z,
-                            chunk.getMinBuildHeight(), chunk.getMaxBuildHeight(), tag.getIntArray("cells")), null);
+                            chunk.getMinBuildHeight(), chunk.getMaxBuildHeight(), tag.getInt("version") == 1 ? AtmosphereGridLayout.fromThousandUnitCells(tag.getIntArray("cells"))
+                                : tag.getIntArray("cells")), null);
                     } catch (IllegalArgumentException exception) {
                         // Preserve unknown/corrupt data verbatim, and refuse to simulate or overwrite it.
                         return new Snapshot(List.of(), tag.copy());

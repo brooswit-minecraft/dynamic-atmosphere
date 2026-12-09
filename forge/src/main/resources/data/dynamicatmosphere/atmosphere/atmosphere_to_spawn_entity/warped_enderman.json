@@ -4,7 +4,7 @@
   "spawn_site": "ground",
   "min_fullness": 0.72,
   "chance_per_check": 0.004,
-  "cost_on_success": 128,
+  "cost_on_success": 66,
   "check_interval_ticks": 540,
   "nearby_limit": 2,
   "nearby_radius": 24,

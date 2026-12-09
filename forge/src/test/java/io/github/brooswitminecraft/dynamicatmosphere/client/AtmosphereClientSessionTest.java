@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class AtmosphereClientSessionTest {
     private static List<AtmosphereClientCache.Update> update(int amount) {
-        return List.of(new AtmosphereClientCache.Update(new AtmosphereClientCache.Cell(-1, 4, 0), amount, 1000));
+        return List.of(new AtmosphereClientCache.Update(new AtmosphereClientCache.Cell(-1, 4, 0), amount / 2, 500));
     }
 
     @Test

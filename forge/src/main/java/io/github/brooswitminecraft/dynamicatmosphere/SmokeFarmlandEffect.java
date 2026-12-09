@@ -5,7 +5,7 @@ import java.util.function.IntPredicate;
 
 /** Independent farmland roll per processed Smoke turn, with bounded cell-local inspection. */
 public final class SmokeFarmlandEffect {
-    public static final int COST = 40;
+    public static final int COST = 20;
     public static final double CHANCE = 10.0 / 128;
     public static final int CELL_SIZE = SmokeGridLayout.CELL_SIZE;
     public static final int MAX_CHECKS = CELL_SIZE * CELL_SIZE * CELL_SIZE;

@@ -57,8 +57,8 @@ final class AtmosphereMomentum {
     private synchronized void accumulate(int index, long now, Vec3 direction, int amount) {
         var previous = cells.get(index);
         var current = previous == null ? Vec3.ZERO : previous.at(now);
-        // At 512 units of sustained flow the remaining gap to full strength halves.
-        double fraction = -Math.expm1(-Math.log(2) * amount / 512.0);
+        // At roughly half a cell of sustained flow the remaining gap to full strength halves.
+        double fraction = -Math.expm1(-Math.log(2) * amount / 262.0);
         cells.put(index, new Cell(index, now, current.lerp(direction, fraction)));
     }
 }

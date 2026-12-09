@@ -3,7 +3,7 @@
   "material": "dynamicatmosphere:snow_haze",
   "game_event": "minecraft:hit_ground",
   "near_block": "minecraft:snow_block",
-  "amount": 12,
+  "amount": 6,
   "chance_per_check": 0.6,
   "cooldown_ticks": 60
 }

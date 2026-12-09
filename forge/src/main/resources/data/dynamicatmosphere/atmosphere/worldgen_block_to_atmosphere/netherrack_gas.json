@@ -2,6 +2,6 @@
   "block": "minecraft:netherrack",
   "material": "dynamicatmosphere:nether_gas",
   "chance_per_check": 0.03,
-  "amount": 48,
+  "amount": 25,
   "placement": "adjacent_air"
 }

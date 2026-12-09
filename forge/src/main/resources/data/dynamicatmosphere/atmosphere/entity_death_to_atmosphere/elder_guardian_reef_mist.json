@@ -1,7 +1,7 @@
 {
   "entity": "minecraft:elder_guardian",
   "material": "dynamicatmosphere:reef_mist",
-  "amount": 72,
+  "amount": 37,
   "chance_per_check": 1,
   "in_water": true
 }

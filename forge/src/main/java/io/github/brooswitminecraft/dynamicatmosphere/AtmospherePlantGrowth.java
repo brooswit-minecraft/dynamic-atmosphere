@@ -5,7 +5,7 @@ import java.util.function.IntPredicate;
 
 /** Shared bounded crop/sapling growth policy for processed Vapor and Exhaust cells. */
 public final class AtmospherePlantGrowth {
-    public static final int COST = 40;
+    public static final int COST = 20;
     public static final double CHANCE = 0.10;
 
     /** Runtime preflight value for callers that gate before invoking {@link #attempt}. */

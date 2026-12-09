@@ -8,11 +8,11 @@ import static org.junit.jupiter.api.Assertions.*;
 class AtmosphereChunkDataTest {
     @Test
     void sparseRoundTripPreservesNegativeCoordinatesAndPressureAmounts() {
-        var cells = List.of(new AtmosphereChunkData.Cell(-1, -16, -5, 1_000_000),
+        var cells = List.of(new AtmosphereChunkData.Cell(-1, -16, -5, 512_000),
             new AtmosphereChunkData.Cell(-4, 79, -8, 1));
         var expected = AtmosphereChunkData.validate(-1, -2, -64, 320, cells);
         assertEquals(expected, AtmosphereChunkData.decode(-1, -2, -64, 320, AtmosphereChunkData.encode(cells)));
-        assertEquals(1_000_001, expected.stream().mapToInt(AtmosphereChunkData.Cell::amount).sum());
+        assertEquals(512_001, expected.stream().mapToInt(AtmosphereChunkData.Cell::amount).sum());
     }
 
     @Test
@@ -47,7 +47,7 @@ class AtmosphereChunkDataTest {
             new AtmosphereChunkData.Cell(0, 80, 0, 1),
             new AtmosphereChunkData.Cell(0, 0, 0, 0),
             new AtmosphereChunkData.Cell(0, 0, 0, -1),
-            new AtmosphereChunkData.Cell(0, 0, 0, 1_000_001))) {
+            new AtmosphereChunkData.Cell(0, 0, 0, 512_001))) {
             assertThrows(IllegalArgumentException.class,
                 () -> AtmosphereChunkData.validate(0, 0, -64, 320, List.of(cell)));
         }

@@ -213,8 +213,8 @@ public final class AtmosphereClientCache {
         if (!wholeWorldAuthoritative) {
             for (Update update : updates) {
                 if (knownAuthoritative.contains(chunk(update.cell())) || cells.containsKey(update.cell())) continue;
-                int material = Math.clamp(update.amount(), 0, 1_000_000);
-                int capacity = Math.clamp(update.capacity(), 0, 1000);
+                int material = Math.clamp(update.amount(), 0, io.github.brooswitminecraft.dynamicatmosphere.AtmosphereGrid.MAX_STORED_AMOUNT);
+                int capacity = Math.clamp(update.capacity(), 0, io.github.brooswitminecraft.dynamicatmosphere.AtmosphereGrid.MAX_AMOUNT);
                 float fullness = capacity == 0 ? 0 : Math.min(1000, material * 1000.0f / capacity);
                 if (material > 0) {
                     put(update.cell(), new Amount(fullness, fullness, tick, material, capacity), true);
@@ -262,8 +262,8 @@ public final class AtmosphereClientCache {
     private void reconcile(Map<Cell, Amount> previous, Iterable<Update> updates) {
         revision++;
         for (Update update : updates) {
-            int material = Math.clamp(update.amount(), 0, 1_000_000);
-            int capacity = Math.clamp(update.capacity(), 0, 1000);
+            int material = Math.clamp(update.amount(), 0, io.github.brooswitminecraft.dynamicatmosphere.AtmosphereGrid.MAX_STORED_AMOUNT);
+            int capacity = Math.clamp(update.capacity(), 0, io.github.brooswitminecraft.dynamicatmosphere.AtmosphereGrid.MAX_AMOUNT);
             float target = capacity == 0 ? 0 : Math.min(1000, material * 1000.0f / capacity);
             Amount old = previous.get(update.cell());
             if (old == null && material == 0) {

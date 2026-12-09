@@ -5,7 +5,7 @@
   "height_variation": 12,
   "scale_blocks": 80,
   "threshold": 0.6,
-  "amount": 165,
+  "amount": 84,
   "layers": 1,
   "biome": "#minecraft:is_badlands"
 }

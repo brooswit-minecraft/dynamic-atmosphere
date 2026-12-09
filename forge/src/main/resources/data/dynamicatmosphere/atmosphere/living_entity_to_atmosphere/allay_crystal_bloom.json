@@ -2,7 +2,7 @@
   "entity": "minecraft:allay",
   "material": "dynamicatmosphere:crystal_bloom",
   "on": "travelling",
-  "amount": 2,
+  "amount": 1,
   "check_interval_ticks": 180,
   "chance_per_check": 0.3,
   "medium": "air",

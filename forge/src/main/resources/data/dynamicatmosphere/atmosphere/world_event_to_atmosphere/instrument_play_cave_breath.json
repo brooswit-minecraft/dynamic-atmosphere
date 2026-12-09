@@ -2,7 +2,7 @@
   "on": "game_event",
   "material": "dynamicatmosphere:cave_breath",
   "game_event": "minecraft:instrument_play",
-  "amount": 10,
+  "amount": 5,
   "chance_per_check": 0.45,
   "cooldown_ticks": 160
 }

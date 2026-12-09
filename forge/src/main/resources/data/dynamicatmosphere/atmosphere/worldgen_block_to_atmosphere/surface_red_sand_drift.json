@@ -8,5 +8,5 @@
   "dimension": "minecraft:overworld",
   "placement": "surface_air",
   "chance_per_check": 0.18,
-  "amount": 45
+  "amount": 23
 }

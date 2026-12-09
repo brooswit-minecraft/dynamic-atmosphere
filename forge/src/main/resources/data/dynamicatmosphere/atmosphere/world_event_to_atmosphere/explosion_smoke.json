@@ -1,5 +1,5 @@
 {
   "material": "dynamicatmosphere:smoke",
   "on": "explosion",
-  "amount": 80
+  "amount": 41
 }

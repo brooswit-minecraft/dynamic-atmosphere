@@ -10,18 +10,32 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DynamicAtmosphereConfigTest {
     @Test
+    void oldServerAmountsMigrateOnceAndKeepCustomTickRates() {
+        var config = com.electronwill.nightconfig.core.Config.inMemory();
+        config.set("configVersion", 1);
+        config.set("smoke.fireEmission", 500);
+        config.set("smoke.lavaEmission", 0);
+        config.set("runtime.syncIntervalTicks", 47);
+        assertTrue(DynamicAtmosphereServerConfig.migrateLegacyUnits(config));
+        assertEquals(256, config.<Integer>get("smoke.fireEmission").intValue());
+        assertEquals(0, config.<Integer>get("smoke.lavaEmission").intValue());
+        assertEquals(47, config.<Integer>get("runtime.syncIntervalTicks").intValue());
+        assertFalse(DynamicAtmosphereServerConfig.migrateLegacyUnits(config));
+    }
+
+    @Test
     void serverSnapshotFallsBackToCurrentDefaultsBeforeConfigLoads() {
         var first = DynamicAtmosphereServerConfig.snapshot();
         var second = DynamicAtmosphereServerConfig.snapshot();
 
         assertSame(first, second);
-        assertEquals(4, first.smoke().lavaEmission());
+        assertEquals(2, first.smoke().lavaEmission());
         assertEquals(1.0, first.smoke().leafRemovalChance());
         assertEquals(10.0 / 128, first.smoke().farmlandConversionChance());
         assertEquals(10.0 / 256, first.smoke().villagerConversionChance());
         assertEquals(10.0 / 64, first.smoke().dissipationChance());
         assertEquals(800, first.runtime().gameplayIntervalTicks());
-        assertEquals(100, first.obsidianPowder().portalBlockEmission());
+        assertEquals(51, first.obsidianPowder().portalBlockEmission());
         assertEquals(256, first.vapor().rainCloudHeight());
         assertEquals(120, first.vapor().netherCloudlineHeight());
         assertEquals(16, first.vapor().endCloudlineBlocksBelowTop());
@@ -33,7 +47,7 @@ class DynamicAtmosphereConfigTest {
         assertEquals(24, first.vapor().highTerrainBlocksAboveSeaLevel());
         assertEquals(200, first.runtime().simulationIntervalTicks());
         assertEquals(300, first.runtime().producerIntervalTicks());
-        assertEquals(1.0, first.integrations().createFanTransportPerRpm());
+        assertEquals(0.512, first.integrations().createFanTransportPerRpm());
         assertEquals(100, first.integrations().createFanIntervalTicks());
         assertEquals(32, first.integrations().maxFanChunksPerTick());
         assertEquals(12.0, first.heavyGas().dissipationFactor());
@@ -49,7 +63,7 @@ class DynamicAtmosphereConfigTest {
         assertEquals(0.90, first.ghastSpawn().minConcentration());
         assertEquals(0.0001, first.ghastSpawn().chance());
         assertEquals(0.20, first.ghastSpawn().materialCost());
-        assertEquals(24, first.zombieFog().deathEmission());
+        assertEquals(12, first.zombieFog().deathEmission());
         assertEquals(0.30, first.zombieFog().spawnConcentrationThreshold());
         assertEquals(2.0, first.zombieFog().spawnMultiplier());
         assertEquals(0.5, first.zombieFog().heatMinBiomeTemperature());
@@ -248,7 +262,7 @@ class DynamicAtmosphereConfigTest {
     @Test
     void glowGasServerConfigDefaultsMatchTheEpicSpec() {
         var snapshot = DynamicAtmosphereServerConfig.snapshot();
-        assertEquals(100, snapshot.glowGas().glowstoneEmission());
+        assertEquals(51, snapshot.glowGas().glowstoneEmission());
         // The renderer reads the client config value, not the engine catalog field: both must
         // agree, or the change is invisible in game (the 0.20.0 smokeOpticalDensity trap).
         assertEquals(io.github.brooswitminecraft.dynamicatmosphere.engine.AtmosphericMaterials.GLOW_GAS
@@ -267,14 +281,14 @@ class DynamicAtmosphereConfigTest {
         // exact same method for their amount, which is what keeps the lava<->fog cycle from
         // draining or flooding lava over repeated round trips -- not a value independently
         // duplicated in two places.
-        assertEquals(15, AtmosphereMaterial.NETHER_FOG.capacityForAirBlocks(1));
+        assertEquals(8, AtmosphereMaterial.NETHER_FOG.capacityForAirBlocks(1));
     }
 
     @Test
     void endSandAndEndOnlyEnderGasServerConfigDefaultsMatchTheEpicSpec() {
         var snapshot = DynamicAtmosphereServerConfig.snapshot();
         // MINECRAFT-1 (B4): End-only Ender Gas (Obsidian Powder) production and condensation.
-        assertEquals(200, snapshot.obsidianPowder().endEmission());
+        assertEquals(102, snapshot.obsidianPowder().endEmission());
         assertEquals(0.10, snapshot.obsidianPowder().endGateChance());
         assertEquals(0.10, snapshot.obsidianPowder().endSandCondensationChance());
         // End Sand's own rise interval -- read by the registered block, not simulation code.

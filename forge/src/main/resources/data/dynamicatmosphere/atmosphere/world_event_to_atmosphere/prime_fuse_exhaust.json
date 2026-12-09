@@ -2,7 +2,7 @@
   "on": "game_event",
   "material": "dynamicatmosphere:exhaust",
   "game_event": "minecraft:prime_fuse",
-  "amount": 12,
+  "amount": 6,
   "chance_per_check": 0.9,
   "cooldown_ticks": 10
 }

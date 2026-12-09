@@ -3,7 +3,7 @@
   "material": "dynamicatmosphere:drowned_silt",
   "game_event": "minecraft:splash",
   "near_block": "minecraft:clay",
-  "amount": 14,
+  "amount": 7,
   "chance_per_check": 0.6,
   "cooldown_ticks": 100
 }

@@ -3,7 +3,7 @@
   "material": "dynamicatmosphere:warped_spores",
   "game_event": "minecraft:hit_ground",
   "near_block": "minecraft:warped_nylium",
-  "amount": 9,
+  "amount": 5,
   "chance_per_check": 0.45,
   "cooldown_ticks": 80
 }

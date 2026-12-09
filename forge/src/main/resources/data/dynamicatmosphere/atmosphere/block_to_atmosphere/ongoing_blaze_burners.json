@@ -5,7 +5,7 @@
   ],
   "material": "dynamicatmosphere:smoke",
   "placement": "above",
-  "amount": 20,
+  "amount": 10,
   "check_interval_ticks": 300,
   "state": {
     "blaze": [

@@ -3,7 +3,7 @@
   "material": "dynamicatmosphere:vault_dust",
   "on": "state_changed",
   "chance_per_check": 1,
-  "amount": 28,
+  "amount": 14,
   "state": {
     "vault_state": "ejecting"
   },

@@ -10,6 +10,6 @@
   ],
   "material": "dynamicatmosphere:dust",
   "chance_per_check": 0.01,
-  "amount": 27,
+  "amount": 14,
   "placement": "adjacent_air"
 }

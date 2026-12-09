@@ -1,6 +1,6 @@
 {
   "entity": "minecraft:hoglin",
   "material": "dynamicatmosphere:crimson_spores",
-  "amount": 18,
+  "amount": 9,
   "chance_per_check": 0.65
 }

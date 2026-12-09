@@ -4,7 +4,7 @@
   "block": "minecraft:snow",
   "min_fullness": 0.35,
   "chance_per_check": 0.06,
-  "cost_on_success": 40,
+  "cost_on_success": 20,
   "check_interval_ticks": 200,
   "max_temperature": 0.5
 }

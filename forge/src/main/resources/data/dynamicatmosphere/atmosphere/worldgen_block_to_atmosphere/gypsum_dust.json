@@ -6,5 +6,5 @@
   ],
   "placement": "adjacent_air",
   "chance_per_check": 0.025,
-  "amount": 48
+  "amount": 25
 }

@@ -1,7 +1,7 @@
 {
   "entity": "minecraft:zombie",
   "material": "dynamicatmosphere:smoke",
-  "amount": 16,
+  "amount": 8,
   "chance_per_check": 0.9,
   "damage_type": "#minecraft:is_fire"
 }

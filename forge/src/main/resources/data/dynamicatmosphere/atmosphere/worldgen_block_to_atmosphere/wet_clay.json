@@ -2,6 +2,6 @@
   "block": "minecraft:clay",
   "material": "dynamicatmosphere:peat_mist",
   "chance_per_check": 0.012,
-  "amount": 30,
+  "amount": 15,
   "placement": "above_air"
 }

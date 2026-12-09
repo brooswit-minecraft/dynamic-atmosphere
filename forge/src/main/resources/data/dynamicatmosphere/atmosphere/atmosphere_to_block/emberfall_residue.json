@@ -4,6 +4,6 @@
   "block": "dynamicatmosphere:ash_layer",
   "min_fullness": 0.32,
   "chance_per_check": 0.07,
-  "cost_on_success": 32,
+  "cost_on_success": 16,
   "check_interval_ticks": 180
 }

@@ -3,7 +3,7 @@
   "material": "dynamicatmosphere:glow_gas",
   "game_event": "minecraft:lightning_strike",
   "near_block": "minecraft:lightning_rod",
-  "amount": 32,
+  "amount": 16,
   "chance_per_check": 1,
   "cooldown_ticks": 40
 }

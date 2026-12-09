@@ -4,7 +4,7 @@
   "block": "minecraft:soul_sand",
   "min_fullness": 0.62,
   "chance_per_check": 0.02,
-  "cost_on_success": 72,
+  "cost_on_success": 37,
   "check_interval_ticks": 320,
   "exposed_to": "air"
 }

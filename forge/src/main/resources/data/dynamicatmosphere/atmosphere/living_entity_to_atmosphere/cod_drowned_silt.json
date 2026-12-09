@@ -2,7 +2,7 @@
   "entity": "minecraft:cod",
   "material": "dynamicatmosphere:drowned_silt",
   "on": "travelling",
-  "amount": 2,
+  "amount": 1,
   "check_interval_ticks": 240,
   "chance_per_check": 0.15,
   "medium": "water",

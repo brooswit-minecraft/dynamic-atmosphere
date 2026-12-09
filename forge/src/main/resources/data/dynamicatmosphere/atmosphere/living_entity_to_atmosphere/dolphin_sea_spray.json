@@ -2,7 +2,7 @@
   "entity": "minecraft:dolphin",
   "material": "dynamicatmosphere:sea_spray",
   "on": "travelling",
-  "amount": 5,
+  "amount": 3,
   "check_interval_ticks": 40,
   "chance_per_check": 0.65,
   "medium": "air",

@@ -1,6 +1,6 @@
 {
   "entity": "minecraft:zoglin",
   "material": "dynamicatmosphere:grave_wisp",
-  "amount": 26,
+  "amount": 13,
   "chance_per_check": 0.85
 }

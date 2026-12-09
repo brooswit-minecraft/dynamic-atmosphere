@@ -3,5 +3,5 @@
   "material": "dynamicatmosphere:basement_dust",
   "on": "removed",
   "chance_per_check": 0.7,
-  "amount": 16
+  "amount": 8
 }

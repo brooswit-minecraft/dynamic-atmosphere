@@ -10,7 +10,7 @@ class AtmosphereClientCacheTest {
     private static final AtmosphereClientCache.Cell B = new AtmosphereClientCache.Cell(0, 4, 0);
 
     private static AtmosphereClientCache.Update update(AtmosphereClientCache.Cell cell, int amount) {
-        return new AtmosphereClientCache.Update(cell, amount, 1000);
+        return new AtmosphereClientCache.Update(cell, amount / 2, 500);
     }
 
     private static void settle(AtmosphereClientCache cache) {
@@ -40,16 +40,16 @@ class AtmosphereClientCacheTest {
         cache.changeDimension("overworld");
         cache.restore(List.of(update(A, 400), update(B, 600)));
         cache.apply("overworld", false, false, List.of(), List.of(update(A, 900)));
-        assertEquals(400, cache.storedAmount(A)); // Restore is not an authoritative snapshot.
+        assertEquals(200, cache.storedAmount(A)); // Restore is not an authoritative snapshot.
         cache.apply("overworld", true, false, List.of(new AtmosphereClientCache.Chunk(-1, 0)), List.of());
-        assertEquals(400, cache.storedAmount(A));
+        assertEquals(200, cache.storedAmount(A));
         cache.apply("overworld", false, true, List.of(), List.of());
         assertEquals(0, cache.storedAmount(A));
-        assertEquals(600, cache.storedAmount(B));
+        assertEquals(300, cache.storedAmount(B));
         settle(cache);
         assertEquals(List.of(update(B, 600)), cache.exportUpdates());
         cache.apply("overworld", true, true, List.of(), List.of()); // Unsubscribe is not erasure.
-        assertEquals(600, cache.storedAmount(B));
+        assertEquals(300, cache.storedAmount(B));
         cache.apply("overworld", false, false, List.of(), List.of(update(B, 0)));
         settle(cache);
         assertTrue(cache.exportUpdates().isEmpty());
@@ -64,10 +64,10 @@ class AtmosphereClientCacheTest {
         assertEquals(250, cache.exportUpdates().getFirst().capacity());
         cache.apply("overworld", true, false, List.of(new AtmosphereClientCache.Chunk(-1, 0)), List.of(update(A, 700)));
         cache.apply("overworld", false, true, List.of(new AtmosphereClientCache.Chunk(0, 0)), List.of(update(B, 800)));
-        assertEquals(700, cache.storedAmount(A));
-        assertEquals(800, cache.storedAmount(B));
+        assertEquals(350, cache.storedAmount(A));
+        assertEquals(400, cache.storedAmount(B));
         cache.restore(List.of(update(A, 100))); // Late disk load cannot overwrite authority.
-        assertEquals(700, cache.storedAmount(A));
+        assertEquals(350, cache.storedAmount(A));
     }
 
     @Test
@@ -106,8 +106,8 @@ class AtmosphereClientCacheTest {
         cache.apply("overworld", true, true, List.of(), List.of());
         cache.apply("overworld", false, false, List.of(), List.of(update(far, 300)));
         assertEquals(0, cache.storedAmount(A));
-        assertEquals(200, cache.storedAmount(B));
-        assertEquals(300, cache.storedAmount(far));
+        assertEquals(100, cache.storedAmount(B));
+        assertEquals(150, cache.storedAmount(far));
         cache.setDetailedView(cell -> true);
         cache.apply("overworld", false, false, List.of(), List.of(update(A, 100)));
         assertEquals(3, cache.size());
@@ -126,15 +126,15 @@ class AtmosphereClientCacheTest {
     }
 
     @Test
-    void storedPressureUsesMillionUnitBoundWhileOpacityStaysNormalized() {
+    void storedPressureUsesStorageBoundWhileOpacityStaysNormalized() {
         var cache = new AtmosphereClientCache();
         cache.changeDimension("overworld");
-        cache.apply("overworld", true, List.of(new AtmosphereClientCache.Update(A, 1_000_000, 500)));
+        cache.apply("overworld", true, List.of(new AtmosphereClientCache.Update(A, 512_000, 500)));
         settle(cache);
-        assertEquals(1_000_000, cache.storedAmount(A));
+        assertEquals(512_000, cache.storedAmount(A));
         assertEquals(1000, cache.visible(0).getFirst().amount());
         cache.apply("overworld", false, List.of(new AtmosphereClientCache.Update(A, Integer.MAX_VALUE, 500)));
-        assertEquals(1_000_000, cache.storedAmount(A));
+        assertEquals(512_000, cache.storedAmount(A));
         cache.apply("overworld", false, List.of(new AtmosphereClientCache.Update(A, 5000, 0)));
         settle(cache);
         assertEquals(5000, cache.storedAmount(A));
@@ -149,13 +149,13 @@ class AtmosphereClientCacheTest {
     void capacityOnlyChangesInterpolateFullnessAndSnapshotsPreserveIt() {
         var cache = new AtmosphereClientCache();
         cache.changeDimension("overworld");
-        cache.apply("overworld", true, List.of(new AtmosphereClientCache.Update(A, 250, 1000)));
+        cache.apply("overworld", true, List.of(new AtmosphereClientCache.Update(A, 125, 500)));
         settle(cache);
-        cache.apply("overworld", false, List.of(new AtmosphereClientCache.Update(A, 250, 500)));
+        cache.apply("overworld", false, List.of(new AtmosphereClientCache.Update(A, 125, 250)));
         assertEquals(250, cache.visible(0).getFirst().amount());
         settle(cache);
         assertEquals(500, cache.visible(0).getFirst().amount());
-        cache.apply("overworld", true, List.of(new AtmosphereClientCache.Update(A, 250, 500)));
+        cache.apply("overworld", true, List.of(new AtmosphereClientCache.Update(A, 125, 250)));
         assertEquals(500, cache.visible(0).getFirst().amount());
     }
 
@@ -169,7 +169,7 @@ class AtmosphereClientCacheTest {
         cache.apply("overworld", false, List.of(new AtmosphereClientCache.Update(A, 500, 0)));
         settle(cache);
         assertTrue(cache.visible(0).isEmpty());
-        cache.apply("overworld", false, List.of(new AtmosphereClientCache.Update(A, 500, 1000)));
+        cache.apply("overworld", false, List.of(new AtmosphereClientCache.Update(A, 250, 500)));
         settle(cache);
         assertEquals(500, cache.visible(0).getFirst().amount());
         cache.apply("overworld", false, List.of(new AtmosphereClientCache.Update(A, 0, 0)));
@@ -319,12 +319,12 @@ class AtmosphereClientCacheTest {
         var chunkA = new AtmosphereClientCache.Chunk(-1, 0); // contains A
         cache.changeDimension("overworld");
         cache.apply("overworld", true, true, List.of(chunkA), List.of(update(A, 900)));
-        assertEquals(900, cache.storedAmount(A));
+        assertEquals(450, cache.storedAmount(A));
         // Disk history for A (its chunk is now authoritative) and B (never declared authoritative,
         // out of view) completes after the snapshot already finished.
         cache.restore(List.of(update(A, 100), update(B, 600)));
-        assertEquals(900, cache.storedAmount(A)); // Live authority for A is never overwritten.
-        assertEquals(600, cache.storedAmount(B)); // The untouched chunk's history still restores.
+        assertEquals(450, cache.storedAmount(A)); // Live authority for A is never overwritten.
+        assertEquals(300, cache.storedAmount(B)); // The untouched chunk's history still restores.
     }
 
     @Test

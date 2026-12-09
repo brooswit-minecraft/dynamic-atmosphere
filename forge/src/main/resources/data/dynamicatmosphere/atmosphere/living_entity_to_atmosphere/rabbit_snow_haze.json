@@ -2,7 +2,7 @@
   "entity": "minecraft:rabbit",
   "material": "dynamicatmosphere:snow_haze",
   "on": "travelling",
-  "amount": 2,
+  "amount": 1,
   "check_interval_ticks": 100,
   "chance_per_check": 0.4,
   "medium": "ground",

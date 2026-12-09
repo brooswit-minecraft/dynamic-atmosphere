@@ -3,7 +3,7 @@
   "material": "dynamicatmosphere:soul_mist",
   "on": "state_changed",
   "chance_per_check": 0.8,
-  "amount": 20,
+  "amount": 10,
   "state": {
     "lit": "true"
   },

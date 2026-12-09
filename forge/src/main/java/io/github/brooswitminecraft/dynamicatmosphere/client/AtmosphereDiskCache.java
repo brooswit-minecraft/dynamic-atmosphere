@@ -10,7 +10,7 @@ import java.util.*;
 
 /** Disposable visual data only. No server simulation state is read from this directory. */
 public final class AtmosphereDiskCache {
-    private static final int MAGIC = 0x44414335;
+    private static final int MAGIC = 0x44414336;
     private static final int MAX_CHUNK_CELLS = 32768;
     private static final int MAX_LOADED_CELLS = 200000;
     private static final long MAX_BYTES = 64L * 1024 * 1024;
@@ -52,7 +52,7 @@ public final class AtmosphereDiskCache {
                         int amount = in.readInt(), capacity = in.readInt();
                         if (AtmosphereGridLayout.chunkCoordinate(cell.x()) != chunkX
                             || AtmosphereGridLayout.chunkCoordinate(cell.z()) != chunkZ
-                            || amount <= 0 || amount > 1000000 || capacity < 0 || capacity > 1000
+                            || amount <= 0 || amount > io.github.brooswitminecraft.dynamicatmosphere.AtmosphereGrid.MAX_STORED_AMOUNT || capacity < 0 || capacity > io.github.brooswitminecraft.dynamicatmosphere.AtmosphereGrid.MAX_AMOUNT
                             || !coordinates.add(cell)) throw new IOException("Invalid visual cache cell");
                         chunk.add(new AtmosphereClientCache.Update(cell, amount, capacity));
                     }

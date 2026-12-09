@@ -5,6 +5,6 @@
   ],
   "material": "dynamicatmosphere:cherry_pollen",
   "chance_per_check": 0.035,
-  "amount": 42,
+  "amount": 22,
   "placement": "adjacent_air"
 }

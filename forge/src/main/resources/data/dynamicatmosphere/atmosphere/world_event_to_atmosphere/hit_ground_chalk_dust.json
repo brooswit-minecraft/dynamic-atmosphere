@@ -3,7 +3,7 @@
   "material": "dynamicatmosphere:chalk_dust",
   "game_event": "minecraft:hit_ground",
   "near_block": "minecraft:calcite",
-  "amount": 10,
+  "amount": 5,
   "chance_per_check": 0.5,
   "cooldown_ticks": 60
 }

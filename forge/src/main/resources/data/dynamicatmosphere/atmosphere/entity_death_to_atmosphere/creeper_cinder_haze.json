@@ -1,7 +1,7 @@
 {
   "entity": "minecraft:creeper",
   "material": "dynamicatmosphere:cinder_haze",
-  "amount": 22,
+  "amount": 11,
   "chance_per_check": 0.9,
   "damage_type": "#minecraft:is_explosion"
 }

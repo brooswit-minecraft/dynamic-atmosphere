@@ -18,7 +18,7 @@ class AtmosphereGridPayloadTest {
     @Test
     void snapshotDataDoesNotClampOverfullOrTrappedMaterial() {
         var planner = new AtmosphereSyncPlanner<String, String>(512);
-        var cells = List.of(new AtmosphereSyncPlanner.Cell(0, 0, 0, 1_000_000, 100),
+        var cells = List.of(new AtmosphereSyncPlanner.Cell(0, 0, 0, 512_000, 100),
             new AtmosphereSyncPlanner.Cell(1, 0, 0, 5000, 0));
         var snapshot = planner.plan("player", "overworld", cells);
         assertEquals(cells, snapshot.getFirst().cells());
@@ -48,7 +48,7 @@ class AtmosphereGridPayloadTest {
             .toList();
         List<AtmosphereGridPayload.Cell> tooManyCells = java.util.stream.IntStream
             .rangeClosed(0, AtmosphereGridPayload.MAX_CELLS_PER_PAYLOAD)
-            .mapToObj(index -> new AtmosphereGridPayload.Cell(index, 0, 0, 1, 1000))
+            .mapToObj(index -> new AtmosphereGridPayload.Cell(index, 0, 0, 1, 512))
             .toList();
 
         assertThrows(IllegalArgumentException.class, () -> new AtmosphereGridPayload(

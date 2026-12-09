@@ -20,8 +20,8 @@ class SmokeGridLayoutTest {
     @Test
     void airCapacityUsesFourCubedVolume() {
         assertEquals(0, SmokeGridLayout.capacityForAirBlocks(0));
-        assertEquals(500, SmokeGridLayout.capacityForAirBlocks(32));
-        assertEquals(1000, SmokeGridLayout.capacityForAirBlocks(64));
+        assertEquals(256, SmokeGridLayout.capacityForAirBlocks(32));
+        assertEquals(512, SmokeGridLayout.capacityForAirBlocks(64));
         assertEquals(200, SmokeGridLayout.nextSimulationTick(0));
         assertEquals(400, SmokeGridLayout.nextSimulationTick(200));
     }

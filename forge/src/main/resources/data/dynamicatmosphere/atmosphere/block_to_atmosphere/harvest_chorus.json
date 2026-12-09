@@ -3,5 +3,5 @@
   "block": "minecraft:chorus_flower",
   "on": "removed",
   "chance_per_check": 0.9,
-  "amount": 32
+  "amount": 16
 }

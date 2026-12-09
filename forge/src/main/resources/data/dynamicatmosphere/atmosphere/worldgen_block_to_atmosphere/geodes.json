@@ -9,6 +9,6 @@
   ],
   "material": "dynamicatmosphere:amethyst_haze",
   "chance_per_check": 0.085,
-  "amount": 48,
+  "amount": 25,
   "placement": "adjacent_air"
 }

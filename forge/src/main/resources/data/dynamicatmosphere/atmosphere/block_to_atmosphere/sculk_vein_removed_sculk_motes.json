@@ -3,5 +3,5 @@
   "material": "dynamicatmosphere:sculk_motes",
   "on": "removed",
   "chance_per_check": 0.5,
-  "amount": 16
+  "amount": 8
 }

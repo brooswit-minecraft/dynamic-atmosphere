@@ -4,7 +4,7 @@
   "block": "minecraft:wheat",
   "min_fullness": 0.5,
   "chance_per_check": 0.06,
-  "cost_on_success": 48,
+  "cost_on_success": 25,
   "check_interval_ticks": 220,
   "increment_property": "age"
 }

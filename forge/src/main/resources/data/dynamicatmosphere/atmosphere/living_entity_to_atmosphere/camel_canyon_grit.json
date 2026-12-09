@@ -2,7 +2,7 @@
   "entity": "minecraft:camel",
   "material": "dynamicatmosphere:canyon_grit",
   "on": "moving",
-  "amount": 5,
+  "amount": 3,
   "check_interval_ticks": 80,
   "chance_per_check": 0.5,
   "medium": "ground",

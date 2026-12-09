@@ -3,5 +3,5 @@
   "block": "minecraft:spruce_leaves",
   "on": "removed",
   "chance_per_check": 0.35,
-  "amount": 14
+  "amount": 7
 }

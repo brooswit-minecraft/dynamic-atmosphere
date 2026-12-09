@@ -1,6 +1,6 @@
 {
   "entity": "minecraft:silverfish",
   "material": "dynamicatmosphere:basement_dust",
-  "amount": 14,
+  "amount": 7,
   "chance_per_check": 0.8
 }

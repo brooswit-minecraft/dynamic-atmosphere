@@ -2,7 +2,7 @@
   "on": "game_event",
   "material": "dynamicatmosphere:sculk_motes",
   "game_event": "minecraft:shriek",
-  "amount": 42,
+  "amount": 22,
   "chance_per_check": 1,
   "cooldown_ticks": 100
 }

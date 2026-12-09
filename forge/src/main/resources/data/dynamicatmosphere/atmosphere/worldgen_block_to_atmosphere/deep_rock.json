@@ -11,7 +11,7 @@
   ],
   "material": "dynamicatmosphere:cave_mist",
   "chance_per_check": 0.095,
-  "amount": 240,
+  "amount": 123,
   "placement": "cave_interior",
   "dimension": "minecraft:overworld"
 }

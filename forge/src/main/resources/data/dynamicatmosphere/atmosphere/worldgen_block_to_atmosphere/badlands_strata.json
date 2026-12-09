@@ -25,6 +25,6 @@
   ],
   "material": "dynamicatmosphere:red_ochre",
   "chance_per_check": 0.017,
-  "amount": 36,
+  "amount": 18,
   "placement": "adjacent_air"
 }

@@ -1,6 +1,6 @@
 {
   "entity": "minecraft:enderman",
   "material": "dynamicatmosphere:chorus_musk",
-  "amount": 32,
+  "amount": 16,
   "chance_per_check": 0.85
 }

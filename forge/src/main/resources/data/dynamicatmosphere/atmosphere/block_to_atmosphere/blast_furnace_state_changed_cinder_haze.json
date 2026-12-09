@@ -3,7 +3,7 @@
   "material": "dynamicatmosphere:cinder_haze",
   "on": "state_changed",
   "chance_per_check": 0.75,
-  "amount": 18,
+  "amount": 9,
   "state": {
     "lit": "true"
   },

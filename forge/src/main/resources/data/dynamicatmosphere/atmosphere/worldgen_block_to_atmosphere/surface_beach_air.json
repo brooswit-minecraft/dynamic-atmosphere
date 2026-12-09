@@ -7,6 +7,6 @@
   "dimension": "minecraft:overworld",
   "placement": "surface_air",
   "chance_per_check": 0.14,
-  "amount": 40,
+  "amount": 20,
   "biome": "#minecraft:is_beach"
 }

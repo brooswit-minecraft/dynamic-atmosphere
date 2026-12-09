@@ -1,6 +1,6 @@
 {
   "entity": "minecraft:endermite",
   "material": "dynamicatmosphere:void_gas",
-  "amount": 16,
+  "amount": 8,
   "chance_per_check": 0.75
 }

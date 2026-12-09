@@ -1,6 +1,6 @@
 {
   "entity": "minecraft:wither",
   "material": "dynamicatmosphere:soul_mist",
-  "amount": 96,
+  "amount": 49,
   "chance_per_check": 1
 }

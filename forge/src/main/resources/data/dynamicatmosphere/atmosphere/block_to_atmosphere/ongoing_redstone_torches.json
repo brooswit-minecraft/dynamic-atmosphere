@@ -6,7 +6,7 @@
   ],
   "material": "dynamicatmosphere:smoke",
   "placement": "above",
-  "amount": 2,
+  "amount": 1,
   "check_interval_ticks": 300,
   "state": {
     "lit": true

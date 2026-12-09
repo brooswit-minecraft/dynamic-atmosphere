@@ -4,7 +4,7 @@
   "block": "minecraft:brown_mushroom",
   "min_fullness": 0.45,
   "chance_per_check": 0.055,
-  "cost_on_success": 48,
+  "cost_on_success": 25,
   "check_interval_ticks": 220,
   "support_block": "minecraft:podzol"
 }

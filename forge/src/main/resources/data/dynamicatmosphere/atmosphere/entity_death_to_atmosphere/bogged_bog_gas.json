@@ -1,6 +1,6 @@
 {
   "entity": "minecraft:bogged",
   "material": "dynamicatmosphere:bog_gas",
-  "amount": 26,
+  "amount": 13,
   "chance_per_check": 0.85
 }

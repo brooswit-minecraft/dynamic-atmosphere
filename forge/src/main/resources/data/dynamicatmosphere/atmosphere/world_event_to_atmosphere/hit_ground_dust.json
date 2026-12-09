@@ -3,7 +3,7 @@
   "material": "dynamicatmosphere:dust",
   "game_event": "minecraft:hit_ground",
   "near_block": "minecraft:sand",
-  "amount": 10,
+  "amount": 5,
   "chance_per_check": 0.5,
   "cooldown_ticks": 60
 }

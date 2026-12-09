@@ -17,7 +17,7 @@ class ForgeMaterialStorageStaleVersionTest {
     @Test
     void oldVersionAndCellSizeIsDiscardedAsEmptyEvenWithAWellFormedCellsArray() {
         CompoundTag staleTag = new CompoundTag();
-        staleTag.putInt("version", MaterialChunkData.VERSION - 1);
+        staleTag.putInt("version", 1);
         staleTag.putInt("cell_size", MATERIAL.cellSize());
         staleTag.put("cells", new IntArrayTag(new int[] {1, 1, 1, 10}));
 

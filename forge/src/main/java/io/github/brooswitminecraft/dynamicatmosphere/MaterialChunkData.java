@@ -13,7 +13,7 @@ import java.util.Map;
 /** Pure sparse chunk format shared by post-Smoke atmospheric materials. */
 public final class MaterialChunkData {
     /** Bumped when the uniform 4x4x4 cell size replaced per-material sizes; old chunks are discarded, not reinterpreted. */
-    public static final int VERSION = 2;
+    public static final int VERSION = 3;
     private static final int INTS_PER_CELL = 4;
 
     public record Cell(int x, int y, int z, int amount) { }
@@ -31,7 +31,8 @@ public final class MaterialChunkData {
         }
         try {
             return new StoredMaterial(decode(material, chunkX, chunkZ, minBlockY, maxBlockY,
-                materialTag.getIntArray("cells")), null);
+                materialTag.getInt("version") == 2 ? AtmosphereGridLayout.fromThousandUnitCells(materialTag.getIntArray("cells"))
+                    : materialTag.getIntArray("cells")), null);
         } catch (IllegalArgumentException exception) {
             return new StoredMaterial(List.of(), materialTag.copy());
         }
@@ -40,7 +41,7 @@ public final class MaterialChunkData {
     /** Checked before "cells" is even looked at, so a version/cell_size mismatch never counts as corrupt. */
     private static boolean isStaleVersion(AtmosphereMaterial material, CompoundTag materialTag) {
         return !materialTag.contains("version", Tag.TAG_INT)
-            || materialTag.getInt("version") != VERSION
+            || (materialTag.getInt("version") != VERSION && materialTag.getInt("version") != 2)
             || !materialTag.contains("cell_size", Tag.TAG_INT)
             || materialTag.getInt("cell_size") != material.cellSize();
     }

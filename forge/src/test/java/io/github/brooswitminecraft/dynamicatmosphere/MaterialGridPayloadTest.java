@@ -16,7 +16,7 @@ class MaterialGridPayloadTest {
         var payload = new MaterialGridPayload(AtmosphereMaterial.DUST,
             ResourceLocation.withDefaultNamespace("overworld"), UUID.randomUUID(), true, true,
             List.of(new MaterialGridPayload.Chunk(-1, 2)),
-            List.of(new MaterialGridPayload.Cell(-1, 32, 16, 500, 750)));
+            List.of(new MaterialGridPayload.Cell(-1, 32, 16, 500, 384)));
 
         assertEquals(AtmosphereMaterial.DUST, payload.material());
         assertEquals(-1, payload.authoritativeChunks().getFirst().x());
@@ -31,6 +31,6 @@ class MaterialGridPayloadTest {
             AtmosphereMaterial.OBSIDIAN_POWDER, ResourceLocation.withDefaultNamespace("overworld"),
             UUID.randomUUID(), false, false, chunks, List.of()));
         assertThrows(IllegalArgumentException.class,
-            () -> new MaterialGridPayload.Cell(0, 0, 0, -1, 1000));
+            () -> new MaterialGridPayload.Cell(0, 0, 0, -1, 512));
     }
 }

@@ -2,7 +2,7 @@
   "entity": "minecraft:skeleton",
   "material": "dynamicatmosphere:ash",
   "on": "tick",
-  "amount": 3,
+  "amount": 2,
   "check_interval_ticks": 80,
   "chance_per_check": 0.45,
   "trait": "burning"

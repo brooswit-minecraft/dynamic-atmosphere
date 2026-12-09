@@ -7,26 +7,26 @@ class SmokeDissipationTest {
     @Test
     void successfulRollClearsResidueButCapsLargeAmounts() {
         assertEquals(1, SmokeDissipation.amount(1, () -> 0));
-        assertEquals(39, SmokeDissipation.amount(39, () -> 0));
-        assertEquals(40, SmokeDissipation.amount(40, () -> 0));
-        assertEquals(40, SmokeDissipation.amount(1_000_000, () -> 0));
+        assertEquals(19, SmokeDissipation.amount(19, () -> 0));
+        assertEquals(20, SmokeDissipation.amount(20, () -> 0));
+        assertEquals(20, SmokeDissipation.amount(1_000_000, () -> 0));
     }
 
     @Test
     void chanceHasExactBoostedBoundary() {
-        assertEquals(40, SmokeDissipation.amount(40, () -> Math.nextDown(10.0 / 64)));
+        assertEquals(20, SmokeDissipation.amount(20, () -> Math.nextDown(10.0 / 64)));
         for (double roll : new double[]{10.0 / 64, 0.5, 1, Double.NaN, -1}) {
-            assertEquals(0, SmokeDissipation.amount(40, () -> roll));
+            assertEquals(0, SmokeDissipation.amount(20, () -> roll));
         }
     }
 
     @Test
     void defaultIsTenTimesOriginalAndOverloadAcceptsConfiguredChance() {
         assertEquals(10.0 / 64, SmokeDissipation.CHANCE);
-        assertEquals(40, SmokeDissipation.amount(40, 0.25, () -> Math.nextDown(0.25)));
-        assertEquals(0, SmokeDissipation.amount(40, 0.25, () -> 0.25));
-        assertEquals(7, SmokeDissipation.amount(40, 1.0, 7, () -> 0));
-        assertThrows(IllegalArgumentException.class, () -> SmokeDissipation.amount(40, Double.NaN, () -> 0));
+        assertEquals(20, SmokeDissipation.amount(20, 0.25, () -> Math.nextDown(0.25)));
+        assertEquals(0, SmokeDissipation.amount(20, 0.25, () -> 0.25));
+        assertEquals(7, SmokeDissipation.amount(20, 1.0, 7, () -> 0));
+        assertThrows(IllegalArgumentException.class, () -> SmokeDissipation.amount(20, Double.NaN, () -> 0));
     }
 
     @Test

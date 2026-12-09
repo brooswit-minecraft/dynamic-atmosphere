@@ -2,7 +2,7 @@
   "block": "minecraft:water",
   "material": "dynamicatmosphere:sea_spray",
   "chance_per_check": 0.075,
-  "amount": 42,
+  "amount": 22,
   "placement": "above_air",
   "biome": "#minecraft:is_ocean"
 }

@@ -4,7 +4,7 @@
   "block": "minecraft:coarse_dirt",
   "min_fullness": 0.57,
   "chance_per_check": 0.02,
-  "cost_on_success": 60,
+  "cost_on_success": 31,
   "check_interval_ticks": 300,
   "exposed_to": "air"
 }

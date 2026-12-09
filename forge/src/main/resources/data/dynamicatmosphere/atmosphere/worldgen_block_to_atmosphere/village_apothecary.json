@@ -6,5 +6,5 @@
   "material": "dynamicatmosphere:lush_spores",
   "placement": "adjacent_air",
   "chance_per_check": 0.15,
-  "amount": 30
+  "amount": 15
 }

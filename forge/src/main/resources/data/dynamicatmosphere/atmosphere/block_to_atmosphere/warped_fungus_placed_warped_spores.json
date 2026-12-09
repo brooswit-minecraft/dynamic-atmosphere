@@ -3,6 +3,6 @@
   "material": "dynamicatmosphere:warped_spores",
   "on": "placed",
   "chance_per_check": 0.35,
-  "amount": 8,
+  "amount": 4,
   "cooldown_ticks": 100
 }

@@ -820,14 +820,14 @@ class PortalTransferSinkTest {
         public Optional<AtmosphereMaterialState> state(net.minecraft.server.level.ServerLevel level,
                                                          AtmosphereMaterial material, BlockPos pos) {
             if (unavailable.contains(pos)) return Optional.empty();
-            return Optional.of(new AtmosphereMaterialState(amountAt(pos), capacity.getOrDefault(pos, 1000)));
+            return Optional.of(new AtmosphereMaterialState(amountAt(pos), capacity.getOrDefault(pos, 512)));
         }
 
         @Override
         public boolean emit(net.minecraft.server.level.ServerLevel level, AtmosphereMaterial material, BlockPos pos, int amount) {
             emitCalls++;
             int current = amountAt(pos);
-            int headroom = Math.max(0, capacity.getOrDefault(pos, 1000) - current);
+            int headroom = Math.max(0, capacity.getOrDefault(pos, 512) - current);
             amounts.put(pos, current + Math.min(amount, headroom));
             return true;
         }
@@ -847,20 +847,20 @@ class PortalTransferSinkTest {
     void transferOnlyMovesWhatTheDestinationActuallyAcceptsOnAPartialClampedEmit() {
         var source = new BlockPos(0, 64, 0);
         var destination = new BlockPos(1000, 64, 0);
-        var grid = new FakeGrid().put(source, 100, 1000).put(destination, 990, 1000);
+        var grid = new FakeGrid().put(source, 100, 512).put(destination, 502, 512);
         var sink = PortalTransferSink.createForTest(grid);
         sink.transfer(null, source, null, destination, AtmosphereMaterial.NETHER_GAS, 64);
         // Only 10 units of headroom existed at the destination; only that much is ever debited
         // from the source, even though 64 were planned -- conservation holds (100+990 == 90+1000).
         assertEquals(90, grid.amountAt(source));
-        assertEquals(1000, grid.amountAt(destination));
+        assertEquals(512, grid.amountAt(destination));
     }
 
     @Test
     void transferRollsBackTheDestinationWhenTheSourceDebitFails() {
         var source = new BlockPos(0, 64, 0);
         var destination = new BlockPos(1000, 64, 0);
-        var grid = new FakeGrid().put(source, 100, 1000).put(destination, 0, 1000).failConsumeAt(source);
+        var grid = new FakeGrid().put(source, 100, 512).put(destination, 0, 512).failConsumeAt(source);
         var sink = PortalTransferSink.createForTest(grid);
         sink.transfer(null, source, null, destination, AtmosphereMaterial.NETHER_GAS, 64);
         // The source debit was made to fail; the destination's accepted amount must be rolled
@@ -873,7 +873,7 @@ class PortalTransferSinkTest {
     void transferPreservesBothTotalsWhenTheDestinationIsUnavailable() {
         var source = new BlockPos(0, 64, 0);
         var destination = new BlockPos(1000, 64, 0);
-        var grid = new FakeGrid().put(source, 100, 1000).markUnavailable(destination);
+        var grid = new FakeGrid().put(source, 100, 512).markUnavailable(destination);
         var sink = PortalTransferSink.createForTest(grid);
         sink.transfer(null, source, null, destination, AtmosphereMaterial.NETHER_GAS, 64);
         assertEquals(100, grid.amountAt(source));

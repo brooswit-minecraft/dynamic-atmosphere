@@ -1,7 +1,7 @@
 {
   "entity": "minecraft:goat",
   "material": "dynamicatmosphere:canyon_grit",
-  "amount": 16,
+  "amount": 8,
   "chance_per_check": 0.75,
   "damage_type": "#minecraft:is_fall"
 }

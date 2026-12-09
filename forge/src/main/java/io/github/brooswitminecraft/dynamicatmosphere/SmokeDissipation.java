@@ -8,7 +8,7 @@ import java.util.function.DoubleSupplier;
  * reduced chance.
  */
 public final class SmokeDissipation {
-    public static final int MAX_LOSS = 40;
+    public static final int MAX_LOSS = 20;
     public static final double CHANCE = 10.0 / 64;
 
     /**

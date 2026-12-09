@@ -44,7 +44,7 @@ class NetherGasGameplayTest {
     void inactiveCellNeverInvokesTheTargetsSupplier() {
         var calls = new int[1];
         Supplier<Iterable<FakeTarget>> supplier = () -> { calls[0]++; return List.of(); };
-        run(Optional.of(new AtmosphereMaterialState(0, 1000)), supplier,
+        run(Optional.of(new AtmosphereMaterialState(0, 500)), supplier,
             t -> t.alive, t -> { }, t -> { });
         run(Optional.empty(), supplier, t -> t.alive, t -> { }, t -> { });
         assertEquals(0, calls[0], "an ineligible or absent cell must never issue the entity query");
@@ -53,7 +53,7 @@ class NetherGasGameplayTest {
     @Test
     void activeCellInvokesTheTargetsSupplierExactlyOnce() {
         var calls = new int[1];
-        run(Optional.of(new AtmosphereMaterialState(500, 1000)), () -> { calls[0]++; return List.<FakeTarget>of(); },
+        run(Optional.of(new AtmosphereMaterialState(250, 500)), () -> { calls[0]++; return List.<FakeTarget>of(); },
             t -> t.alive, t -> { }, t -> { });
         assertEquals(1, calls[0]);
     }
@@ -63,7 +63,7 @@ class NetherGasGameplayTest {
         var alive1 = new FakeTarget(true);
         var alive2 = new FakeTarget(true);
         var dead = new FakeTarget(false);
-        run(Optional.of(new AtmosphereMaterialState(500, 1000)), () -> List.of(alive1, dead, alive2),
+        run(Optional.of(new AtmosphereMaterialState(250, 500)), () -> List.of(alive1, dead, alive2),
             t -> t.alive, t -> t.appliedMild = true, t -> t.appliedDangerous = true);
 
         assertTrue(alive1.appliedMild);
@@ -77,7 +77,7 @@ class NetherGasGameplayTest {
     @Test
     void mildOnlyFullnessNeverAppliesTheDangerousEffect() {
         var target = new FakeTarget(true);
-        run(Optional.of(new AtmosphereMaterialState(100, 1000)), () -> List.of(target),
+        run(Optional.of(new AtmosphereMaterialState(50, 500)), () -> List.of(target),
             t -> t.alive, t -> t.appliedMild = true, t -> t.appliedDangerous = true);
         assertTrue(target.appliedMild);
         assertFalse(target.appliedDangerous);

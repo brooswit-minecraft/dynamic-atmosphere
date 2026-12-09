@@ -2,7 +2,7 @@
   "material": "dynamicatmosphere:drowned_silt",
   "entity": "minecraft:squid",
   "on": "moving",
-  "amount": 3,
+  "amount": 2,
   "check_interval_ticks": 100,
   "chance_per_check": 0.15
 }

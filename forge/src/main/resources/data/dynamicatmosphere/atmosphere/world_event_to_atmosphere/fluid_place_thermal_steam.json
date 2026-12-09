@@ -3,7 +3,7 @@
   "material": "dynamicatmosphere:thermal_steam",
   "game_event": "minecraft:fluid_place",
   "dimension": "minecraft:the_nether",
-  "amount": 12,
+  "amount": 6,
   "chance_per_check": 0.5,
   "cooldown_ticks": 80
 }

@@ -2,7 +2,7 @@
   "material": "dynamicatmosphere:cave_breath",
   "entity": "minecraft:bat",
   "on": "moving",
-  "amount": 2,
+  "amount": 1,
   "check_interval_ticks": 100,
   "chance_per_check": 0.15
 }

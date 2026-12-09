@@ -3,7 +3,7 @@
   "material": "dynamicatmosphere:crystal_bloom",
   "game_event": "minecraft:note_block_play",
   "near_block": "minecraft:amethyst_block",
-  "amount": 8,
+  "amount": 4,
   "chance_per_check": 0.45,
   "cooldown_ticks": 120
 }

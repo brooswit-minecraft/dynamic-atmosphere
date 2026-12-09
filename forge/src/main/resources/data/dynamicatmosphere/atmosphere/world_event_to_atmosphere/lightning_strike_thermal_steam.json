@@ -3,7 +3,7 @@
   "material": "dynamicatmosphere:thermal_steam",
   "game_event": "minecraft:lightning_strike",
   "near_block": "minecraft:water",
-  "amount": 48,
+  "amount": 25,
   "chance_per_check": 1,
   "cooldown_ticks": 40
 }

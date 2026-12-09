@@ -3,7 +3,7 @@
   "material": "dynamicatmosphere:chorus_musk",
   "game_event": "minecraft:teleport",
   "dimension": "minecraft:the_end",
-  "amount": 18,
+  "amount": 9,
   "chance_per_check": 0.7,
   "cooldown_ticks": 60
 }

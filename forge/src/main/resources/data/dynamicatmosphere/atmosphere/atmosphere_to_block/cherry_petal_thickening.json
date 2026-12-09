@@ -4,7 +4,7 @@
   "block": "minecraft:pink_petals",
   "min_fullness": 0.48,
   "chance_per_check": 0.055,
-  "cost_on_success": 40,
+  "cost_on_success": 20,
   "check_interval_ticks": 220,
   "increment_property": "flower_amount"
 }

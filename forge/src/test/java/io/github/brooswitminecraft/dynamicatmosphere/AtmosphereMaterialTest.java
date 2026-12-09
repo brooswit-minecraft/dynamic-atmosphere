@@ -44,16 +44,16 @@ class AtmosphereMaterialTest {
     void capacityScalesToTheSharedSixtyFourBlockCellVolume() {
         for (var material : AtmosphereMaterial.values()) {
             assertEquals(0, material.capacityForAirBlocks(0));
-            assertEquals(15, material.capacityForAirBlocks(1));
-            assertEquals(500, material.capacityForAirBlocks(32));
-            assertEquals(1000, material.capacityForAirBlocks(64));
+            assertEquals(8, material.capacityForAirBlocks(1));
+            assertEquals(256, material.capacityForAirBlocks(32));
+            assertEquals(512, material.capacityForAirBlocks(64));
         }
     }
 
     @Test
     void immutableStateUsesStrictHalfFullRule() {
-        assertFalse(new AtmosphereMaterialState(500, 1000).moreThanHalfFull());
-        assertTrue(new AtmosphereMaterialState(501, 1000).moreThanHalfFull());
+        assertFalse(new AtmosphereMaterialState(256, 512).moreThanHalfFull());
+        assertTrue(new AtmosphereMaterialState(257, 512).moreThanHalfFull());
         assertFalse(new AtmosphereMaterialState(1, 0).moreThanHalfFull());
     }
 }

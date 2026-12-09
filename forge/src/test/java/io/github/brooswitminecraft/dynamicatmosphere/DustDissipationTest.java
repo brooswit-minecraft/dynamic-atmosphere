@@ -9,18 +9,18 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 class DustDissipationTest {
     @Test
-    void successfulRollConsumesRemainingDustUpToForty() {
+    void successfulRollConsumesRemainingDustUpToTwenty() {
         assertEquals(1, DustDissipation.amount(1, () -> 0));
-        assertEquals(39, DustDissipation.amount(39, () -> 0));
-        assertEquals(40, DustDissipation.amount(40, () -> 0));
-        assertEquals(40, DustDissipation.amount(1_000_000, () -> 0));
+        assertEquals(19, DustDissipation.amount(19, () -> 0));
+        assertEquals(20, DustDissipation.amount(20, () -> 0));
+        assertEquals(20, DustDissipation.amount(1_000_000, () -> 0));
     }
 
     @Test
     void chanceHasExactIndependentOneIn64Boundary() {
-        assertEquals(40, DustDissipation.amount(40, () -> Math.nextDown(1.0 / 64)));
+        assertEquals(20, DustDissipation.amount(20, () -> Math.nextDown(1.0 / 64)));
         for (double roll : new double[]{1.0 / 64, 0.5, 1, Double.NaN, -1}) {
-            assertEquals(0, DustDissipation.amount(40, () -> roll));
+            assertEquals(0, DustDissipation.amount(20, () -> roll));
         }
     }
 

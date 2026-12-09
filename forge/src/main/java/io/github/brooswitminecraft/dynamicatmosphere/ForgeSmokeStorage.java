@@ -33,16 +33,17 @@ public final class ForgeSmokeStorage {
                         if (tag.getInt("version") == 1 && tag.getInt("cell_size") == 8
                             && tag.contains("cells", Tag.TAG_INT_ARRAY)) {
                             return new Snapshot(SmokeChunkData.migrateLegacy(chunk.getPos().x, chunk.getPos().z,
-                                chunk.getMinBuildHeight(), chunk.getMaxBuildHeight(), tag.getIntArray("cells")), null, true);
+                                chunk.getMinBuildHeight(), chunk.getMaxBuildHeight(), AtmosphereGridLayout.fromThousandUnitCells(tag.getIntArray("cells"))), null, true);
                         }
-                        if (!tag.contains("version", Tag.TAG_INT) || tag.getInt("version") != SmokeChunkData.VERSION
+                        if (!tag.contains("version", Tag.TAG_INT) || (tag.getInt("version") != SmokeChunkData.VERSION && tag.getInt("version") != 2)
                             || !tag.contains("cell_size", Tag.TAG_INT)
                             || tag.getInt("cell_size") != SmokeGridLayout.CELL_SIZE
                             || !tag.contains("cells", Tag.TAG_INT_ARRAY)) {
                             throw new IllegalArgumentException("unsupported smoke chunk format");
                         }
                         return new Snapshot(SmokeChunkData.decode(chunk.getPos().x, chunk.getPos().z,
-                            chunk.getMinBuildHeight(), chunk.getMaxBuildHeight(), tag.getIntArray("cells")), null, false);
+                            chunk.getMinBuildHeight(), chunk.getMaxBuildHeight(), tag.getInt("version") == 2 ? AtmosphereGridLayout.fromThousandUnitCells(tag.getIntArray("cells"))
+                                : tag.getIntArray("cells")), null, tag.getInt("version") == 2);
                     } catch (IllegalArgumentException exception) {
                         return new Snapshot(List.of(), tag.copy(), false);
                     }
