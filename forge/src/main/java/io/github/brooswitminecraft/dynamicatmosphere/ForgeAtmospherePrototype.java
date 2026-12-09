@@ -18,6 +18,7 @@ import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -296,9 +297,57 @@ final class ForgeAtmospherePrototype {
             }
             packRules.chunk(entry.getKey(),true);
         }
+        observeMomentum(grid, AtmosphereGrid.CELL_SIZE);
+        observeMomentum(smokeGrid, SmokeGridLayout.CELL_SIZE);
+        materialGrids.forEach((material, target) -> observeMomentum(target, material.cellSize()));
         grid.observeMembership((key,addedCell) -> packRules.cell("dynamicatmosphere:vapor",key,addedCell));
         smokeGrid.observeMembership((key,addedCell) -> packRules.cell("dynamicatmosphere:smoke",key,addedCell));
         materialGrids.forEach((m,g) -> g.observeMembership((key,addedCell) -> packRules.cell(m.key(),key,addedCell)));
+    }
+
+    private void observeMomentum(AtmosphereGrid<ResourceKey<Level>> target, int size) {
+        target.observeFlow(new AtmosphereGrid.Flow<>() {
+            private ChunkState state(AtmosphereGrid.CellKey<ResourceKey<Level>> key) {
+                return chunks.get(new ChunkKey(key.dimension(), (key.x() * size) >> 4, (key.z() * size) >> 4));
+            }
+
+            private int index(AtmosphereGrid.CellKey<ResourceKey<Level>> key) {
+                int center = size / 2;
+                return AtmosphereMomentum.index(key.x() * size + center, key.y() * size + center, key.z() * size + center);
+            }
+
+            public Vec3 current(AtmosphereGrid.CellKey<ResourceKey<Level>> key) {
+                var owner = state(key);
+                return owner == null ? Vec3.ZERO : AtmosphereMomentum.current(owner.chunk, index(key));
+            }
+
+            public void moved(AtmosphereGrid.CellKey<ResourceKey<Level>> from,
+                              AtmosphereGrid.CellKey<ResourceKey<Level>> to, int amount) {
+                var direction = new Vec3(to.x() - from.x(), to.y() - from.y(), to.z() - from.z()).normalize();
+                var source = state(from);
+                var destination = state(to);
+                int a = index(from), b = index(to);
+                if (source != null) AtmosphereMomentum.add(source.chunk, a, direction, amount);
+                if (destination != null && (source != destination || a != b))
+                    AtmosphereMomentum.add(destination.chunk, b, direction, amount);
+            }
+        });
+    }
+
+    void onMomentumEntityTick(net.neoforged.neoforge.event.tick.EntityTickEvent.Post event) {
+        var entity = event.getEntity();
+        if (!(entity.level() instanceof ServerLevel level) || entity.isRemoved() || entity.isSpectator() || entity.isPassenger()) return;
+        var pos = entity.blockPosition();
+        var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
+        if (chunk == null) return;
+        var current = AtmosphereMomentum.current(chunk, AtmosphereMomentum.index(pos.getX(), pos.getY(), pos.getZ()));
+        if (current.lengthSqr() < 1.0e-8) return;
+        // Ease velocity along the current up to its local speed, preserving perpendicular motion.
+        double along = entity.getDeltaMovement().dot(current) / current.lengthSqr();
+        if (along >= 0.35) return;
+        entity.setDeltaMovement(entity.getDeltaMovement().add(current.scale(Math.min(0.012, 0.35 - along))));
+        entity.hasImpulse = true;
+        if (entity instanceof ServerPlayer) entity.hurtMarked = true;
     }
 
     boolean vaporRainAt(ServerLevel level, BlockPos center, List<VaporRain.Rule> rules) {
@@ -1892,6 +1941,8 @@ final class ForgeAtmospherePrototype {
                 if (edgeMoved == 0) continue;
                 target.set(neighbors.get(i), amounts[i] - exchange.pulled()[i] + exchange.pushed()[i],
                     serverTicks, capacities[i]);
+                target.recordTransfer(neighbors.get(i), source, exchange.pulled()[i]);
+                target.recordTransfer(source, neighbors.get(i), exchange.pushed()[i]);
                 moved += edgeMoved;
                 fanTransfers++;
             }
@@ -2742,6 +2793,7 @@ final class ForgeAtmospherePrototype {
         if (moved <= 0) return;
         target.set(source, sourceCell.amount() - moved, serverTicks, capacityAt.applyAsInt(source));
         target.set(destination, destinationAmount + moved, serverTicks, destinationCapacity);
+        target.recordTransfer(source, destination, moved);
     }
 
     boolean readyForGeneration(ChunkKey key, LevelChunk chunk) {

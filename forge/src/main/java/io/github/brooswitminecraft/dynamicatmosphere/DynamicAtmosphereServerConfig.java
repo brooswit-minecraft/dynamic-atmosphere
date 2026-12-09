@@ -23,6 +23,8 @@ public final class DynamicAtmosphereServerConfig {
     private static final IntOption FULL_SNAPSHOT_INTERVAL;
     private static final IntOption SIMULATION_INTERVAL;
     private static final IntOption PRODUCER_INTERVAL;
+    private static final IntOption MOMENTUM_HALF_LIFE;
+    static int momentumHalfLife() { return MOMENTUM_HALF_LIFE.get(); }
     private static final DoubleOption VAPOR_HOME_BIAS;
     private static final IntOption CHUNK_IMPORTS;
     private static final IntOption PRODUCER_CHUNKS;
@@ -200,6 +202,9 @@ public final class DynamicAtmosphereServerConfig {
         MAX_SYNC_OPERATIONS_PER_TICK = integer(builder, "maxSyncOperationsPerPlayerPerTick", 4096, 1, 1_000_000);
         builder.pop();
 
+        builder.push("momentum");
+        MOMENTUM_HALF_LIFE = integer(builder, "halfLifeTicks", 24000, 1, Integer.MAX_VALUE);
+        builder.pop();
         builder.push("verticalMovement");
         // MINECRAFT-1 (B1): a thin cell drifts toward its material's preferred resting height
         // ("home"); a dense cell sinks. See PreferredHeightDrift for the exact formula.

@@ -59,6 +59,18 @@ public final class AtmosphereGrid<D> {
         membership = listener;
         for (var key : cells.keySet()) listener.accept(key, true);
     }
+    interface Flow<D> {
+        net.minecraft.world.phys.Vec3 current(CellKey<D> source);
+        void moved(CellKey<D> source, CellKey<D> destination, int amount);
+    }
+
+    private Flow<D> flow;
+    void observeFlow(Flow<D> listener) { flow = listener; }
+
+    void recordTransfer(CellKey<D> source, CellKey<D> destination, int amount) {
+        if (flow != null && amount > 0) flow.moved(source, destination, amount);
+    }
+
     private long nextSequence;
     private final Map<CellKey<D>, Long> lastGameplayTick = new HashMap<>();
 
@@ -284,6 +296,7 @@ public final class AtmosphereGrid<D> {
 
             putCell(destination.key, destination.amount + source.amount, destinationCapacity,
                 destination.lastEmissionTick, tick);
+            recordTransfer(sourceKey, destination.key, source.amount);
             moved += source.amount;
             remove(sourceKey);
         }
@@ -469,20 +482,23 @@ public final class AtmosphereGrid<D> {
                 frame.deficits = new int[neighborhoodSize];
             }
             int[] deficits = frame.deficits;
+            var current = flow == null ? null : flow.current(sourceKey);
             int totalDeficit = 0;
+            double totalWeight = 0;
             for (int index = 1; index < neighborhoodSize; index++) {
                 CellKey<D> neighbor = neighborhood.get(index);
                 int neighborAmount = amountSnapshot.getOrDefault(neighbor, 0);
                 int target = weightedTarget(totalAmount, capacities.get(index), totalCapacity);
                 deficits[index] = Math.max(0, target - neighborAmount);
                 totalDeficit += deficits[index];
+                totalWeight += deficits[index] * flowWeight(current, sourceKey, neighbor);
             }
             // Share a limited source proportionally; fixed face order must not favor X over Z.
             // Integer remainders stay at the source rather than favoring the first neighbor.
             int outgoing = Math.min(available, totalDeficit);
             for (int index = 1; index < neighborhoodSize && outgoing > 0; index++) {
                 CellKey<D> neighbor = neighborhood.get(index);
-                int transfer = (int) ((long) outgoing * deficits[index] / totalDeficit);
+                int transfer = (int) (outgoing * (deficits[index] * flowWeight(current, sourceKey, neighbor)) / totalWeight);
                 if (transfer > 0) {
                     proposals.put(new TransferEdge<>(sourceKey, neighbor), transfer);
                     incoming.merge(neighbor, transfer, Integer::sum);
@@ -501,6 +517,7 @@ public final class AtmosphereGrid<D> {
                 - amountSnapshot.getOrDefault(edge.destination, 0));
             int accepted = (int) ((long) proposal.getValue() * Math.min(spare, requested) / requested);
             if (accepted > 0) {
+                recordTransfer(edge.source, edge.destination, accepted);
                 deltas.merge(edge.source, -accepted, Integer::sum);
                 deltas.merge(edge.destination, accepted, Integer::sum);
             }
@@ -515,6 +532,12 @@ public final class AtmosphereGrid<D> {
         }
         applyDeltas(deltas, tick, capacityAt);
         return moved;
+    }
+
+    private static <D> double flowWeight(net.minecraft.world.phys.Vec3 current, CellKey<D> from, CellKey<D> to) {
+        if (current == null) return 1;
+        double along = current.x * (to.x - from.x) + current.y * (to.y - from.y) + current.z * (to.z - from.z);
+        return 1 + 0.75 * along;
     }
 
     private SpreadResult<D> redistributeOverflowInternal(
@@ -584,6 +607,7 @@ public final class AtmosphereGrid<D> {
                 if (transfer > 0) {
                     putCell(candidate, candidateAmount + transfer, capacity, tick, tick);
                     scheduleIfAbsent(candidate, nextSimulationTick.applyAsLong(tick));
+                    recordTransfer(sourceKey, candidate, transfer);
                     remaining -= transfer;
                     moved += transfer;
                 }
