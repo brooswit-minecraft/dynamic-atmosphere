@@ -1,0 +1,10 @@
+{
+  "blocks": [
+    "minecraft:sea_lantern"
+  ],
+  "dimension": "minecraft:overworld",
+  "material": "dynamicatmosphere:glow_gas",
+  "placement": "adjacent_water",
+  "chance_per_check": 0.08,
+  "amount": 12
+}

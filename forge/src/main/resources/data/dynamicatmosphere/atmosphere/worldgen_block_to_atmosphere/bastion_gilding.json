@@ -1,0 +1,10 @@
+{
+  "blocks": [
+    "minecraft:gilded_blackstone"
+  ],
+  "dimension": "minecraft:the_nether",
+  "material": "dynamicatmosphere:brimstone",
+  "placement": "adjacent_air",
+  "chance_per_check": 0.12,
+  "amount": 16
+}

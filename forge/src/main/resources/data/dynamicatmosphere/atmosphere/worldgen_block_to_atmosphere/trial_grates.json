@@ -1,0 +1,13 @@
+{
+  "blocks": [
+    "minecraft:waxed_copper_grate",
+    "minecraft:waxed_exposed_copper_grate",
+    "minecraft:waxed_weathered_copper_grate",
+    "minecraft:waxed_oxidized_copper_grate"
+  ],
+  "dimension": "minecraft:overworld",
+  "material": "dynamicatmosphere:vault_dust",
+  "placement": "adjacent_air",
+  "chance_per_check": 0.025,
+  "amount": 10
+}

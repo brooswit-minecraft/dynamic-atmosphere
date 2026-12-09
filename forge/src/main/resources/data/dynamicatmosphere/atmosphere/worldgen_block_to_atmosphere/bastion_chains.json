@@ -1,0 +1,10 @@
+{
+  "blocks": [
+    "minecraft:chain"
+  ],
+  "dimension": "minecraft:the_nether",
+  "material": "dynamicatmosphere:ash",
+  "placement": "adjacent_air",
+  "chance_per_check": 0.04,
+  "amount": 10
+}

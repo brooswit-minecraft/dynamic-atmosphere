@@ -1,0 +1,10 @@
+{
+  "blocks": [
+    "minecraft:hay_block"
+  ],
+  "dimension": "minecraft:overworld",
+  "material": "dynamicatmosphere:dandelion_down",
+  "placement": "above_air",
+  "chance_per_check": 0.06,
+  "amount": 10
+}

@@ -22,8 +22,8 @@ class AtmospherePackTest {
                 net.minecraft.server.packs.PackType.SERVER_DATA, List.of(pack))) {
             var snapshot = new AtmospherePack(null).prepare(manager,net.minecraft.util.profiling.InactiveProfiler.INSTANCE);
             assertEquals(65, snapshot.materials().size());
-            assertEquals(90, snapshot.worldgen().size());
-            var silt = snapshot.worldgen().stream().filter(r -> r.material().equals("dynamicatmosphere:drowned_silt"))
+            assertEquals(119, snapshot.worldgen().size());
+            var silt = snapshot.worldgen().stream().filter(r -> r.material().equals("dynamicatmosphere:drowned_silt") && r.blocks().contains(net.minecraft.resources.ResourceLocation.withDefaultNamespace("mossy_stone_bricks")))
                 .findFirst().orElseThrow();
             assertEquals(AtmospherePack.SeedPlacement.ADJACENT_WATER, silt.placement());
             var fume = snapshot.worldgen().stream().filter(r -> r.material().equals("dynamicatmosphere:basalt_fume"))

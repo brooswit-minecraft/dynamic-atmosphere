@@ -1,0 +1,11 @@
+{
+  "blocks": [
+    "minecraft:blast_furnace",
+    "minecraft:smithing_table"
+  ],
+  "dimension": "minecraft:overworld",
+  "material": "dynamicatmosphere:coal_dust",
+  "placement": "adjacent_air",
+  "chance_per_check": 0.18,
+  "amount": 12
+}

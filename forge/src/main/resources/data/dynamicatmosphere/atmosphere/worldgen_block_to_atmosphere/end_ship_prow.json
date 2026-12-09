@@ -1,0 +1,11 @@
+{
+  "blocks": [
+    "minecraft:dragon_head",
+    "minecraft:dragon_wall_head"
+  ],
+  "dimension": "minecraft:the_end",
+  "material": "dynamicatmosphere:void_frost",
+  "placement": "adjacent_air",
+  "chance_per_check": 0.75,
+  "amount": 22
+}

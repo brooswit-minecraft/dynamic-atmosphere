@@ -1,0 +1,12 @@
+{
+  "blocks": [
+    "minecraft:candle",
+    "minecraft:soul_lantern"
+  ],
+  "dimension": "minecraft:overworld",
+  "material": "dynamicatmosphere:grave_wisp",
+  "placement": "adjacent_air",
+  "chance_per_check": 0.07,
+  "amount": 12,
+  "max_y": -30
+}

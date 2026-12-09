@@ -1,0 +1,10 @@
+{
+  "blocks": [
+    "minecraft:grindstone"
+  ],
+  "dimension": "minecraft:overworld",
+  "material": "dynamicatmosphere:chalk_dust",
+  "placement": "adjacent_air",
+  "chance_per_check": 0.22,
+  "amount": 12
+}
