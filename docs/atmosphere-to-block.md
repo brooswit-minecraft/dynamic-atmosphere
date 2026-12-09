@@ -91,3 +91,20 @@ A cold avalanche cloud can build up a snow layer that is already on the ground. 
 | crystal_bloom | small_amethyst_bud → medium_amethyst_bud | 0.65 | 2% | 96 | 360 | copy_properties=true |
 | crystal_bloom | medium_amethyst_bud → large_amethyst_bud | 0.65 | 2% | 96 | 360 | copy_properties=true |
 | crystal_bloom | large_amethyst_bud → amethyst_cluster | 0.65 | 2% | 96 | 360 | copy_properties=true |
+
+## Vapor condensation
+
+The shipped `cold_water.json` rolls once per scheduled check. A successful placement converts one vapor unit into one finite water unit. Condensation samples the center of the cell before spending vapor. Temperature follows the biome and time of day. Humidity uses the biome's downfall value. Altitude is relative to the dimension's sea level.
+
+At half fullness, temperature 0.5, sea level, and biome downfall 0.5 the probability is `base_chance`. Each factor shifts the log odds, so density and height can compensate for warmth, and thin or warm air can still condense.
+
+```text
+score = log(base_chance / (1 - base_chance))
+      + fullness_weight * (fullness - 0.5)
+      + cooling_weight  * (0.5 - local_temperature)
+      + altitude_weight * (blocks_above_sea_level / 64)
+      + humidity_weight * (biome_downfall - 0.5)
+probability = chance_per_check / (1 + exp(-score))
+```
+
+Set a weight to zero to disregard that factor. The optional outer `chance_per_check` multiplier defaults to 1. Packs can continue using fixed temperature and fullness limits on fluid rules without a `condensation_chance` object. The 10-tick interval is the earliest opportunity, subject to the scheduler's work budget.

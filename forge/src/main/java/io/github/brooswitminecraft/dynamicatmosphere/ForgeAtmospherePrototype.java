@@ -383,8 +383,13 @@ final class ForgeAtmospherePrototype {
         int cost = Math.max(rule.cost(),(int)Math.round(rule.capacityCost()*capacity));
         if (capacity<=0 || (double)cell.amount()/capacity < rule.threshold() || cell.amount()<cost) return;
         if (rule.exchange()!=null && (double)cell.amount()/capacity > rule.exchange().maxFullness()) return;
-        if (rule.chance()<1 && level.random.nextDouble()>=rule.chance()) return;
         var origin = new BlockPos(key.x()*4,key.y()*4,key.z()*4);
+        double chance = rule.chance();
+        var exchange = rule.exchange();
+        if (exchange != null && exchange.condensation() != null) {
+            chance *= exchange.condensation().at(level,origin.offset(2,2,2),(double)cell.amount()/capacity,exchange.dailyVariation());
+        }
+        if (chance < 1 && level.random.nextDouble() >= chance) return;
         if (cost>0) target.set(key,cell.amount()-cost,serverTicks,capacity);
         boolean waterExchange = rule.exchange()!=null && target==grid && rule.target().toString().equals("minecraft:water");
         if (waterExchange) condensationChecks++;
