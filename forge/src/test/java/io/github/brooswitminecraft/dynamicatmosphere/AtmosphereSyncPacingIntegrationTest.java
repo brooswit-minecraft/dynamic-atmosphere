@@ -34,35 +34,31 @@ class AtmosphereSyncPacingIntegrationTest {
         return update.authoritativeChunks().size() + update.cells().size();
     }
 
-    /** Mirrors {@code ForgeAtmospherePrototype.splitAtmosphereUpdate} for this test's Update type. */
-    private static List<AtmosphereSyncPlanner.Update<String>> split(
-        AtmosphereSyncPlanner.Update<String> update, int maxWeight
-    ) {
-        List<AtmosphereSyncPlanner.Chunk> chunks = update.authoritativeChunks();
-        List<AtmosphereSyncPlanner.Cell> cells = update.cells();
-        if (chunks.size() + cells.size() <= maxWeight) return List.of(update);
-        var pieces = new ArrayList<AtmosphereSyncPlanner.Update<String>>();
-        int chunkIndex = 0;
-        int cellIndex = 0;
-        while (chunkIndex < chunks.size() || cellIndex < cells.size()) {
-            int allowance = maxWeight;
-            int chunkEnd = Math.min(chunks.size(), chunkIndex + allowance);
-            allowance -= chunkEnd - chunkIndex;
-            int cellEnd = Math.min(cells.size(), cellIndex + allowance);
-            boolean first = pieces.isEmpty();
-            boolean last = chunkEnd == chunks.size() && cellEnd == cells.size();
-            pieces.add(new AtmosphereSyncPlanner.Update<>(update.dimension(), first && update.reset(),
-                last && update.snapshotEnd(), chunks.subList(chunkIndex, chunkEnd), cells.subList(cellIndex, cellEnd)));
-            chunkIndex = chunkEnd;
-            cellIndex = cellEnd;
-        }
-        return pieces;
-    }
-
     private static PacedSyncQueue<String, AtmosphereSyncPlanner.Update<String>> newQueue() {
         return new PacedSyncQueue<>(
             AtmosphereSyncPacingIntegrationTest::weight, AtmosphereSyncPlanner.Update::reset,
-            AtmosphereSyncPacingIntegrationTest::split);
+            ForgeAtmospherePrototype::splitAtmosphereUpdate);
+    }
+
+    @Test
+    void oneOperationLeftKeepsTheNextTicksPacketTogetherAcrossChannels() {
+        var cells = IntStream.range(0, 255)
+            .mapToObj(x -> new AtmosphereSyncPlanner.Cell(x, 0, 0, 1, 1)).toList();
+        var queue = newQueue();
+        queue.enqueue("p", List.of(new AtmosphereSyncPlanner.Update<>("dim", true, true, List.of(PSEUDO_CHUNK), cells)));
+        assertEquals(List.of(new AtmosphereSyncPlanner.Update<>("dim", true, false, List.of(PSEUDO_CHUNK), List.of())),
+            queue.drain("p", 1));
+        assertEquals(List.of(new AtmosphereSyncPlanner.Update<>("dim", false, true, List.of(), cells)),
+            queue.drain("p", 255));
+
+        var smokeCells = IntStream.range(0, 255)
+            .mapToObj(x -> new SmokeSyncPlanner.Cell(x, 0, 0, 1, 1)).toList();
+        var chunks = List.of(new SmokeSyncPlanner.Chunk(0, 0));
+        var smoke = new SmokeSyncPlanner.Update<>("dim", true, true, chunks, smokeCells);
+        assertEquals(List.of(
+            new SmokeSyncPlanner.Update<>("dim", true, false, chunks, List.of()),
+            new SmokeSyncPlanner.Update<>("dim", false, true, List.of(), smokeCells)),
+            ForgeAtmospherePrototype.splitSmokeUpdate(smoke, 1));
     }
 
     /**
