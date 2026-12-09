@@ -1,5 +1,7 @@
 package io.github.brooswitminecraft.dynamicatmosphere.client;
 
+import net.minecraft.world.phys.AABB;
+
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -35,6 +37,7 @@ final class AtmosphereLodHierarchy {
         final int x, y, z, level;
         final int baseCellSize;
         private final Volume[] children;
+        private AABB bounds;
         private Signal signal;
         private int count;
         private double target;
@@ -54,6 +57,15 @@ final class AtmosphereLodHierarchy {
         double blockX() { return (double) x * baseCellSize; }
         double blockY() { return (double) y * baseCellSize; }
         double blockZ() { return (double) z * baseCellSize; }
+
+        AABB bounds() {
+            if (bounds == null) {
+                double minX = blockX(), minY = blockY(), minZ = blockZ();
+                int edge = size();
+                bounds = new AABB(minX, minY, minZ, minX + edge, minY + edge, minZ + edge);
+            }
+            return bounds;
+        }
 
         double weightedLeafChance(java.util.function.ToDoubleFunction<Volume> sample) {
             if (target <= 0) return 0;
