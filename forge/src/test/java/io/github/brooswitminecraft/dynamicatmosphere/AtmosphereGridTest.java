@@ -17,6 +17,42 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AtmosphereGridTest {
     @Test
+    void everyFlatSlotIsDistinctAndPartialChunkUnloadPreservesOtherCells() {
+        var grid = new AtmosphereGrid<String>();
+        for (int y = -16; y < 0; y++)
+            for (int z = 0; z < 16; z++)
+                for (int x = 0; x <= 16; x++)
+                    grid.set(key(x, y, z), 1 + x + 17 * (z + 16 * (y + 16)), 0, 512);
+        // A Minecraft chunk covers four atmosphere cells horizontally.
+        grid.retain(cell -> cell.key().x() >= 4 || cell.key().z() >= 4);
+        for (int y = -16; y < 0; y++) {
+            for (int z = 0; z < 16; z++) {
+                for (int x = 0; x <= 16; x++) {
+                    var cell = grid.get(key(x, y, z));
+                    if (x < 4 && z < 4) assertNull(cell);
+                    else assertEquals(1 + x + 17 * (z + 16 * (y + 16)), cell.amount());
+                }
+            }
+        }
+    }
+
+    @Test
+    void removalAndReinsertionJoinTheEndOfTheDueTickQueue() {
+        var grid = new AtmosphereGrid<String>(tick -> tick + 1);
+        var a = key(15, -1, 0);
+        var b = key(16, -1, 0);
+        grid.set(a, 100, 0, 512);
+        grid.set(b, 100, 0, 512);
+        grid.remove(a);
+        grid.set(a, 200, 0, 512);
+        var order = new ArrayList<AtmosphereGrid.CellKey<String>>();
+        grid.spread(1, key -> 512, order::add, key -> true, (from, to) -> false);
+        assertEquals(List.of(b, a), order);
+        assertFalse(grid.hasDueWork(1));
+        assertTrue(grid.hasDueWork(2));
+    }
+
+    @Test
     void sectionStorageSeparatesDimensionsAndReleasesEmptySections() {
         var grid = new AtmosphereGrid<String>();
         var a = key(-1, -1, -1);

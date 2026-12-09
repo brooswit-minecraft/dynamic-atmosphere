@@ -699,10 +699,10 @@ final class ForgeAtmospherePrototype {
         int syncIntervalTicks = tuning().runtime().syncIntervalTicks();
         if (serverTicks % syncIntervalTicks == 0) {
             syncAllPlayers(server, serverTicks, syncIntervalTicks, tuning().runtime().fullSnapshotIntervalTicks());
+            flushDirtyChunks();
+            flushSmokeDirtyChunks();
+            flushMaterialDirtyChunks();
         }
-        flushDirtyChunks();
-        flushSmokeDirtyChunks();
-        flushMaterialDirtyChunks();
     }
 
     void onChunkLoad(ChunkEvent.Load event) {
@@ -1514,6 +1514,7 @@ final class ForgeAtmospherePrototype {
     }
 
     private void advanceSimulation(MinecraftServer server) {
+        if (!grid.hasDueWork(serverTicks)) return;
         var capacities = new HashMap<AtmosphereGrid.CellKey<ResourceKey<Level>>, Integer>();
         ToIntFunction<AtmosphereGrid.CellKey<ResourceKey<Level>>> capacityAt = key ->
             capacities.computeIfAbsent(key, candidate -> capacityAt(server.getLevel(candidate.dimension()), candidate));
@@ -1599,6 +1600,7 @@ final class ForgeAtmospherePrototype {
     }
 
     private void advanceSmokeSimulation(MinecraftServer server) {
+        if (!smokeGrid.hasDueWork(serverTicks)) return;
         var capacities = new HashMap<AtmosphereGrid.CellKey<ResourceKey<Level>>, Integer>();
         ToIntFunction<AtmosphereGrid.CellKey<ResourceKey<Level>>> capacityAt = key ->
             capacities.computeIfAbsent(key,
@@ -1634,11 +1636,12 @@ final class ForgeAtmospherePrototype {
 
     private void advanceMaterialSimulations(MinecraftServer server) {
         for (AtmosphereMaterial material : AtmosphereMaterial.values()) {
+            var materialGrid = materialGrids.get(material);
+            if (!materialGrid.hasDueWork(serverTicks)) continue;
             var capacities = new HashMap<AtmosphereGrid.CellKey<ResourceKey<Level>>, Integer>();
             ToIntFunction<AtmosphereGrid.CellKey<ResourceKey<Level>>> capacityAt = key ->
                 capacities.computeIfAbsent(key,
                     candidate -> materialCapacityAt(server.getLevel(candidate.dimension()), material, candidate));
-            AtmosphereGrid<ResourceKey<Level>> materialGrid = materialGrids.get(material);
             BiPredicate<AtmosphereGrid.CellKey<ResourceKey<Level>>,
                 AtmosphereGrid.CellKey<ResourceKey<Level>>> canTransfer =
                     (source, destination) -> canMaterialTransferDown(server, material, source, destination);
