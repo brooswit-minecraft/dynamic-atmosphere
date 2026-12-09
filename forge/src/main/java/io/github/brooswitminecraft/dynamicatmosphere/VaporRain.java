@@ -1,0 +1,91 @@
+package io.github.brooswitminecraft.dynamicatmosphere;
+
+import java.util.BitSet;
+import java.util.List;
+import java.util.WeakHashMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
+
+/** Rain starts at the lower face of a vapor cell that meets its condensation rule's rain threshold. */
+public final class VaporRain {
+    public record Rule(CondensationChance curve, double dailyVariation, double multiplier, int cost, double costFraction) {
+        static final StreamCodec<RegistryFriendlyByteBuf,Rule> CODEC = StreamCodec.of((buf,r) -> {
+            var c = r.curve;
+            buf.writeDouble(c.baseLogOdds()); buf.writeDouble(c.fullnessWeight()); buf.writeDouble(c.coolingWeight());
+            buf.writeDouble(c.altitudeWeight()); buf.writeDouble(c.humidityWeight()); buf.writeDouble(c.rainThreshold());
+            buf.writeDouble(r.dailyVariation); buf.writeDouble(r.multiplier); buf.writeVarInt(r.cost); buf.writeDouble(r.costFraction);
+        },buf -> new Rule(new CondensationChance(buf.readDouble(),buf.readDouble(),buf.readDouble(),
+            buf.readDouble(),buf.readDouble(),buf.readDouble()),buf.readDouble(),buf.readDouble(),buf.readVarInt(),buf.readDouble()));
+    }
+
+    public interface Source {
+        boolean rains(Level level, BlockPos center, List<Rule> rules);
+    }
+
+    private static List<Rule> serverRules = List.of();
+    private static List<Rule> clientRules = List.of();
+    private static Source clientSource = (level,center,rules) -> false;
+    private static final ThreadLocal<WeakHashMap<Level,Columns>> CACHES = ThreadLocal.withInitial(WeakHashMap::new);
+    static final int STEP = AtmosphereGridLayout.CELL_SIZE;
+
+    private static final class Columns {
+        long tick = Long.MIN_VALUE;
+        List<Rule> rules;
+        final Long2ObjectOpenHashMap<BitSet> data = new Long2ObjectOpenHashMap<>();
+    }
+
+    static void configure(AtmospherePack.Snapshot pack) {
+        serverRules = pack.rules().stream()
+            .filter(r -> r.family() == AtmospherePack.Family.ATMOSPHERE_TO_BLOCK && r.material().equals("dynamicatmosphere:vapor")
+                && r.target().toString().equals("minecraft:water") && r.exchange() != null && r.exchange().condensation() != null
+                && Double.isFinite(r.exchange().condensation().rainThreshold()))
+            .map(r -> new Rule(r.exchange().condensation(),r.exchange().dailyVariation(),r.chance(),r.cost(),r.capacityCost())).toList();
+    }
+
+    static List<Rule> rules() { return serverRules; }
+    public static void clientRules(List<Rule> rules) { clientRules = List.copyOf(rules); }
+    public static void clientSource(Source source) { clientSource = source; }
+
+    public static boolean qualifies(Level level, BlockPos center, int amount, int capacity, List<Rule> rules) {
+        if (amount <= 0 || capacity <= 0) return false;
+        for (var r : rules) {
+            if (amount < Math.max(r.cost,Math.round(r.costFraction*capacity))) continue;
+            double chance = r.multiplier*r.curve.at(level,center,(double)amount/capacity,r.dailyVariation);
+            if (chance > 0 && chance >= r.curve.rainThreshold()) return true;
+        }
+        return false;
+    }
+
+    static BitSet layers(Level level, int x, int z) {
+        var rules = level.isClientSide ? clientRules : serverRules;
+        var cache = CACHES.get().computeIfAbsent(level, ignored -> new Columns());
+        if (cache.tick != level.getGameTime() || cache.rules != rules) {
+            cache.data.clear();
+            cache.tick = level.getGameTime();
+            cache.rules = rules;
+        }
+        int cx = Math.floorDiv(x,STEP), cz = Math.floorDiv(z,STEP);
+        long key = ChunkPos.asLong(cx,cz);
+        var bits = cache.data.get(key);
+        if (bits != null) return bits;
+        bits = new BitSet();
+        if (!rules.isEmpty() && !level.dimensionType().ultraWarm()) {
+            var pos = new BlockPos.MutableBlockPos();
+            for (int dy=0; dy<level.getHeight(); dy+=STEP) {
+                pos.set(cx*STEP+STEP/2,level.getMinBuildHeight()+dy+STEP/2,cz*STEP+STEP/2);
+                boolean wet = level instanceof ServerLevel server
+                    ? DynamicAtmosphereMod.vaporRainAt(server,pos,rules) : clientSource.rains(level,pos,rules);
+                if (wet) bits.set(dy/STEP);
+            }
+        }
+        cache.data.put(key,bits);
+        return bits;
+    }
+
+    private VaporRain() {}
+}

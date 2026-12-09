@@ -10,6 +10,7 @@
     "fullness_weight": 5.5,
     "cooling_weight": 2.8,
     "altitude_weight": 0.45,
-    "humidity_weight": 0.8
+    "humidity_weight": 0.8,
+    "rain_threshold": 0.5
   }
 }

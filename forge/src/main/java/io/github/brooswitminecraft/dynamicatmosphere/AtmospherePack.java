@@ -265,7 +265,7 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
     }
     static void sync(OnDatapackSyncEvent event) {
         var payload = new MaterialPalettePayload(current.materials().values().stream()
-            .map(m -> new MaterialPalettePayload.Entry(m.id(),m.color(),m.density())).toList());
+            .map(m -> new MaterialPalettePayload.Entry(m.id(),m.color(),m.density())).toList(),VaporRain.rules());
         if (event.getPlayer() != null) PacketDistributor.sendToPlayer(event.getPlayer(),payload);
         else for (var player : event.getPlayerList().getPlayers()) PacketDistributor.sendToPlayer(player,payload);
     }

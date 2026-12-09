@@ -171,6 +171,9 @@ class AtmospherePackTest {
             assertEquals(1,cold.exchange().units());
             assertEquals(cold.cost(),warm.amount());
             var chance = cold.exchange().condensation();
+            assertEquals(.5, chance.rainThreshold());
+            assertTrue(chance.probability(.69,.5,82,.5) >= chance.rainThreshold());
+            assertTrue(chance.probability(.30,.5,82,.5) < chance.rainThreshold());
             double baseline = chance.probability(.5,.5,0,.5);
             assertEquals(.22,baseline,1e-9);
             assertTrue(chance.probability(.2,1.0,0,.1) > 0);

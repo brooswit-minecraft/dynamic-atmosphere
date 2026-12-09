@@ -39,18 +39,24 @@ final class WaterRainRenderer extends RenderStateShard {
             for (int z=center.getZ()-radius; z<=center.getZ()+radius; z++) {
                 var chunk = level.getChunkSource().getChunkNow(x >> 4,z >> 4);
                 if (chunk == null) continue;
-                int top = Math.min(high,chunk.getHeight(Heightmap.Types.WORLD_SURFACE,x & 15,z & 15));
+                var layers = WaterRain.cloudLayers(chunk,x,z);
+                int highestCloud = layers.length() == 0 ? level.getMinBuildHeight()-1
+                    : level.getMinBuildHeight()+(layers.length()-1)*4;
+                int top = Math.min(high,Math.max(highestCloud,chunk.getHeight(Heightmap.Types.WORLD_SURFACE,x & 15,z & 15)));
                 if (top < low) continue;
                 boolean wet = WaterRain.at(chunk,probe.set(x,top,z));
                 int ceiling = top+1;
                 for (int y=top; y>=low; y--) {
                     var section = chunk.getSection(chunk.getSectionIndex(y));
-                    if (section.hasOnlyAir()) {
-                        y &= ~15;
+                    boolean cloudBase = (y & 3) == 0 && layers.get((y-level.getMinBuildHeight()) >> 2);
+                    var state = section.getBlockState(x & 15,y & 15,z & 15);
+                    if (state.isAir()) {
+                        if (cloudBase && !wet) {
+                            wet = true;
+                            ceiling = y;
+                        }
                         continue;
                     }
-                    var state = section.getBlockState(x & 15,y & 15,z & 15);
-                    if (state.isAir()) continue;
                     if (wet && ceiling > y+1) spans.add(new Span(x,z,y+1,ceiling));
                     wet = state.is(Blocks.WATER);
                     ceiling = y;

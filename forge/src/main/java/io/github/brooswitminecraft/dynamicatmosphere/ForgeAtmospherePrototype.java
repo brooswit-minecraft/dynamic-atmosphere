@@ -250,6 +250,7 @@ final class ForgeAtmospherePrototype {
         added.removeAll(materialGrids.keySet());
         AtmosphereMaterial.activate(List.copyOf(active));
         AtmospherePack.current = snapshot;
+        VaporRain.configure(snapshot);
         for (Map<AtmosphereMaterial, ?> map : List.<Map<AtmosphereMaterial, ?>>of(materialGrids,
             materialSyncPlanners, materialSyncQueues, pendingMaterialFullSnapshot, materialChunkCellCaches,
             materialProducerHooks, materialProducerSchedules, nextMaterialProducerTicks, materialHookProgress))
@@ -298,6 +299,12 @@ final class ForgeAtmospherePrototype {
         grid.observeMembership((key,addedCell) -> packRules.cell("dynamicatmosphere:vapor",key,addedCell));
         smokeGrid.observeMembership((key,addedCell) -> packRules.cell("dynamicatmosphere:smoke",key,addedCell));
         materialGrids.forEach((m,g) -> g.observeMembership((key,addedCell) -> packRules.cell(m.key(),key,addedCell)));
+    }
+
+    boolean vaporRainAt(ServerLevel level, BlockPos center, List<VaporRain.Rule> rules) {
+        var key = cellKey(level,center);
+        var cell = grid.get(key);
+        return cell != null && VaporRain.qualifies(level,center,cell.amount(),capacityAt(level,key),rules);
     }
 
     double fullness(ServerLevel level, BlockPos pos, String material) {

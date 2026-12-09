@@ -370,6 +370,13 @@ public final class AtmosphereClientCache {
         return cells.size();
     }
 
+    boolean rains(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos center,
+                  java.util.List<io.github.brooswitminecraft.dynamicatmosphere.VaporRain.Rule> rules) {
+        var amount = cells.get(new Cell(center.getX() >> 2,center.getY() >> 2,center.getZ() >> 2));
+        return amount != null && io.github.brooswitminecraft.dynamicatmosphere.VaporRain.qualifies(
+            level,center,amount.material(),amount.capacity(),rules);
+    }
+
     int storedAmount(Cell cell) {
         Amount amount = cells.get(cell);
         return amount == null ? 0 : amount.material();
