@@ -357,6 +357,43 @@ class AtmosphereClientCacheTest {
     }
 
     @Test
+    void rainCandidatesTrackRestoresFadesEvictionsAndSnapshots() {
+        var cache = new AtmosphereClientCache(2);
+        var low = new AtmosphereClientCache.Cell(-1, -3, -1);
+        var high = new AtmosphereClientCache.Cell(-1, 2, -1);
+        var other = new AtmosphereClientCache.Cell(1, -3, 0);
+        var bits = new java.util.BitSet();
+        cache.changeDimension("world");
+        cache.restore(List.of(update(low, 40), update(high, 40)));
+        cache.collectRainCandidates(-1, -1, -16, 48, bits);
+        assertArrayEquals(new int[]{1, 6}, bits.stream().toArray());
+
+        cache.setDetailedView(cell -> !cell.equals(low));
+        cache.restore(List.of(update(other, 80))); // Evict the oldest out-of-view cell.
+        bits.clear();
+        cache.collectRainCandidates(-1, -1, -16, 48, bits);
+        assertArrayEquals(new int[]{6}, bits.stream().toArray());
+
+        cache.apply("world", true, true, List.of(new AtmosphereClientCache.Chunk(-1, -1)), List.of());
+        bits.clear();
+        cache.collectRainCandidates(-1, -1, -16, 48, bits);
+        assertTrue(bits.isEmpty()); // Still fading visually, already dry for gameplay.
+        cache.apply("world", false, List.of(update(high, 120)));
+        settle(cache);
+        cache.collectRainCandidates(-1, -1, -16, 48, bits);
+        assertArrayEquals(new int[]{6}, bits.stream().toArray());
+
+        cache.apply("world", true, List.of(update(low, 20)));
+        bits.clear();
+        cache.collectRainCandidates(-1, -1, -16, 48, bits);
+        assertArrayEquals(new int[]{1}, bits.stream().toArray());
+        cache.changeDimension("other");
+        bits.clear();
+        cache.collectRainCandidates(-1, -1, -16, 48, bits);
+        assertTrue(bits.isEmpty());
+    }
+
+    @Test
     void disconnectAndSameDimensionWorldReplacementRequireFreshSnapshot() {
         var cache = new AtmosphereClientCache();
         cache.changeDimension("overworld");
