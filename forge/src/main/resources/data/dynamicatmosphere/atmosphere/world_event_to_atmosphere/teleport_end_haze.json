@@ -1,0 +1,9 @@
+{
+  "on": "game_event",
+  "material": "dynamicatmosphere:end_haze",
+  "game_event": "minecraft:teleport",
+  "dimension": "minecraft:overworld",
+  "amount": 12,
+  "chance_per_check": 0.55,
+  "cooldown_ticks": 60
+}

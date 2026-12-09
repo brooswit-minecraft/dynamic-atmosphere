@@ -73,6 +73,7 @@ public class DynamicAtmosphereMod {
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.AddReloadListenerEvent event) ->
             event.addListener(new AtmospherePack(prototype)));
         NeoForge.EVENT_BUS.addListener(AtmospherePack::sync);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, prototype.packRules::onGameEvent);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, prototype.packRules::onDeath);
         NeoForge.EVENT_BUS.addListener(prototype.packRules::onLivingTick);
         NeoForge.EVENT_BUS.addListener(VaporOverheadTerrain::onTagsUpdated);

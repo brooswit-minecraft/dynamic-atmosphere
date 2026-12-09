@@ -1,0 +1,8 @@
+{
+  "on": "explosion",
+  "material": "dynamicatmosphere:basalt_fume",
+  "dimension": "minecraft:the_nether",
+  "amount": 32,
+  "chance_per_check": 0.75,
+  "cooldown_ticks": 20
+}

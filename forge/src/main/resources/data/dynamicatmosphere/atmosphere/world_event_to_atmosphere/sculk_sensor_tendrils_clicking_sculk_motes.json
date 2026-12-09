@@ -1,0 +1,8 @@
+{
+  "on": "game_event",
+  "material": "dynamicatmosphere:sculk_motes",
+  "game_event": "minecraft:sculk_sensor_tendrils_clicking",
+  "amount": 8,
+  "chance_per_check": 0.4,
+  "cooldown_ticks": 100
+}

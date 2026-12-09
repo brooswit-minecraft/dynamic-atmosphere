@@ -1,0 +1,9 @@
+{
+  "on": "game_event",
+  "material": "dynamicatmosphere:amethyst_haze",
+  "game_event": "minecraft:projectile_land",
+  "near_block": "minecraft:amethyst_block",
+  "amount": 9,
+  "chance_per_check": 0.6,
+  "cooldown_ticks": 40
+}

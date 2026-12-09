@@ -1,0 +1,9 @@
+{
+  "on": "game_event",
+  "material": "dynamicatmosphere:basement_dust",
+  "game_event": "minecraft:block_open",
+  "near_block": "minecraft:iron_trapdoor",
+  "amount": 6,
+  "chance_per_check": 0.3,
+  "cooldown_ticks": 140
+}

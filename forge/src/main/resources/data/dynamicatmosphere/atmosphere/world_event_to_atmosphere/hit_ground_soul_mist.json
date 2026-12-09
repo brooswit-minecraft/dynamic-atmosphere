@@ -1,0 +1,9 @@
+{
+  "on": "game_event",
+  "material": "dynamicatmosphere:soul_mist",
+  "game_event": "minecraft:hit_ground",
+  "near_block": "minecraft:soul_sand",
+  "amount": 10,
+  "chance_per_check": 0.45,
+  "cooldown_ticks": 100
+}

@@ -1,0 +1,9 @@
+{
+  "on": "game_event",
+  "material": "dynamicatmosphere:crimson_spores",
+  "game_event": "minecraft:hit_ground",
+  "near_block": "minecraft:crimson_nylium",
+  "amount": 9,
+  "chance_per_check": 0.45,
+  "cooldown_ticks": 80
+}

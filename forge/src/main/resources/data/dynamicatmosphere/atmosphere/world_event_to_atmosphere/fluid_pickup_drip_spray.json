@@ -1,0 +1,8 @@
+{
+  "on": "game_event",
+  "material": "dynamicatmosphere:drip_spray",
+  "game_event": "minecraft:fluid_pickup",
+  "amount": 6,
+  "chance_per_check": 0.35,
+  "cooldown_ticks": 60
+}
