@@ -167,7 +167,7 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
                 // second time afterward just to rewrite every slice's alpha.
                 var ambient = material == AtmosphereRenderMaterial.VAPOR || material.usesAmbientFog()
                     ? batch.ambient(level,cell) : null;
-                AtmosphereVolumeGeometry.AlphaAdjust alphaAdjust = material == AtmosphereRenderMaterial.VAPOR
+                AtmosphereVolumeGeometry.MonotoneAlphaAdjust alphaAdjust = material == AtmosphereRenderMaterial.VAPOR
                     ? rawAlpha -> AtmosphereRenderMaterial.vaporSliceAlpha(
                         rawAlpha, fade, ambient.color(), config.vaporDarknessOpacityBoost())
                     : fade < 1 ? rawAlpha -> rawAlpha * fade : rawAlpha -> rawAlpha;
