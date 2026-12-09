@@ -32,7 +32,7 @@ public final class AtmosphereNetwork {
         // landed, so a naive merge would have silently under-counted this ordinal too. Bumped
         // to 14 for the combined 11-material layout (AtmosphereMaterial adds an ordinal; a
         // client/server running different protocol versions must not connect).
-        var registrar = event.registrar("16");
+        var registrar = event.registrar("17");
         registrar.playToClient(MaterialPalettePayload.TYPE, MaterialPalettePayload.CODEC,
             (payload, context) -> paletteReceiver.accept(payload, context.connection()));
         registrar.playToClient(AtmosphereGridPayload.TYPE, AtmosphereGridPayload.STREAM_CODEC,

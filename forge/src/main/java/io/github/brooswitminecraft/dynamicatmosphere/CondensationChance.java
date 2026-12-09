@@ -25,6 +25,12 @@ record CondensationChance(double baseLogOdds, double fullnessWeight, double cool
         return probability(fullness,temperature,pos.getY()-level.getSeaLevel(),climate.downfall());
     }
 
+    double formationAt(Level level, BlockPos center, double fullness, double variation, FormationCurve formation) {
+        double potential = at(level,center,fullness,variation);
+        if (formation == null) return potential;
+        return formation.probability(fullness,potential-probability(fullness,.5,0,.5));
+    }
+
     double probability(double fullness, double temperature, int aboveSeaLevel, double downfall) {
         double logOdds = baseLogOdds + fullnessWeight*(fullness-.5) + coolingWeight*(.5-temperature)
             + altitudeWeight*(aboveSeaLevel/64.0) + humidityWeight*(downfall-.5);
