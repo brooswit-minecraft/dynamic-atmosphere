@@ -43,34 +43,34 @@ class AtmosphereGridLayoutTest {
     @Test
     void producerAndSimulationCadencesAreIndependent() {
         assertEquals(300, AtmosphereGridLayout.PRODUCER_INTERVAL_TICKS);
-        assertEquals(160, AtmosphereGridLayout.simulationIntervalTicks());
+        assertEquals(20, AtmosphereGridLayout.simulationIntervalTicks());
     }
 
     @Test
     void simulationUsesStrictFutureCadenceBoundaries() {
-        assertEquals(160, AtmosphereGridLayout.nextSimulationTick(0));
-        assertEquals(160, AtmosphereGridLayout.nextSimulationTick(159));
-        assertEquals(320, AtmosphereGridLayout.nextSimulationTick(160));
-        assertEquals(480, AtmosphereGridLayout.nextSimulationTick(321));
+        assertEquals(20, AtmosphereGridLayout.nextSimulationTick(0));
+        assertEquals(20, AtmosphereGridLayout.nextSimulationTick(19));
+        assertEquals(40, AtmosphereGridLayout.nextSimulationTick(20));
+        assertEquals(60, AtmosphereGridLayout.nextSimulationTick(41));
     }
 
     @Test
-    void currentCellsRunSixChecksPerThousandTicks() {
+    void currentCellsRunFiftyChecksPerThousandTicks() {
         int checks = 0;
         for (int tick = 1; tick <= 1000; tick++) {
             if (AtmosphereGridLayout.isSimulationTick(tick)) checks++;
         }
-        assertEquals(6, checks);
+        assertEquals(50, checks);
     }
 
     @Test
     void sourceTickCheckUsesTheSameCadenceAsGridScheduling() {
         assertFalse(AtmosphereGridLayout.isSimulationTick(0));
-        assertFalse(AtmosphereGridLayout.isSimulationTick(159));
-        assertTrue(AtmosphereGridLayout.isSimulationTick(160));
-        assertFalse(AtmosphereGridLayout.isSimulationTick(161));
-        assertTrue(AtmosphereGridLayout.isSimulationTick(320));
+        assertFalse(AtmosphereGridLayout.isSimulationTick(19));
+        assertTrue(AtmosphereGridLayout.isSimulationTick(20));
+        assertFalse(AtmosphereGridLayout.isSimulationTick(21));
+        assertTrue(AtmosphereGridLayout.isSimulationTick(40));
         assertTrue(AtmosphereGridLayout.isSimulationTick(960));
-        assertFalse(AtmosphereGridLayout.isSimulationTick(1000));
+        assertTrue(AtmosphereGridLayout.isSimulationTick(1000));
     }
 }

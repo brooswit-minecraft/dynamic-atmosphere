@@ -16,7 +16,7 @@ class DynamicAtmosphereConfigTest {
             config.set("configVersion", 2);
             config.set("runtime.simulationIntervalTicks", old);
             assertTrue(DynamicAtmosphereServerConfig.migrateServerTuning(config));
-            assertEquals(old == 200 ? 160 : old, config.<Integer>get("runtime.simulationIntervalTicks").intValue());
+            assertEquals(old == 200 ? 20 : old, config.<Integer>get("runtime.simulationIntervalTicks").intValue());
             assertFalse(DynamicAtmosphereServerConfig.migrateServerTuning(config));
         }
     }
@@ -57,8 +57,8 @@ class DynamicAtmosphereConfigTest {
         assertEquals(144, first.smoke().preferredHeight());
         assertEquals(64, first.slime().preferredHeight());
         assertEquals(24, first.vapor().highTerrainBlocksAboveSeaLevel());
-        assertEquals(160, first.runtime().simulationIntervalTicks());
-        assertEquals(160, first.runtime().maxSpreadSourcesPerMaterialPerTick());
+        assertEquals(20, first.runtime().simulationIntervalTicks());
+        assertEquals(2048, first.runtime().maxSpreadSourcesPerMaterialPerTick());
         assertEquals(300, first.runtime().producerIntervalTicks());
         assertEquals(0.512, first.integrations().createFanTransportPerRpm());
         assertEquals(100, first.integrations().createFanIntervalTicks());

@@ -85,7 +85,7 @@ public final class ConfigVersionGuard {
         }
         if (storedVersion == currentVersion) return;
         // Version 1 server tuning is migrated in-place on config load, including per-world overrides.
-        if ((storedVersion == 1 || storedVersion == 2) && currentVersion == 3 && fileName.equals(DynamicAtmosphereServerConfig.FILE_NAME)) return;
+        if (storedVersion >= 1 && storedVersion <= 3 && currentVersion == 4 && fileName.equals(DynamicAtmosphereServerConfig.FILE_NAME)) return;
 
         Path backup = configDir.resolve(fileName + ".bak-" + storedVersion);
         try {

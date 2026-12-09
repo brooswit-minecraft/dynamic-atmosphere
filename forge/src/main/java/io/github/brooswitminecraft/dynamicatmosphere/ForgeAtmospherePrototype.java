@@ -107,7 +107,7 @@ final class ForgeAtmospherePrototype {
     private long smokePayloadsSent;
     private long materialPayloadsSent;
     private UUID worldId;
-    private final AtmosphereGrid<ResourceKey<Level>> grid = new AtmosphereGrid<>();
+    private final AtmosphereGrid<ResourceKey<Level>> grid = AtmosphereGrid.staggered(AtmosphereGridLayout::nextSimulationTick, "dynamicatmosphere:vapor");
     private final Map<ChunkKey, ChunkState> chunks = new HashMap<>();
     private final Map<ChunkKey, LevelChunk> pendingLoads = new LinkedHashMap<>();
     private final AtmosphereProducerSchedule<ChunkKey> producerSchedule = new AtmosphereProducerSchedule<>();
@@ -151,7 +151,7 @@ final class ForgeAtmospherePrototype {
      */
     private final Map<ChunkKey, CachedChunkCells<AtmosphereSyncPlanner.Cell>> chunkCellCache = new HashMap<>();
     private final AtmosphereGrid<ResourceKey<Level>> smokeGrid =
-        new AtmosphereGrid<>(SmokeGridLayout::nextSimulationTick);
+        AtmosphereGrid.staggered(SmokeGridLayout::nextSimulationTick, "dynamicatmosphere:smoke");
     private final List<RecurringSourcePass> recurringPasses = new ArrayList<>();
     private int nextRecurringPass;
     private final SmokeSyncPlanner<UUID, ResourceKey<Level>> smokeSyncPlanner =
@@ -257,7 +257,7 @@ final class ForgeAtmospherePrototype {
             materialProducerHooks, materialProducerSchedules, nextMaterialProducerTicks, materialHookProgress))
             map.keySet().retainAll(active);
         for (var m : added) {
-            materialGrids.put(m,new AtmosphereGrid<>(m::nextSimulationTick));
+            materialGrids.put(m,AtmosphereGrid.staggered(m::nextSimulationTick, m.key()));
             materialSyncPlanners.put(m,new SmokeSyncPlanner<>(MaterialGridPayload.MAX_CELLS_PER_PAYLOAD,m::chunkCoordinate));
             materialSyncQueues.put(m,new PacedSyncQueue<>(ForgeAtmospherePrototype::operationWeight,
                 SmokeSyncPlanner.Update::reset,ForgeAtmospherePrototype::splitSmokeUpdate));
@@ -491,7 +491,7 @@ final class ForgeAtmospherePrototype {
     private static Map<AtmosphereMaterial, AtmosphereGrid<ResourceKey<Level>>> createMaterialGrids() {
         var grids = new java.util.LinkedHashMap<AtmosphereMaterial, AtmosphereGrid<ResourceKey<Level>>>();
         for (AtmosphereMaterial material : AtmosphereMaterial.values()) {
-            grids.put(material, new AtmosphereGrid<>(material::nextSimulationTick));
+            grids.put(material, AtmosphereGrid.staggered(material::nextSimulationTick, material.key()));
         }
         return grids;
     }
