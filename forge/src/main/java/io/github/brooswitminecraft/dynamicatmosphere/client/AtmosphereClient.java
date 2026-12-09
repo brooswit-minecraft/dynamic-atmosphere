@@ -80,6 +80,12 @@ public final class AtmosphereClient {
     @EventBusSubscriber(modid = DynamicAtmosphereMod.MODID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
     public static final class Setup {
         @SubscribeEvent
+        public static void registerReloadListeners(net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent event) {
+            event.registerReloadListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener)
+                resources -> AtmosphereVolumeRenderer.clearBiomeFog());
+        }
+
+        @SubscribeEvent
         public static void initialize(FMLClientSetupEvent event) {
             event.enqueueWork(() -> {
                 VaporRain.clientCandidates((level, cellX, cellZ, minBlockY, height, target) -> {
