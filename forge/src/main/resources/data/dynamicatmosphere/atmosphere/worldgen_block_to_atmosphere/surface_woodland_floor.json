@@ -1,0 +1,12 @@
+{
+  "blocks": [
+    "minecraft:podzol",
+    "minecraft:rooted_dirt",
+    "minecraft:moss_block"
+  ],
+  "material": "dynamicatmosphere:forest_haze",
+  "dimension": "minecraft:overworld",
+  "placement": "surface_air",
+  "chance_per_check": 0.16,
+  "amount": 48
+}

@@ -2,6 +2,6 @@
   "block": "minecraft:lantern",
   "material": "dynamicatmosphere:cinder_haze",
   "chance_per_check": 0.15,
-  "amount": 12,
+  "amount": 36,
   "placement": "adjacent_air"
 }

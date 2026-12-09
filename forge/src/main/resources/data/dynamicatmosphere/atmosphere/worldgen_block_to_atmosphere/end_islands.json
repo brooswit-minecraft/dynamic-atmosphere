@@ -5,7 +5,7 @@
   ],
   "material": "dynamicatmosphere:end_haze",
   "chance_per_check": 0.008,
-  "amount": 10,
+  "amount": 30,
   "placement": "adjacent_air",
   "dimension": "minecraft:the_end"
 }

@@ -7,5 +7,5 @@
   "material": "dynamicatmosphere:loess",
   "placement": "adjacent_air",
   "chance_per_check": 0.16,
-  "amount": 12
+  "amount": 36
 }

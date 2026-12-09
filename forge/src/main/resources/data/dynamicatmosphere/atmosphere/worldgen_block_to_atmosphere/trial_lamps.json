@@ -9,5 +9,5 @@
   "material": "dynamicatmosphere:copper_dust",
   "placement": "adjacent_air",
   "chance_per_check": 0.055,
-  "amount": 12
+  "amount": 36
 }

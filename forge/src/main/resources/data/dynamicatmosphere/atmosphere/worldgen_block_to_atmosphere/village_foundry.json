@@ -7,5 +7,5 @@
   "material": "dynamicatmosphere:coal_dust",
   "placement": "adjacent_air",
   "chance_per_check": 0.18,
-  "amount": 12
+  "amount": 36
 }

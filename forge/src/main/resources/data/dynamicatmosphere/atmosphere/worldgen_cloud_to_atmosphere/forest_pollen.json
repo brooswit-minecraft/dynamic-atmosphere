@@ -1,0 +1,11 @@
+{
+  "material": "dynamicatmosphere:pollen",
+  "dimension": "minecraft:overworld",
+  "base_y": 91,
+  "height_variation": 10,
+  "scale_blocks": 64,
+  "threshold": 0.64,
+  "amount": 150,
+  "layers": 1,
+  "biome": "#minecraft:is_forest"
+}

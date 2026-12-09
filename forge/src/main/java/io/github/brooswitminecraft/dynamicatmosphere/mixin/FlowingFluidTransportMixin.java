@@ -14,11 +14,13 @@ abstract class FlowingFluidTransportMixin {
     // WrapMethod includes Flowing Fluids 1.0.6's cancellable HEAD injection into tick.
     @WrapMethod(method = "tick(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/material/FluidState;)V")
     private void dynamicAtmosphere$transport(Level level, BlockPos pos, FluidState state, Operation<Void> original) {
-        AtmosphereFluidTransport.enter();
+        boolean completed = false;
+        AtmosphereFluidTransport.beginTick();
         try {
             original.call(level, pos, state);
+            completed = true;
         } finally {
-            AtmosphereFluidTransport.exit();
+            AtmosphereFluidTransport.endTick(level, completed);
         }
     }
 }

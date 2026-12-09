@@ -5,6 +5,6 @@
   ],
   "material": "dynamicatmosphere:vapor",
   "chance_per_check": 0.18,
-  "amount": 24,
+  "amount": 72,
   "placement": "above_air"
 }

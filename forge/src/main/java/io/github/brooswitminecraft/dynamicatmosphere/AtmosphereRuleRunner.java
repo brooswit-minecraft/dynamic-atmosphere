@@ -33,6 +33,7 @@ final class AtmosphereRuleRunner {
     private final LinkedHashMap<ForgeAtmospherePrototype.ChunkKey, LevelChunk> seedQueue =
         new LinkedHashMap<>();
     private static final net.minecraft.core.Direction[] FACES = net.minecraft.core.Direction.values();
+    private List<WorldgenCloud> clouds = List.of();
     private int first;
     private long tick;
 
@@ -53,6 +54,7 @@ final class AtmosphereRuleRunner {
     void configure(AtmospherePack.Snapshot pack, long now) {
         scheduled.clear();
         blockSources.clear();
+        clouds = pack.clouds();
         events.clear();
         gameEvents.clear();
         blockEvents.clear();
@@ -141,6 +143,7 @@ final class AtmosphereRuleRunner {
             Integer cursor = ForgeAtmosphereStorage.seedCursor(chunk);
             if (cursor == null) continue;
             int position = cursor;
+            if (position == 0) for (var cloud : clouds) cloud.seed(level, chunk, runtime);
             int end = chunk.getSectionsCount() * 4096;
             int budget = Math.min(remaining, 4096);
             int spent = 0;
@@ -180,6 +183,8 @@ final class AtmosphereRuleRunner {
     private void seedBlock(ServerLevel level, LevelChunk chunk, BlockPos pos, AtmospherePack.WorldgenRule rule) {
         if (pos.getY() < rule.minY() || pos.getY() > rule.maxY()) return;
         if (rule.dimension() != null && !rule.dimension().equals(level.dimension().location())) return;
+        if (rule.placement() == AtmospherePack.SeedPlacement.SURFACE_AIR
+            && pos.getY() != chunk.getHeight(Heightmap.Types.WORLD_SURFACE, pos.getX() & 15, pos.getZ() & 15)) return;
         if (rule.chance() < 1 && level.random.nextDouble() >= rule.chance()) return;
         if (rule.biomeTag() != null && !level.getBiome(pos).is(rule.biomeTag())) return;
         if (rule.nearbyFluid() != null) {
@@ -197,7 +202,7 @@ final class AtmosphereRuleRunner {
         }
         BlockPos target = pos;
         switch (rule.placement()) {
-            case ABOVE_AIR, BELOW_AIR -> {
+            case SURFACE_AIR, ABOVE_AIR, BELOW_AIR -> {
                 target = rule.placement() == AtmospherePack.SeedPlacement.BELOW_AIR ? pos.below() : pos.above();
                 if (!level.isInWorldBounds(target) || !chunk.getBlockState(target).isAir()) return;
             }
@@ -283,6 +288,11 @@ final class AtmosphereRuleRunner {
             if (rule.worldEventSource().matches(level, pos)) emit(level, pos, rule, GlobalPosKey.of(level, pos));
         }
     }
+    void fluidFlow(ServerLevel level, BlockPos pos) {
+        var state = level.getBlockState(pos);
+        if (state.is(net.minecraft.world.level.block.Blocks.WATER)) blockEvent(level,pos,"fluid_flow",state,null);
+    }
+
     void mutation(ServerLevel level,BlockPos pos,BlockState oldState,BlockState newState) {
         if (oldState == newState) return;
         if (oldState.getBlock() == newState.getBlock()) {

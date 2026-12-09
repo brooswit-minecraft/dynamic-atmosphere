@@ -22,7 +22,8 @@ class AtmospherePackTest {
                 net.minecraft.server.packs.PackType.SERVER_DATA, List.of(pack))) {
             var snapshot = new AtmospherePack(null).prepare(manager,net.minecraft.util.profiling.InactiveProfiler.INSTANCE);
             assertEquals(65, snapshot.materials().size());
-            assertEquals(119, snapshot.worldgen().size());
+            assertEquals(131, snapshot.worldgen().size());
+            assertEquals(7, snapshot.clouds().size());
             var silt = snapshot.worldgen().stream().filter(r -> r.material().equals("dynamicatmosphere:drowned_silt") && r.blocks().contains(net.minecraft.resources.ResourceLocation.withDefaultNamespace("mossy_stone_bricks")))
                 .findFirst().orElseThrow();
             assertEquals(AtmospherePack.SeedPlacement.ADJACENT_WATER, silt.placement());
@@ -43,7 +44,7 @@ class AtmospherePackTest {
                 .findFirst().orElseThrow();
             assertEquals(AtmospherePack.SeedPlacement.ABOVE_AIR, sandDust.placement());
             assertEquals(0.12, sandDust.chance());
-            assertEquals(16, sandDust.amount());
+            assertEquals(48, sandDust.amount());
             assertEquals(EnumSet.allOf(AtmospherePack.Family.class), snapshot.rules().stream()
                 .map(AtmospherePack.Rule::family).collect(java.util.stream.Collectors.toSet()));
             var wear = snapshot.recurring().stream().filter(r -> r.kinetics() != null).findFirst().orElseThrow();
@@ -137,6 +138,10 @@ class AtmospherePackTest {
             assertEquals(AtmospherePack.Family.ATMOSPHERE_TO_BLOCK, ash.family());
             assertEquals(24, ash.cost());
             var cold = snapshot.rules().stream().filter(r -> r.id().getPath().equals("cold_water")).findFirst().orElseThrow();
+            var flow = snapshot.rules().stream().filter(r -> r.trigger().equals("fluid_flow")).findFirst().orElseThrow();
+            assertEquals(1, flow.exchange().units());
+            assertEquals(.005, flow.chance());
+            assertEquals(1, flow.amount());
             var warm = snapshot.rules().stream().filter(r -> r.id().getPath().equals("warm_water")).findFirst().orElseThrow();
             assertEquals(10,cold.interval());
             assertEquals(2,warm.interval());

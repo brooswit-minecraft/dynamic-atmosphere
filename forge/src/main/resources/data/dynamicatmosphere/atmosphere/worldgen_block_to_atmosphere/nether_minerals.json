@@ -6,6 +6,6 @@
   ],
   "material": "dynamicatmosphere:brimstone",
   "chance_per_check": 0.025,
-  "amount": 12,
+  "amount": 36,
   "placement": "adjacent_air"
 }

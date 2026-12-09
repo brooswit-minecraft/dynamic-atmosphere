@@ -57,7 +57,7 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             return true;
         }
     }
-    enum SeedPlacement { ABOVE_AIR, ADJACENT_AIR, AT_BLOCK, BELOW_AIR, ADJACENT_WATER, CAVE_MOUTH }
+    enum SeedPlacement { SURFACE_AIR, ABOVE_AIR, ADJACENT_AIR, AT_BLOCK, BELOW_AIR, ADJACENT_WATER, CAVE_MOUTH }
     enum NearbyFluid { WATER, LAVA }
     record WorldgenRule(String material, List<ResourceLocation> blocks, int amount, double chance,
                         SeedPlacement placement, ResourceLocation dimension, net.minecraft.tags.TagKey<net.minecraft.world.level.biome.Biome> biomeTag,
@@ -86,9 +86,9 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
         }
     }
     record Snapshot(Map<String, Material> materials, List<Rule> rules, Map<ResourceLocation, NaturalSpawnRule> spawns,
-                    List<WorldgenRule> worldgen, List<RecurringBlockSource> recurring) {
+                    List<WorldgenRule> worldgen, List<RecurringBlockSource> recurring, List<WorldgenCloud> clouds) {
         Snapshot(Map<String, Material> materials, List<Rule> rules, Map<ResourceLocation, NaturalSpawnRule> spawns) {
-            this(materials, rules, spawns, List.of(), List.of());
+            this(materials, rules, spawns, List.of(), List.of(), List.of());
         }
     }
     static volatile Snapshot current = new Snapshot(Map.of(), List.of(), Map.of());
@@ -100,6 +100,7 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
         var rules = new ArrayList<Rule>();
         var recurring = new ArrayList<RecurringBlockSource>();
         var worldgen = new ArrayList<WorldgenRule>();
+        var clouds = new ArrayList<WorldgenCloud>();
         var spawns = new TreeMap<ResourceLocation, NaturalSpawnRule>();
         var files = new TreeMap<>(resources.listResources("atmosphere", id -> id.getPath().endsWith(".json")));
         for (var entry : files.entrySet()) {
@@ -123,6 +124,8 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
                     if (GsonHelper.getAsBoolean(json, "enabled", true)) recurring.add(RecurringBlockSource.parse(json));
                 } else if (path[1].equals("worldgen_block_to_atmosphere")) {
                     if (GsonHelper.getAsBoolean(json, "enabled", true)) worldgen.add(WorldgenRule.parse(json));
+                } else if (path[1].equals("worldgen_cloud_to_atmosphere")) {
+                    if (GsonHelper.getAsBoolean(json, "enabled", true)) clouds.add(WorldgenCloud.parse(id, json));
                 } else if (path[1].equals("natural_spawn")) {
                     if (GsonHelper.getAsBoolean(json, "enabled", true)) {
                         if (!BuiltInRegistries.ENTITY_TYPE.containsKey(id)) throw new IllegalArgumentException("Unknown entity " + id);
@@ -139,13 +142,15 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             throw new IllegalArgumentException(rule.id() + " references missing material " + rule.material());
         for (var rule : worldgen) if (!materials.containsKey(rule.material()))
             throw new IllegalArgumentException("Worldgen rule references missing material " + rule.material());
+        for (var cloud : clouds) if (!materials.containsKey(cloud.material()))
+            throw new IllegalArgumentException("Cloud references missing material " + cloud.material());
         for (var rule : recurring) if (!materials.containsKey(rule.material()))
             throw new IllegalArgumentException("Recurring source references missing material " + rule.material());
         spawns.forEach((id, rule) -> {
             for (var m : rule.modifiers()) if (!materials.containsKey(m.material()))
                 throw new IllegalArgumentException(id + " references missing material " + m.material());
         });
-        return new Snapshot(Collections.unmodifiableMap(materials), List.copyOf(rules), Map.copyOf(spawns), List.copyOf(worldgen), List.copyOf(recurring));
+        return new Snapshot(Collections.unmodifiableMap(materials), List.copyOf(rules), Map.copyOf(spawns), List.copyOf(worldgen), List.copyOf(recurring), List.copyOf(clouds));
     }
 
     private static Rule parseRule(ResourceLocation id, Family family, JsonObject json) {
@@ -158,7 +163,7 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             default -> "cell";
         });
         boolean valid = switch(family) {
-            case BLOCK_TO_ATMOSPHERE -> Set.of("sampled","sampled_volume","placed","removed","state_changed").contains(trigger);
+            case BLOCK_TO_ATMOSPHERE -> Set.of("sampled","sampled_volume","fluid_flow","placed","removed","state_changed").contains(trigger);
             case LIVING_ENTITY_TO_ATMOSPHERE -> Set.of("tick","moving","sprinting","travelling").contains(trigger);
             case ENTITY_DEATH_TO_ATMOSPHERE -> trigger.equals("death");
             case WORLD_EVENT_TO_ATMOSPHERE -> trigger.equals("explosion") || trigger.equals("game_event");

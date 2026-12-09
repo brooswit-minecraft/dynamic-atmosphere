@@ -2,7 +2,7 @@
   "block": "minecraft:lava",
   "material": "dynamicatmosphere:brimstone",
   "chance_per_check": 0.055,
-  "amount": 18,
+  "amount": 54,
   "placement": "above_air",
   "dimension": "minecraft:the_nether"
 }

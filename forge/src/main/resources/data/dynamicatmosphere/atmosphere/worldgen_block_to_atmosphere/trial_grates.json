@@ -9,5 +9,5 @@
   "material": "dynamicatmosphere:vault_dust",
   "placement": "adjacent_air",
   "chance_per_check": 0.025,
-  "amount": 10
+  "amount": 30
 }

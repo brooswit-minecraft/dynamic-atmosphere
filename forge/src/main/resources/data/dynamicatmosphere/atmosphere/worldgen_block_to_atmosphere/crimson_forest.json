@@ -11,6 +11,6 @@
   ],
   "material": "dynamicatmosphere:crimson_spores",
   "chance_per_check": 0.033,
-  "amount": 14,
+  "amount": 42,
   "placement": "adjacent_air"
 }
