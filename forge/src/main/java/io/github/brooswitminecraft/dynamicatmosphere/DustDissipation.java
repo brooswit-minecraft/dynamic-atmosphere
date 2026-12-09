@@ -4,7 +4,7 @@ import java.util.function.DoubleSupplier;
 
 /** Dust-only loss once per processed Dust simulation turn. */
 public final class DustDissipation {
-    public static final int MAX_LOSS = 40;
+    public static final int MAX_LOSS = 20;
     public static final double CHANCE = 1.0 / 64;
 
     public static int amount(int remaining, DoubleSupplier roll) {

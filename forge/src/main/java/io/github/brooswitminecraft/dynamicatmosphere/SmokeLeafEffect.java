@@ -5,7 +5,7 @@ import java.util.function.IntPredicate;
 
 /** One bounded leaf-removal attempt per processed Smoke turn; runtime owns loaded-only block access. */
 public final class SmokeLeafEffect {
-    public static final int COST = 40;
+    public static final int COST = 20;
     public static final double CHANCE = 1.0;
     public static final int CELL_SIZE = SmokeGridLayout.CELL_SIZE;
     public static final int MAX_CHECKS = CELL_SIZE * CELL_SIZE * CELL_SIZE;

@@ -20,7 +20,7 @@ class AtmosphereSyncPlannerTest {
         var cache = new AtmosphereClientCache();
         cache.changeDimension("overworld");
         var cells = IntStream.range(0, 4609)
-            .mapToObj(i -> new AtmosphereSyncPlanner.Cell(i, 0, 0, 500, 512)).toList();
+            .mapToObj(i -> new AtmosphereSyncPlanner.Cell(i, 0, 0, 256, 512)).toList();
         var packets = planner.plan("player", "overworld", cells);
         for (var packet : packets) {
             cache.apply(packet.dimension(), packet.reset(), packet.snapshotEnd(), packet.cells().stream()

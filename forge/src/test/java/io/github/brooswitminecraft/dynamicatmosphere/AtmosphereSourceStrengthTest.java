@@ -11,8 +11,8 @@ class AtmosphereSourceStrengthTest {
 
     @Test
     void lightToEmissionHasClampedMonotonicEndpoints() {
-        assertEquals(40, AtmosphereSourceStrength.lightToEmission(-1));
-        assertEquals(40, AtmosphereSourceStrength.lightToEmission(0));
+        assertEquals(20, AtmosphereSourceStrength.lightToEmission(-1));
+        assertEquals(20, AtmosphereSourceStrength.lightToEmission(0));
         assertEquals(0, AtmosphereSourceStrength.lightToEmission(15));
         assertEquals(0, AtmosphereSourceStrength.lightToEmission(16));
 
@@ -31,7 +31,7 @@ class AtmosphereSourceStrengthTest {
 
         assertEquals(0, AtmosphereSourceStrength.lightToEmission(15));
         grid.spread(AtmosphereGridLayout.nextSimulationTick(100), ignored -> 0);
-        assertEquals(40, grid.cells().getFirst().amount());
+        assertEquals(20, grid.cells().getFirst().amount());
     }
 
     @Test

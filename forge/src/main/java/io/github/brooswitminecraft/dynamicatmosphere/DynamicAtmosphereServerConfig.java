@@ -5,6 +5,7 @@ import net.neoforged.fml.event.config.ModConfigEvent;
 
 /** Reloadable server gameplay and work-budget tuning. Structural grid formats are intentionally excluded. */
 public final class DynamicAtmosphereServerConfig {
+    private static final java.util.List<IntOption> MATERIAL_AMOUNTS = new java.util.ArrayList<>();
     public static final String FILE_NAME = "dynamicatmosphere-server.toml";
     /**
      * Config-format revision for THIS file. MINECRAFT-21: on mismatch between this and the
@@ -16,7 +17,7 @@ public final class DynamicAtmosphereServerConfig {
      * and overwritten by NeoForge's own correct-and-write-back pass before this mod can ever
      * read the file, defeating the whole mismatch check for anything but a first-ever write.
      */
-    public static final int CURRENT_VERSION = 1;
+    public static final int CURRENT_VERSION = 2;
     public static final ModConfigSpec SPEC;
 
     private static final IntOption SYNC_INTERVAL;
@@ -230,71 +231,71 @@ public final class DynamicAtmosphereServerConfig {
             "blocks below the dimension's build height ceiling.");
         END_CLOUDLINE_BLOCKS_BELOW_TOP = integer(builder, "endCloudlineBlocksBelowTop", 16, 0, 2048);
         HIGH_TERRAIN_ABOVE_SEA = integer(builder, "highTerrainBlocksAboveSeaLevel", 24, 0, 2048);
-        HIGH_TERRAIN = integer(builder, "highTerrainEmission", 20, 0, 1_000_000);
-        RAIN_CLOUD = integer(builder, "rainCloudEmission", 164, 0, 1_000_000);
-        SNOW_ICE = integer(builder, "snowIceEmission", 20, 0, 1_000_000);
-        DARK_GROUND = integer(builder, "maxDarkGroundEmission", 20, 0, 1_000_000);
-        SNOW_LAYER = integer(builder, "snowRemovalPerLayer", 3, 0, 1_000_000);
-        ICE_REMOVAL = integer(builder, "iceRemovalEmission", 20, 0, 1_000_000);
+        HIGH_TERRAIN = materialAmount(builder, "highTerrainEmission", 20, 0, 1_000_000);
+        RAIN_CLOUD = materialAmount(builder, "rainCloudEmission", 164, 0, 1_000_000);
+        SNOW_ICE = materialAmount(builder, "snowIceEmission", 20, 0, 1_000_000);
+        DARK_GROUND = materialAmount(builder, "maxDarkGroundEmission", 20, 0, 1_000_000);
+        SNOW_LAYER = materialAmount(builder, "snowRemovalPerLayer", 3, 0, 1_000_000);
+        ICE_REMOVAL = materialAmount(builder, "iceRemovalEmission", 20, 0, 1_000_000);
         CONDENSATION_CHANCE = decimal(builder, "maxCondensationChance", 0.10, 0, 1);
         builder.pop();
 
         builder.push("smoke");
-        FIRE = integer(builder, "fireEmission", 20, 0, 1_000_000);
-        LAVA = integer(builder, "lavaEmission", 2, 0, 1_000_000);
-        FURNACE = integer(builder, "litFurnaceEmission", 10, 0, 1_000_000);
-        TORCH = integer(builder, "torchEmission", 1, 0, 1_000_000);
-        CAMPFIRE = integer(builder, "litCampfireEmission", 10, 0, 1_000_000);
-        EXPLOSION = integer(builder, "explosionEmission", 41, 0, 1_000_000);
-        EXPLOSION_BLOCK = integer(builder, "explosionBlockEmission", 5, 0, 1_000_000);
+        FIRE = materialAmount(builder, "fireEmission", 20, 0, 1_000_000);
+        LAVA = materialAmount(builder, "lavaEmission", 2, 0, 1_000_000);
+        FURNACE = materialAmount(builder, "litFurnaceEmission", 10, 0, 1_000_000);
+        TORCH = materialAmount(builder, "torchEmission", 1, 0, 1_000_000);
+        CAMPFIRE = materialAmount(builder, "litCampfireEmission", 10, 0, 1_000_000);
+        EXPLOSION = materialAmount(builder, "explosionEmission", 41, 0, 1_000_000);
+        EXPLOSION_BLOCK = materialAmount(builder, "explosionBlockEmission", 5, 0, 1_000_000);
         LEAF_CHANCE = decimal(builder, "leafRemovalChance", 1.0, 0, 1);
-        LEAF_COST = integer(builder, "leafRemovalCost", 20, 0, 1_000_000);
+        LEAF_COST = materialAmount(builder, "leafRemovalCost", 20, 0, 1_000_000);
         FARMLAND_CHANCE = decimal(builder, "farmlandConversionChance", 10.0 / 128, 0, 1);
-        FARMLAND_COST = integer(builder, "farmlandConversionCost", 20, 0, 1_000_000);
+        FARMLAND_COST = materialAmount(builder, "farmlandConversionCost", 20, 0, 1_000_000);
         VILLAGER_CHANCE = decimal(builder, "villagerConversionChance", 10.0 / 256, 0, 1);
-        VILLAGER_COST = integer(builder, "villagerConversionCost", 20, 0, 1_000_000);
+        VILLAGER_COST = materialAmount(builder, "villagerConversionCost", 20, 0, 1_000_000);
         SMOKE_DISSIPATION_CHANCE = decimal(builder, "dissipationChance", 10.0 / 64, 0, 1);
-        SMOKE_DISSIPATION_AMOUNT = integer(builder, "dissipationAmount", 20, 0, 1_000_000);
+        SMOKE_DISSIPATION_AMOUNT = materialAmount(builder, "dissipationAmount", 20, 0, 1_000_000);
         builder.comment("MINECRAFT-1 (B1): Smoke's preferred resting height (home), absolute and the",
             "same in every dimension. Corrected by Brooswit from an earlier 92 to 144.");
         SMOKE_PREFERRED_HEIGHT = integer(builder, "preferredHeight", 144, -2048, 2048);
         builder.pop();
 
         builder.push("dust");
-        DUST_WALK = integer(builder, "walkEmission", 1, 0, 1_000_000);
-        DUST_RUN = integer(builder, "runEmission", 2, 0, 1_000_000);
-        DUST_JUMP = integer(builder, "jumpEmission", 4, 0, 1_000_000);
-        DUST_LAND = integer(builder, "landEmission", 3, 0, 1_000_000);
-        DUST_FALL_BASE = integer(builder, "fallDamageBaseEmission", 8, 0, 1_000_000);
-        DUST_FALL_PER_POINT = integer(builder, "fallDamageEmissionPerPoint", 1, 0, 1_000_000);
-        DUST_FALL_MAX = integer(builder, "maxFallDamageEmission", 33, 0, 1_000_000);
-        DUST_BREAK = integer(builder, "blockBreakEmission", 8, 0, 1_000_000);
-        DUST_PLACE = integer(builder, "blockPlaceEmission", 6, 0, 1_000_000);
+        DUST_WALK = materialAmount(builder, "walkEmission", 1, 0, 1_000_000);
+        DUST_RUN = materialAmount(builder, "runEmission", 2, 0, 1_000_000);
+        DUST_JUMP = materialAmount(builder, "jumpEmission", 4, 0, 1_000_000);
+        DUST_LAND = materialAmount(builder, "landEmission", 3, 0, 1_000_000);
+        DUST_FALL_BASE = materialAmount(builder, "fallDamageBaseEmission", 8, 0, 1_000_000);
+        DUST_FALL_PER_POINT = materialAmount(builder, "fallDamageEmissionPerPoint", 1, 0, 1_000_000);
+        DUST_FALL_MAX = materialAmount(builder, "maxFallDamageEmission", 33, 0, 1_000_000);
+        DUST_BREAK = materialAmount(builder, "blockBreakEmission", 8, 0, 1_000_000);
+        DUST_PLACE = materialAmount(builder, "blockPlaceEmission", 6, 0, 1_000_000);
         DUST_WALK_INTERVAL = integer(builder, "walkIntervalTicks", 10, 1, 72000);
         DUST_RUN_INTERVAL = integer(builder, "runIntervalTicks", 5, 1, 72000);
-        FALLING_BLOCK = integer(builder, "fallingBlockEmission", 12, 0, 1_000_000);
+        FALLING_BLOCK = materialAmount(builder, "fallingBlockEmission", 12, 0, 1_000_000);
         GRAVEL_CHANCE = decimal(builder, "gravelChance", 1.0 / 16, 0, 1);
         DUST_DISSIPATION_CHANCE = decimal(builder, "dissipationChance", 1.0 / 64, 0, 1);
-        DUST_DISSIPATION_AMOUNT = integer(builder, "dissipationAmount", 20, 0, 1_000_000);
+        DUST_DISSIPATION_AMOUNT = materialAmount(builder, "dissipationAmount", 20, 0, 1_000_000);
         // MINECRAFT-1 (B1): Dust's home is the dimension's own bottom (its minimum build height).
         // That is structural, not a tunable number, so there is no preferredHeight key here.
         builder.pop();
 
         builder.push("voidGas");
-        VOID_GAS_HOSTILE_DEATH = integer(builder, "hostileDeathEmission", 164, 0, 1_000_000);
-        VOID_GAS_NETHERRACK = integer(builder, "netherrackEmission", 8, 0, 1_000_000);
-        VOID_GAS_BOTTOM = integer(builder, "bottomEmission", 33, 0, 1_000_000);
+        VOID_GAS_HOSTILE_DEATH = materialAmount(builder, "hostileDeathEmission", 164, 0, 1_000_000);
+        VOID_GAS_NETHERRACK = materialAmount(builder, "netherrackEmission", 8, 0, 1_000_000);
+        VOID_GAS_BOTTOM = materialAmount(builder, "bottomEmission", 33, 0, 1_000_000);
         VOID_GAS_BOTTOM_DENOMINATOR = integer(builder, "bottomChanceDenominator", 1, 1, 1_000_000);
         VOID_GAS_BREAD = integer(builder, "breedingBread", 3, 0, 64);
         // MINECRAFT-1 (B1): Void Gas's home is the dimension's own bottom; see the note under dust.
         builder.pop();
 
         builder.push("exhaust");
-        EXHAUST_PASSIVE = integer(builder, "passiveEmission", 1, 0, 1_000_000);
+        EXHAUST_PASSIVE = materialAmount(builder, "passiveEmission", 1, 0, 1_000_000);
         EXHAUST_LIVING_DENOMINATOR = integer(builder, "livingChanceDenominator", 128, 1, 1_000_000);
         EXHAUST_CREEPER_DENOMINATOR = integer(builder, "creeperChanceDenominator", 16, 1, 1_000_000);
-        EXHAUST_DAMAGE_PER_POINT = integer(builder, "damageEmissionPerPoint", 2, 0, 1_000_000);
-        EXHAUST_DAMAGE_MAX = integer(builder, "maxDamageEmission", 33, 0, 1_000_000);
+        EXHAUST_DAMAGE_PER_POINT = materialAmount(builder, "damageEmissionPerPoint", 2, 0, 1_000_000);
+        EXHAUST_DAMAGE_MAX = materialAmount(builder, "maxDamageEmission", 33, 0, 1_000_000);
         EXHAUST_MIN_FULLNESS = decimal(builder, "suffocationMinFullness", 0.50, 0, 1000);
         EXHAUST_MAX_FULLNESS = decimal(builder, "suffocationMaxFullness", 1.00, 0, 1000);
         EXHAUST_MIN_DAMAGE = decimal(builder, "suffocationMinDamage", 1, 0, 2048);
@@ -305,12 +306,12 @@ public final class DynamicAtmosphereServerConfig {
         builder.comment("Exhaust consumed from the local cell when the night-plus-local-Exhaust surface",
             "Creeper spawn eligibility gate (MINECRAFT-2) allows a spawn through. Only charged for a",
             "spawn this gate itself made eligible; below-ground spawning never reaches this gate.");
-        EXHAUST_CREEPER_SPAWN_CONSUMPTION = integer(builder, "creeperSpawnConsumption", 26, 0, 1_000_000);
+        EXHAUST_CREEPER_SPAWN_CONSUMPTION = materialAmount(builder, "creeperSpawnConsumption", 26, 0, 1_000_000);
         builder.pop();
 
         builder.push("slime");
         // No worldRestart/gameRestart marker is applied in this section: NeoForge's default is RestartType.NONE.
-        SLIME_UNDERGROUND = integer(builder, "undergroundEmission", 33, 0, 1_000_000);
+        SLIME_UNDERGROUND = materialAmount(builder, "undergroundEmission", 33, 0, 1_000_000);
         SLIME_UNDERGROUND_DENOMINATOR = integer(builder, "undergroundChanceDenominator", 1, 1, 1_000_000);
         builder.comment("Chance, as 1/denominator, that a Slime spawns when a cell actually loses material to",
             "heavyGas dissipation (MINECRAFT-18; replaces the removed consumption-driven spawn).");
@@ -332,7 +333,7 @@ public final class DynamicAtmosphereServerConfig {
         builder.push("glowGas");
         // No worldRestart/gameRestart marker is applied in this section: NeoForge's default is RestartType.NONE.
         builder.comment("Emission per glowstone block found by the bounded, palette-gated section scan.");
-        GLOW_GAS_GLOWSTONE = integer(builder, "glowstoneEmission", 51, 0, 1_000_000);
+        GLOW_GAS_GLOWSTONE = materialAmount(builder, "glowstoneEmission", 51, 0, 1_000_000);
         // MINECRAFT-1 (B2): Glow Gas's home is a literal Y=0, not configurable.
         builder.pop();
 
@@ -356,7 +357,7 @@ public final class DynamicAtmosphereServerConfig {
 
         builder.push("netherGas");
         // Section 48: "Netherrack and/or other Nether blocks." Only Netherrack is sampled for now.
-        NETHER_GAS_NETHERRACK = integer(builder, "netherrackEmission", 8, 0, 1_000_000);
+        NETHER_GAS_NETHERRACK = materialAmount(builder, "netherrackEmission", 8, 0, 1_000_000);
         builder.comment("Local amount/capacity fullness at or above which a mild negative potion effect",
             "(Nausea) is applied to living entities in the cell.");
         NETHER_GAS_MILD_FULLNESS = decimal(builder, "mildFullness", 0.10, 0, 1);
@@ -378,7 +379,7 @@ public final class DynamicAtmosphereServerConfig {
         // Section 32: a Transfer Sink consumes material locally but re-emits it at the
         // linked destination, never destroying it. Bounded per portal block per producer
         // pass, same shape as Obsidian Powder's portalBlockEmission.
-        PORTAL_TRANSFER_THROUGHPUT = integer(builder, "throughputPerPortalBlock", 33, 0, 1_000_000);
+        PORTAL_TRANSFER_THROUGHPUT = materialAmount(builder, "throughputPerPortalBlock", 33, 0, 1_000_000);
         builder.comment("MINECRAFT-435: per-call budget on how many source portal positions found in",
             "one visited chunk are actually transferred before the rest are deferred to the chunk's",
             "next full scan pass -- a fair rotating window, not always the same subset.");
@@ -394,21 +395,21 @@ public final class DynamicAtmosphereServerConfig {
         builder.push("obsidianPowder");
         // No worldRestart/gameRestart marker is applied in this section: NeoForge's default is RestartType.NONE.
         builder.comment("Emission from Endermen, endermites, dragons, witches, and shulkers.");
-        ENDER_MOB = integer(builder, "mobEmission", 1, 0, 1_000_000);
+        ENDER_MOB = materialAmount(builder, "mobEmission", 1, 0, 1_000_000);
         builder.comment("Emission for entities occupying a Nether portal.");
-        ENDER_PORTAL = integer(builder, "portalOccupantEmission", 1, 0, 1_000_000);
+        ENDER_PORTAL = materialAmount(builder, "portalOccupantEmission", 1, 0, 1_000_000);
         builder.comment("Emission split across the two faces of each Nether portal block.");
-        ENDER_PORTAL_BLOCK = integer(builder, "portalBlockEmission", 51, 0, 1_000_000);
+        ENDER_PORTAL_BLOCK = materialAmount(builder, "portalBlockEmission", 51, 0, 1_000_000);
         builder.comment("Emission from the existing passive soul and Ender block sources.");
-        OBSIDIAN_PASSIVE = integer(builder, "passiveBlockEmission", 1, 0, 1_000_000);
+        OBSIDIAN_PASSIVE = materialAmount(builder, "passiveBlockEmission", 1, 0, 1_000_000);
         builder.comment("Emission from plain obsidian blocks sampled by the passive producer.");
-        OBSIDIAN_BLOCK = integer(builder, "obsidianBlockEmission", 1, 0, 1_000_000);
+        OBSIDIAN_BLOCK = materialAmount(builder, "obsidianBlockEmission", 1, 0, 1_000_000);
         builder.comment("Emission from crying obsidian blocks; deliberately much stronger than plain obsidian.");
-        CRYING_OBSIDIAN = integer(builder, "cryingObsidianEmission", 512, 0, 1_000_000);
+        CRYING_OBSIDIAN = materialAmount(builder, "cryingObsidianEmission", 512, 0, 1_000_000);
         builder.comment("Emission when an Ender pearl is spawned.");
-        ENDER_PEARL_USE = integer(builder, "pearlUseEmission", 12, 0, 1_000_000);
+        ENDER_PEARL_USE = materialAmount(builder, "pearlUseEmission", 12, 0, 1_000_000);
         builder.comment("Emission at the first impact of an Ender pearl.");
-        ENDER_PEARL_IMPACT = integer(builder, "pearlImpactEmission", 25, 0, 1_000_000);
+        ENDER_PEARL_IMPACT = materialAmount(builder, "pearlImpactEmission", 25, 0, 1_000_000);
         builder.comment("Ticks between mob emission checks.");
         ENDER_MOB_INTERVAL = integer(builder, "mobIntervalTicks", 40, 1, 72000);
         builder.comment("Ticks between portal occupancy emission checks.");
@@ -417,7 +418,7 @@ public final class DynamicAtmosphereServerConfig {
         // see the note under dust.
         builder.comment("MINECRAFT-1 (B4): End-only emission near the dimension's build-height",
             "ceiling, per loaded End chunk per producer pass that clears endGateChance.");
-        ENDER_END = integer(builder, "endEmission", 102, 0, 1_000_000);
+        ENDER_END = materialAmount(builder, "endEmission", 102, 0, 1_000_000);
         builder.comment("MINECRAFT-1 (B4): chance, per loaded End chunk per producer pass, that the",
             "End-only emission above actually fires (mirrors Vapor's own producerChance).");
         ENDER_END_GATE_CHANCE = decimal(builder, "endGateChance", 0.10, 0, 1);
@@ -435,7 +436,7 @@ public final class DynamicAtmosphereServerConfig {
 
         builder.push("plantGrowth");
         PLANT_CHANCE = decimal(builder, "chance", 0.10, 0, 1);
-        PLANT_COST = integer(builder, "cost", 20, 0, 1_000_000);
+        PLANT_COST = materialAmount(builder, "cost", 20, 0, 1_000_000);
         builder.pop();
 
         builder.push("integrations");
@@ -485,7 +486,7 @@ public final class DynamicAtmosphereServerConfig {
         // 29/45: Zombie Fog's own worked spawn-modifier example is "zombie spawn multiplier
         // = 2.0" once concentration >= 0.30. Section 47: heat removes it relatively quickly.
         builder.comment("Zombie Fog emitted at a zombie's death position.");
-        ZOMBIE_FOG_DEATH_EMISSION = integer(builder, "deathEmission", 12, 0, 1_000_000);
+        ZOMBIE_FOG_DEATH_EMISSION = materialAmount(builder, "deathEmission", 12, 0, 1_000_000);
         builder.comment("Zombie Fog concentration at or above which the zombie spawn modifier applies.");
         ZOMBIE_FOG_SPAWN_CONCENTRATION = decimal(builder, "spawnConcentrationThreshold", 0.30, 0, 1);
         builder.comment("Zombie spawn-attempt multiplier once the concentration threshold is met.");
@@ -551,7 +552,13 @@ public final class DynamicAtmosphereServerConfig {
     public static void onUnloading(ModConfigEvent.Unloading event) { refresh(event); }
 
     private static void refresh(ModConfigEvent event) {
-        if (event.getConfig().getSpec() == SPEC) cached = readSnapshot();
+        if (event.getConfig().getSpec() != SPEC) return;
+        var loaded = event.getConfig().getLoadedConfig();
+        if (!(event instanceof ModConfigEvent.Unloading) && loaded != null && migrateLegacyUnits(loaded.config())) {
+            loaded.save();
+            SPEC.afterReload();
+        }
+        cached = readSnapshot();
     }
 
     private static Snapshot readSnapshot() {
@@ -626,6 +633,27 @@ public final class DynamicAtmosphereServerConfig {
 
     private static BooleanOption bool(ModConfigSpec.Builder builder, String name, boolean fallback) {
         return new BooleanOption(builder.define(name, fallback), fallback);
+    }
+
+    private static IntOption materialAmount(ModConfigSpec.Builder builder, String name, int fallback, int min, int max) {
+        var option = integer(builder, name, fallback, min, max);
+        MATERIAL_AMOUNTS.add(option);
+        return option;
+    }
+
+    static boolean migrateLegacyUnits(com.electronwill.nightconfig.core.Config config) {
+        if (!Integer.valueOf(1).equals(config.get("configVersion"))) return false;
+        for (var option : MATERIAL_AMOUNTS) {
+            var path = option.value().getPath();
+            Object raw = config.get(path);
+            if (raw instanceof Number value && value.intValue() > 0)
+                config.set(path, Math.max(1, (int) Math.round(value.doubleValue() * AtmosphereGridLayout.FULL_CELL / 1000)));
+        }
+        var fanPath = CREATE_FAN_RPM_COEFFICIENT.value().getPath();
+        Object fan = config.get(fanPath);
+        if (fan instanceof Number value) config.set(fanPath, value.doubleValue() * AtmosphereGridLayout.FULL_CELL / 1000);
+        config.set("configVersion", CURRENT_VERSION);
+        return true;
     }
 
     private static IntOption integer(ModConfigSpec.Builder builder, String name, int fallback, int min, int max) {

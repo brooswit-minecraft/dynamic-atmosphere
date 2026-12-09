@@ -10,6 +10,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DynamicAtmosphereConfigTest {
     @Test
+    void oldServerAmountsMigrateOnceAndKeepCustomTickRates() {
+        var config = com.electronwill.nightconfig.core.Config.inMemory();
+        config.set("configVersion", 1);
+        config.set("smoke.fireEmission", 500);
+        config.set("smoke.lavaEmission", 0);
+        config.set("runtime.syncIntervalTicks", 47);
+        assertTrue(DynamicAtmosphereServerConfig.migrateLegacyUnits(config));
+        assertEquals(256, config.<Integer>get("smoke.fireEmission").intValue());
+        assertEquals(0, config.<Integer>get("smoke.lavaEmission").intValue());
+        assertEquals(47, config.<Integer>get("runtime.syncIntervalTicks").intValue());
+        assertFalse(DynamicAtmosphereServerConfig.migrateLegacyUnits(config));
+    }
+
+    @Test
     void serverSnapshotFallsBackToCurrentDefaultsBeforeConfigLoads() {
         var first = DynamicAtmosphereServerConfig.snapshot();
         var second = DynamicAtmosphereServerConfig.snapshot();
