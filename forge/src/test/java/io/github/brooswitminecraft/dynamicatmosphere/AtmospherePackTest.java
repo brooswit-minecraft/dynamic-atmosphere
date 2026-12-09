@@ -29,6 +29,11 @@ class AtmospherePackTest {
             var fume = snapshot.worldgen().stream().filter(r -> r.material().equals("dynamicatmosphere:basalt_fume"))
                 .findFirst().orElseThrow();
             assertEquals(AtmospherePack.NearbyFluid.LAVA, fume.nearbyFluid());
+            assertEquals(48, snapshot.spawns().size());
+            var hoglin = snapshot.spawns().get(net.minecraft.resources.ResourceLocation.withDefaultNamespace("hoglin"));
+            assertEquals(1, hoglin.rate(id -> 0));
+            assertEquals(1.30, hoglin.rate(id -> id.endsWith(":crimson_spores") ? 1 : 0), 1e-9);
+            assertEquals(.60, hoglin.rate(id -> id.endsWith(":warped_spores") ? 1 : 0), 1e-9);
             var bat = snapshot.spawns().get(net.minecraft.resources.ResourceLocation.withDefaultNamespace("bat"));
             assertEquals(1, bat.rate(id -> 0));
             assertEquals(1.5, bat.rate(id -> 1));

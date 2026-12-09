@@ -1,0 +1,24 @@
+{
+  "base_rate": 1,
+  "max_rate": 1.28,
+  "modifiers": [
+    {
+      "material": "dynamicatmosphere:glacial_breath",
+      "above_fullness": 0.12,
+      "adjustment": 0.18,
+      "scale_with_fullness": true
+    },
+    {
+      "material": "dynamicatmosphere:ice_crystals",
+      "above_fullness": 0.12,
+      "adjustment": 0.1,
+      "scale_with_fullness": true
+    },
+    {
+      "material": "dynamicatmosphere:thermal_steam",
+      "above_fullness": 0.25,
+      "adjustment": -0.32,
+      "scale_with_fullness": true
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "base_rate": 1,
+  "max_rate": 1.36,
+  "modifiers": [
+    {
+      "material": "dynamicatmosphere:dandelion_down",
+      "above_fullness": 0.12,
+      "adjustment": 0.24,
+      "scale_with_fullness": true
+    },
+    {
+      "material": "dynamicatmosphere:meadow_haze",
+      "above_fullness": 0.12,
+      "adjustment": 0.12,
+      "scale_with_fullness": true
+    },
+    {
+      "material": "dynamicatmosphere:ash",
+      "above_fullness": 0.25,
+      "adjustment": -0.28,
+      "scale_with_fullness": true
+    }
+  ]
+}

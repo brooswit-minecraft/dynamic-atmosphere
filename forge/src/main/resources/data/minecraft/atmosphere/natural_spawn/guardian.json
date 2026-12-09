@@ -1,0 +1,24 @@
+{
+  "base_rate": 1,
+  "max_rate": 1.23,
+  "modifiers": [
+    {
+      "material": "dynamicatmosphere:reef_mist",
+      "above_fullness": 0.12,
+      "adjustment": 0.15,
+      "scale_with_fullness": true
+    },
+    {
+      "material": "dynamicatmosphere:sea_spray",
+      "above_fullness": 0.12,
+      "adjustment": 0.08,
+      "scale_with_fullness": true
+    },
+    {
+      "material": "dynamicatmosphere:peat_mist",
+      "above_fullness": 0.25,
+      "adjustment": -0.2,
+      "scale_with_fullness": true
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "base_rate": 1,
+  "max_rate": 1.4,
+  "modifiers": [
+    {
+      "material": "dynamicatmosphere:reed_pollen",
+      "above_fullness": 0.12,
+      "adjustment": 0.24,
+      "scale_with_fullness": true
+    },
+    {
+      "material": "dynamicatmosphere:mangrove_tannin",
+      "above_fullness": 0.12,
+      "adjustment": 0.16,
+      "scale_with_fullness": true
+    },
+    {
+      "material": "dynamicatmosphere:saltpan_haze",
+      "above_fullness": 0.25,
+      "adjustment": -0.3,
+      "scale_with_fullness": true
+    }
+  ]
+}

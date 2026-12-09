@@ -1,0 +1,24 @@
+{
+  "base_rate": 1,
+  "max_rate": 1.4,
+  "modifiers": [
+    {
+      "material": "dynamicatmosphere:drowned_silt",
+      "above_fullness": 0.12,
+      "adjustment": 0.28,
+      "scale_with_fullness": true
+    },
+    {
+      "material": "dynamicatmosphere:mangrove_tannin",
+      "above_fullness": 0.12,
+      "adjustment": 0.12,
+      "scale_with_fullness": true
+    },
+    {
+      "material": "dynamicatmosphere:thermal_steam",
+      "above_fullness": 0.25,
+      "adjustment": -0.18,
+      "scale_with_fullness": true
+    }
+  ]
+}
