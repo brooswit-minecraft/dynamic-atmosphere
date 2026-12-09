@@ -13,8 +13,8 @@
     "humidity_weight": 0.8,
     "rain_threshold": 0.5,
     "formation_curve": {
-      "at_half_full": 0.02,
-      "at_full": 0.25,
+      "at_half_full": 0.1,
+      "at_full": 0.5,
       "climate_weight": 0.25
     }
   }
