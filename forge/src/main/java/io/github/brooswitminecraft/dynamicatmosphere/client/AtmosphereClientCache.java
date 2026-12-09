@@ -377,6 +377,14 @@ public final class AtmosphereClientCache {
             level,center,amount.material(),amount.capacity(),rules);
     }
 
+    double formationChance(net.minecraft.client.multiplayer.ClientLevel level, AtmosphereLodHierarchy.Volume leaf) {
+        var amount = cells.get(new Cell(leaf.x,leaf.y,leaf.z));
+        if (amount == null || amount.material() <= 0) return 0;
+        var center = new net.minecraft.core.BlockPos(leaf.x*4+2,leaf.y*4+2,leaf.z*4+2);
+        return io.github.brooswitminecraft.dynamicatmosphere.VaporRain.formationChance(
+            level,center,amount.material(),amount.capacity());
+    }
+
     int storedAmount(Cell cell) {
         Amount amount = cells.get(cell);
         return amount == null ? 0 : amount.material();

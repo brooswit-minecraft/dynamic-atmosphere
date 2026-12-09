@@ -13,14 +13,19 @@ import net.minecraft.world.level.Level;
 
 /** Rain starts at the lower face of a vapor cell that meets its condensation rule's rain threshold. */
 public final class VaporRain {
-    public record Rule(CondensationChance curve, double dailyVariation, double multiplier, int cost, double costFraction) {
+    public record Rule(CondensationChance curve, FormationCurve formation, double dailyVariation, double multiplier, int cost, double costFraction) {
         static final StreamCodec<RegistryFriendlyByteBuf,Rule> CODEC = StreamCodec.of((buf,r) -> {
             var c = r.curve;
             buf.writeDouble(c.baseLogOdds()); buf.writeDouble(c.fullnessWeight()); buf.writeDouble(c.coolingWeight());
             buf.writeDouble(c.altitudeWeight()); buf.writeDouble(c.humidityWeight()); buf.writeDouble(c.rainThreshold());
+            buf.writeBoolean(r.formation != null);
+            if (r.formation != null) {
+                buf.writeDouble(r.formation.halfChance()); buf.writeDouble(r.formation.fullChance()); buf.writeDouble(r.formation.climateWeight());
+            }
             buf.writeDouble(r.dailyVariation); buf.writeDouble(r.multiplier); buf.writeVarInt(r.cost); buf.writeDouble(r.costFraction);
         },buf -> new Rule(new CondensationChance(buf.readDouble(),buf.readDouble(),buf.readDouble(),
-            buf.readDouble(),buf.readDouble(),buf.readDouble()),buf.readDouble(),buf.readDouble(),buf.readVarInt(),buf.readDouble()));
+            buf.readDouble(),buf.readDouble(),buf.readDouble()),buf.readBoolean() ? new FormationCurve(buf.readDouble(),buf.readDouble(),buf.readDouble()) : null,
+            buf.readDouble(),buf.readDouble(),buf.readVarInt(),buf.readDouble()));
     }
 
     public interface Source {
@@ -42,19 +47,30 @@ public final class VaporRain {
     static void configure(AtmospherePack.Snapshot pack) {
         serverRules = pack.rules().stream()
             .filter(r -> r.family() == AtmospherePack.Family.ATMOSPHERE_TO_BLOCK && r.material().equals("dynamicatmosphere:vapor")
-                && r.target().toString().equals("minecraft:water") && r.exchange() != null && r.exchange().condensation() != null
-                && Double.isFinite(r.exchange().condensation().rainThreshold()))
-            .map(r -> new Rule(r.exchange().condensation(),r.exchange().dailyVariation(),r.chance(),r.cost(),r.capacityCost())).toList();
+                && r.target().toString().equals("minecraft:water") && r.exchange() != null && r.exchange().condensation() != null)
+            .map(r -> new Rule(r.exchange().condensation(),r.exchange().formationCurve(),r.exchange().dailyVariation(),r.chance(),r.cost(),r.capacityCost())).toList();
     }
 
     static List<Rule> rules() { return serverRules; }
     public static void clientRules(List<Rule> rules) { clientRules = List.copyOf(rules); }
     public static void clientSource(Source source) { clientSource = source; }
 
+    /** Strongest eligible per-check water formation probability for the client-visible cell. */
+    public static double formationChance(Level level, BlockPos center, int amount, int capacity) {
+        if (amount <= 0 || capacity <= 0 || level.dimensionType().ultraWarm()) return 0;
+        double best = 0;
+        for (var r : clientRules) {
+            if (amount < Math.max(r.cost,Math.round(r.costFraction*capacity))) continue;
+            best = Math.max(best,r.multiplier*r.curve.formationAt(level,center,(double)amount/capacity,r.dailyVariation,r.formation));
+        }
+        return best;
+    }
+
     public static boolean qualifies(Level level, BlockPos center, int amount, int capacity, List<Rule> rules) {
         if (amount <= 0 || capacity <= 0) return false;
         for (var r : rules) {
             if (amount < Math.max(r.cost,Math.round(r.costFraction*capacity))) continue;
+            if (!Double.isFinite(r.curve.rainThreshold())) continue;
             double chance = r.multiplier*r.curve.at(level,center,(double)amount/capacity,r.dailyVariation);
             if (chance > 0 && chance >= r.curve.rainThreshold()) return true;
         }

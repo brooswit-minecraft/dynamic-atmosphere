@@ -40,6 +40,24 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
     private static int renderedCellCount;
     private static int renderedSliceCount;
     private static int renderedCoarseCount;
+    private record VaporShade(long period,double chance) {}
+    private static final java.util.WeakHashMap<AtmosphereLodHierarchy.Volume,VaporShade> vaporShades = new java.util.WeakHashMap<>();
+
+    private static int shadeVapor(int rgb, ClientLevel level, AtmosphereClientCache cache, AtmosphereLodHierarchy.Volume cell) {
+        // Stagger climate lookups; all slices of a visible volume share one sample.
+        long period = Math.floorDiv(level.getGameTime() + ((cell.x*31L+cell.y*17L+cell.z)&7),8);
+        var shade = vaporShades.get(cell);
+        if (shade == null || shade.period() != period) {
+            double chance = cell.weightedLeafChance(leaf -> {
+                if (!level.getChunkSource().hasChunk(Math.floorDiv(leaf.x,4),Math.floorDiv(leaf.z,4))) return 0;
+                return cache.formationChance(level,leaf);
+            });
+            shade = new VaporShade(period,chance);
+            vaporShades.put(cell,shade);
+        }
+        return VaporShadeColor.apply(rgb,shade.chance());
+    }
+
     private static CellLightCache lighting = new CellLightCache();
     private static ClientLevel lightingLevel;
 
@@ -163,6 +181,7 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
                     tuning.opticalDensity(), config.slicesPerBaseCell(), alphaAdjust, reach, geometry);
                 if (geometry.size > first) {
                     int rgb = batch.color(level,cell,material,ambient);
+                    if (material == AtmosphereRenderMaterial.VAPOR) rgb = shadeVapor(rgb,level,cache,cell);
                     java.util.Arrays.fill(geometry.rgb, first, geometry.size, rgb);
                     if (cell.level > 0) renderedCoarseCount++;
                     else renderedCellCount++;
@@ -347,6 +366,7 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
     }
 
     static void close() {
+        vaporShades.clear();
         ordered = new AtmosphereSliceOrder();
         geometry = new AtmosphereSliceBuffer();
         loadedChunks = new Long2ByteOpenHashMap();

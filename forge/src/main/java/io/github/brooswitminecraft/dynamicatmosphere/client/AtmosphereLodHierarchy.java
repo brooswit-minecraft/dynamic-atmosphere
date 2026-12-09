@@ -55,6 +55,15 @@ final class AtmosphereLodHierarchy {
         double blockY() { return (double) y * baseCellSize; }
         double blockZ() { return (double) z * baseCellSize; }
 
+        double weightedLeafChance(java.util.function.ToDoubleFunction<Volume> sample) {
+            if (target <= 0) return 0;
+            if (level == 0) return sample.applyAsDouble(this);
+            double sum = 0;
+            for (var child : children) if (child != null && child.target > 0)
+                sum += child.target * child.weightedLeafChance(sample);
+            return sum/target;
+        }
+
         float amount(double tick) {
             if (count == 0) return 0;
             double sum = target;

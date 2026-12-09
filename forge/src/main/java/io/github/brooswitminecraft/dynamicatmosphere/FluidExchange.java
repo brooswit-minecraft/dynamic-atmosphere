@@ -46,10 +46,7 @@ record FluidExchange(int units, double minTemperature, double maxTemperature, do
     }
 
     double formationChance(ServerLevel level, BlockPos center, double fullness) {
-        double potential = condensation.at(level,center,fullness,dailyVariation);
-        if (formationCurve == null) return potential;
-        double reference = condensation.probability(fullness,.5,0,.5);
-        return formationCurve.probability(fullness,potential-reference);
+        return condensation.formationAt(level,center,fullness,dailyVariation,formationCurve);
     }
 
     boolean drainsWholeBlock() { return units == 0; }
