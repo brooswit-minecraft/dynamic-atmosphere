@@ -17,6 +17,27 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AtmosphereGridTest {
     @Test
+    void sectionStorageSeparatesDimensionsAndReleasesEmptySections() {
+        var grid = new AtmosphereGrid<String>();
+        var a = key(-1, -1, -1);
+        var b = key(0, 0, 0);
+        var c = new AtmosphereGrid.CellKey<>("nether", -1, -1, -1);
+        grid.set(a, 11, 0, 512);
+        grid.set(b, 12, 0, 512);
+        grid.set(c, 13, 0, 512);
+        grid.set(a, 14, 0, 512);
+        assertEquals(List.of(a, b, c), grid.cells().stream().map(AtmosphereGrid.Cell::key).toList());
+        grid.remove(a);
+        assertNull(grid.get(a));
+        assertEquals(13, grid.get(c).amount());
+        grid.set(a, 15, 0, 512);
+        assertEquals(List.of(b, c, a), grid.cells().stream().map(AtmosphereGrid.Cell::key).toList());
+        grid.clear();
+        assertNull(grid.get(a));
+        assertEquals(0, grid.size());
+    }
+
+    @Test
     void bulkRestoreDistributesWorkAcrossTwentyTicksAndRepeatsEachCellsPhase() {
         var grid = AtmosphereGrid.<String>staggered(t -> (Math.floorDiv(t, 20) + 1) * 20, "smoke");
         var visits = new java.util.HashMap<AtmosphereGrid.CellKey<String>, Long>();
