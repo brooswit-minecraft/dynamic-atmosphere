@@ -10,14 +10,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DynamicAtmosphereConfigTest {
     @Test
-    void updatesTwentyTickWorldsAndPreservesCustomSpreadBudgets() {
-        for (int interval : new int[]{20, 45}) {
+    void updatesOneHundredTwentyTickWorldsAndPreservesCustomSpreadBudgets() {
+        for (int interval : new int[]{120, 45}) {
             var config = com.electronwill.nightconfig.core.Config.inMemory();
-            config.set("configVersion", 4);
+            config.set("configVersion", 5);
             config.set("runtime.simulationIntervalTicks", interval);
             config.set("runtime.maxSpreadSourcesPerMaterialPerTick", 1536);
             assertTrue(DynamicAtmosphereServerConfig.migrateServerTuning(config));
-            assertEquals(interval == 20 ? 120 : interval, config.<Integer>get("runtime.simulationIntervalTicks").intValue());
+            assertEquals(interval == 120 ? 20 : interval, config.<Integer>get("runtime.simulationIntervalTicks").intValue());
             assertEquals(1536, config.<Integer>get("runtime.maxSpreadSourcesPerMaterialPerTick").intValue());
             assertFalse(DynamicAtmosphereServerConfig.migrateServerTuning(config));
         }
@@ -30,7 +30,7 @@ class DynamicAtmosphereConfigTest {
             config.set("configVersion", 2);
             config.set("runtime.simulationIntervalTicks", old);
             assertTrue(DynamicAtmosphereServerConfig.migrateServerTuning(config));
-            assertEquals(old == 200 ? 120 : old, config.<Integer>get("runtime.simulationIntervalTicks").intValue());
+            assertEquals(old == 200 ? 20 : old, config.<Integer>get("runtime.simulationIntervalTicks").intValue());
             assertFalse(DynamicAtmosphereServerConfig.migrateServerTuning(config));
         }
     }
@@ -71,7 +71,7 @@ class DynamicAtmosphereConfigTest {
         assertEquals(144, first.smoke().preferredHeight());
         assertEquals(64, first.slime().preferredHeight());
         assertEquals(24, first.vapor().highTerrainBlocksAboveSeaLevel());
-        assertEquals(120, first.runtime().simulationIntervalTicks());
+        assertEquals(20, first.runtime().simulationIntervalTicks());
         assertEquals(2048, first.runtime().maxSpreadSourcesPerMaterialPerTick());
         assertEquals(300, first.runtime().producerIntervalTicks());
         assertEquals(0.512, first.integrations().createFanTransportPerRpm());

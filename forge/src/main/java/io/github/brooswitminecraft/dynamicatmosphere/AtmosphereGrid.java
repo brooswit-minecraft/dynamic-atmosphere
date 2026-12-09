@@ -1,12 +1,13 @@
 package io.github.brooswitminecraft.dynamicatmosphere;
 
+import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
+import java.util.Arrays;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -45,7 +46,7 @@ public final class AtmosphereGrid<D> {
         {1, 0, 0}, {-1, 0, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}
     };
 
-    private final Map<CellKey<D>, Cell<D>> cells = new LinkedHashMap<>();
+    private final AtmosphereSections<D> cells = new AtmosphereSections<>();
     private final PriorityQueue<WorkItem<D>> workQueue = new PriorityQueue<>(
         Comparator.comparingLong((WorkItem<D> item) -> item.dueTick)
             .thenComparingLong(item -> item.sequence)
@@ -59,7 +60,7 @@ public final class AtmosphereGrid<D> {
     private java.util.function.BiConsumer<CellKey<D>, Boolean> membership;
     void observeMembership(java.util.function.BiConsumer<CellKey<D>, Boolean> listener) {
         membership = listener;
-        for (var key : cells.keySet()) listener.accept(key, true);
+        for (var cell : cells.values()) listener.accept(cell.key(), true);
     }
     interface Flow<D> {
         net.minecraft.world.phys.Vec3 current(CellKey<D> source);
@@ -366,10 +367,9 @@ public final class AtmosphereGrid<D> {
     }
 
     public void clear() {
-        for (CellKey<D> key : cells.keySet()) {
-            dirtyKeys.add(key);
-        }
-        if (membership != null) for (var key : cells.keySet()) membership.accept(key, false);
+        var previous = cells.values();
+        for (var cell : previous) dirtyKeys.add(cell.key());
+        if (membership != null) for (var cell : previous) membership.accept(cell.key(), false);
         cells.clear();
         lastGameplayTick.clear();
         dueByKey.clear();
@@ -383,18 +383,59 @@ public final class AtmosphereGrid<D> {
      * {@link #spreadFramePool}), so it can never alias or corrupt an outer call's live frame.
      */
     private static final class SpreadFrame<D> {
-        final Set<CellKey<D>> localKeys = new LinkedHashSet<>();
-        final Map<CellKey<D>, Integer> capacitySnapshot = new HashMap<>();
-        final Map<CellKey<D>, Integer> amountSnapshot = new HashMap<>();
-        final Map<TransferEdge<D>, Integer> proposals = new LinkedHashMap<>();
-        final Map<CellKey<D>, Integer> incoming = new HashMap<>();
-        final Map<CellKey<D>, Integer> deltas = new LinkedHashMap<>();
-        // One neighbor-list slot per source index: holds that source's canTransfer-eligible
-        // neighbors, computed once per call and consumed by both passes below.
-        final List<List<CellKey<D>>> neighborPool = new ArrayList<>();
-        final List<CellKey<D>> neighborhoodBuf = new ArrayList<>(NEIGHBOR_OFFSETS.length + 1);
-        final List<Integer> capacitiesBuf = new ArrayList<>(NEIGHBOR_OFFSETS.length + 1);
-        int[] deficits = new int[NEIGHBOR_OFFSETS.length + 1];
+        final Object2IntOpenHashMap<CellKey<D>> ids = new Object2IntOpenHashMap<>();
+        final List<CellKey<D>> keys = new ArrayList<>();
+        // Each source has six fixed face slots in NEIGHBOR_OFFSETS order.
+        int[] sourceIds = {}, neighbors = {}, proposals = {};
+        int[] capacity = {}, amount = {}, incoming = {}, delta = {}, changed = {};
+        boolean[] touched = {};
+        final int[] deficits = new int[6];
+        final double[] weights = new double[6];
+        int changedCount;
+
+        void prepare(int sources) {
+            int faces = sources * 6;
+            if (sourceIds.length < sources) {
+                sourceIds = new int[sources];
+                neighbors = new int[faces];
+                proposals = new int[faces];
+            }
+            Arrays.fill(neighbors, 0, faces, -1);
+            Arrays.fill(proposals, 0, faces, 0);
+            changedCount = 0;
+        }
+
+        int id(CellKey<D> key) {
+            int candidate = keys.size();
+            int stored = ids.putIfAbsent(key, candidate + 1);
+            if (stored != 0) return stored - 1;
+            keys.add(key);
+            return candidate;
+        }
+
+        void prepareCells() {
+            int n = keys.size();
+            if (capacity.length < n) {
+                capacity = new int[n];
+                amount = new int[n];
+                incoming = new int[n];
+                delta = new int[n];
+                changed = new int[n];
+                touched = new boolean[n];
+            } else {
+                Arrays.fill(incoming, 0, n, 0);
+                Arrays.fill(delta, 0, n, 0);
+                Arrays.fill(touched, 0, n, false);
+            }
+        }
+
+        void addDelta(int id, int difference) {
+            if (!touched[id]) {
+                touched[id] = true;
+                changed[changedCount++] = id;
+            }
+            delta[id] += difference;
+        }
     }
 
     private int spreadOneHop(
@@ -410,6 +451,8 @@ public final class AtmosphereGrid<D> {
         try {
             return spreadOneHop(frame, tick, capacityAt, sources, canTransfer);
         } finally {
+            frame.ids.clear();
+            frame.keys.clear();
             spreadFramePool.push(frame);
         }
     }
@@ -421,130 +464,94 @@ public final class AtmosphereGrid<D> {
         List<CellKey<D>> sources,
         BiPredicate<CellKey<D>, CellKey<D>> canTransfer
     ) {
-        Set<CellKey<D>> localKeys = frame.localKeys;
-        localKeys.clear();
-        while (frame.neighborPool.size() < sources.size()) {
-            frame.neighborPool.add(new ArrayList<>(NEIGHBOR_OFFSETS.length));
-        }
+        frame.prepare(sources.size());
         for (int i = 0; i < sources.size(); i++) {
-            CellKey<D> source = sources.get(i);
-            List<CellKey<D>> validNeighbors = frame.neighborPool.get(i);
-            validNeighbors.clear();
-            localKeys.add(source);
-            for (CellKey<D> neighbor : neighbors(source)) {
-                if (canTransfer.test(source, neighbor)) {
-                    validNeighbors.add(neighbor);
-                    localKeys.add(neighbor);
-                }
+            var source = sources.get(i);
+            frame.sourceIds[i] = frame.id(source);
+            for (int face = 0; face < NEIGHBOR_OFFSETS.length; face++) {
+                int[] offset = NEIGHBOR_OFFSETS[face];
+                var other = new CellKey<>(source.dimension, source.x + offset[0],
+                    source.y + offset[1], source.z + offset[2]);
+                if (canTransfer.test(source, other)) frame.neighbors[i * 6 + face] = frame.id(other);
             }
         }
-        Map<CellKey<D>, Integer> capacitySnapshot = frame.capacitySnapshot;
-        capacitySnapshot.clear();
-        for (CellKey<D> key : localKeys) {
-            capacitySnapshot.put(key, capacityAt.applyAsInt(key));
+        frame.prepareCells();
+        // Capacity callbacks may re-enter the grid. Complete them before snapshotting any amounts.
+        for (int i = 0; i < frame.keys.size(); i++)
+            frame.capacity[i] = capacityAt.applyAsInt(frame.keys.get(i));
+        for (int i = 0; i < frame.keys.size(); i++) {
+            var cell = cells.get(frame.keys.get(i));
+            frame.amount[i] = cell == null ? 0 : cell.amount;
         }
-        Map<CellKey<D>, Integer> amountSnapshot = frame.amountSnapshot;
-        amountSnapshot.clear();
-        for (CellKey<D> key : localKeys) {
-            Cell<D> cell = cells.get(key);
-            amountSnapshot.put(key, cell == null ? 0 : cell.amount);
-        }
-        Map<TransferEdge<D>, Integer> proposals = frame.proposals;
-        proposals.clear();
-        Map<CellKey<D>, Integer> incoming = frame.incoming;
-        incoming.clear();
+        for (int i = 0; i < sources.size(); i++) proposeTransfers(frame, i);
 
+        // Accept competing claims against pre-spread capacity, then apply all deltas in
+        // first-touch order. Incoming material cannot become a source during this pass.
         for (int i = 0; i < sources.size(); i++) {
-            CellKey<D> sourceKey = sources.get(i);
-            int sourceAmount = amountSnapshot.getOrDefault(sourceKey, 0);
-            int sourceCapacity = capacitySnapshot.get(sourceKey);
-            if (sourceAmount <= 0 || sourceCapacity < 0) {
-                continue;
-            }
-
-            List<CellKey<D>> neighborhood = frame.neighborhoodBuf;
-            List<Integer> capacities = frame.capacitiesBuf;
-            neighborhood.clear();
-            capacities.clear();
-            neighborhood.add(sourceKey);
-            capacities.add(boundedCapacity(sourceCapacity));
-            long totalAmount = sourceAmount;
-            int totalCapacity = boundedCapacity(sourceCapacity);
-
-            // Reuse the neighbor list already computed (and canTransfer-filtered) above instead
-            // of recomputing neighbors(sourceKey) and re-running canTransfer for this source.
-            for (CellKey<D> neighbor : frame.neighborPool.get(i)) {
-                int capacity = capacitySnapshot.get(neighbor);
-                if (capacity <= 0) {
-                    continue;
-                }
-                int bounded = boundedCapacity(capacity);
-                neighborhood.add(neighbor);
-                capacities.add(bounded);
-                totalCapacity += bounded;
-                totalAmount += amountSnapshot.getOrDefault(neighbor, 0);
-            }
-            if (totalCapacity <= 0) {
-                continue;
-            }
-
-            int sourceTarget = weightedTarget(totalAmount, capacities.getFirst(), totalCapacity);
-            int available = Math.max(0, sourceAmount - sourceTarget);
-            int neighborhoodSize = neighborhood.size();
-            if (frame.deficits.length < neighborhoodSize) {
-                frame.deficits = new int[neighborhoodSize];
-            }
-            int[] deficits = frame.deficits;
-            var current = flow == null ? null : flow.current(sourceKey);
-            int totalDeficit = 0;
-            double totalWeight = 0;
-            for (int index = 1; index < neighborhoodSize; index++) {
-                CellKey<D> neighbor = neighborhood.get(index);
-                int neighborAmount = amountSnapshot.getOrDefault(neighbor, 0);
-                int target = weightedTarget(totalAmount, capacities.get(index), totalCapacity);
-                deficits[index] = Math.max(0, target - neighborAmount);
-                totalDeficit += deficits[index];
-                totalWeight += deficits[index] * flowWeight(current, sourceKey, neighbor);
-            }
-            // Share a limited source proportionally; fixed face order must not favor X over Z.
-            // Integer remainders stay at the source rather than favoring the first neighbor.
-            int outgoing = Math.min(available, totalDeficit);
-            for (int index = 1; index < neighborhoodSize && outgoing > 0; index++) {
-                CellKey<D> neighbor = neighborhood.get(index);
-                int transfer = (int) (outgoing * (deficits[index] * flowWeight(current, sourceKey, neighbor)) / totalWeight);
-                if (transfer > 0) {
-                    proposals.put(new TransferEdge<>(sourceKey, neighbor), transfer);
-                    incoming.merge(neighbor, transfer, Integer::sum);
-                }
+            int source = frame.sourceIds[i];
+            for (int edge = i * 6; edge < (i + 1) * 6; edge++) {
+                int proposed = frame.proposals[edge];
+                if (proposed == 0) continue;
+                int dest = frame.neighbors[edge];
+                int requested = frame.incoming[dest];
+                int spare = Math.max(0, boundedCapacity(frame.capacity[dest]) - frame.amount[dest]);
+                int accepted = (int) ((long) proposed * Math.min(spare, requested) / requested);
+                if (accepted == 0) continue;
+                recordTransfer(frame.keys.get(source), frame.keys.get(dest), accepted);
+                frame.addDelta(source, -accepted);
+                frame.addDelta(dest, accepted);
             }
         }
-
-        // Resolve competing sources together. Only pre-spread spare capacity is available,
-        // so incoming material cannot be respent and source order cannot claim space first.
-        Map<CellKey<D>, Integer> deltas = frame.deltas;
-        deltas.clear();
-        for (var proposal : proposals.entrySet()) {
-            var edge = proposal.getKey();
-            int requested = incoming.get(edge.destination);
-            int spare = Math.max(0, boundedCapacity(capacitySnapshot.get(edge.destination))
-                - amountSnapshot.getOrDefault(edge.destination, 0));
-            int accepted = (int) ((long) proposal.getValue() * Math.min(spare, requested) / requested);
-            if (accepted > 0) {
-                recordTransfer(edge.source, edge.destination, accepted);
-                deltas.merge(edge.source, -accepted, Integer::sum);
-                deltas.merge(edge.destination, accepted, Integer::sum);
-            }
-        }
-
         int moved = 0;
-        for (Map.Entry<CellKey<D>, Integer> entry : deltas.entrySet()) {
-            if (entry.getValue() <= 0) {
-                continue;
-            }
-            moved += entry.getValue();
+        for (int i = 0; i < frame.changedCount; i++) {
+            int id = frame.changed[i];
+            int delta = frame.delta[id];
+            moved += Math.max(0, delta);
+            applyDelta(frame.keys.get(id), delta, tick, capacityAt);
         }
-        applyDeltas(deltas, tick, capacityAt);
         return moved;
+    }
+
+    private void proposeTransfers(SpreadFrame<D> frame, int sourceIndex) {
+        int source = frame.sourceIds[sourceIndex];
+        int sourceAmount = frame.amount[source];
+        if (sourceAmount <= 0 || frame.capacity[source] < 0) return;
+        int sourceCapacity = boundedCapacity(frame.capacity[source]);
+        int totalCapacity = sourceCapacity;
+        long totalAmount = sourceAmount;
+        int firstEdge = sourceIndex * 6;
+        for (int face = 0; face < 6; face++) {
+            int dest = frame.neighbors[firstEdge + face];
+            if (dest < 0 || frame.capacity[dest] <= 0) continue;
+            totalCapacity += boundedCapacity(frame.capacity[dest]);
+            totalAmount += frame.amount[dest];
+        }
+        if (totalCapacity == 0) return;
+        int available = sourceAmount - weightedTarget(totalAmount, sourceCapacity, totalCapacity);
+        if (available <= 0) return;
+        var key = frame.keys.get(source);
+        var current = flow == null ? null : flow.current(key);
+        int totalDeficit = 0;
+        double totalWeight = 0;
+        for (int face = 0; face < 6; face++) {
+            int dest = frame.neighbors[firstEdge + face];
+            frame.deficits[face] = 0;
+            if (dest < 0 || frame.capacity[dest] <= 0) continue;
+            int target = weightedTarget(totalAmount, boundedCapacity(frame.capacity[dest]), totalCapacity);
+            int deficit = Math.max(0, target - frame.amount[dest]);
+            frame.deficits[face] = deficit;
+            totalDeficit += deficit;
+            frame.weights[face] = deficit * flowWeight(current, key, frame.keys.get(dest));
+            totalWeight += frame.weights[face];
+        }
+        int outgoing = Math.min(available, totalDeficit);
+        for (int face = 0; face < 6 && outgoing > 0; face++) {
+            if (frame.deficits[face] == 0) continue;
+            int edge = firstEdge + face;
+            int transfer = (int) (outgoing * frame.weights[face] / totalWeight);
+            frame.proposals[edge] = transfer;
+            frame.incoming[frame.neighbors[edge]] += transfer;
+        }
     }
 
     private static <D> double flowWeight(net.minecraft.world.phys.Vec3 current, CellKey<D> from, CellKey<D> to) {
@@ -665,34 +672,27 @@ public final class AtmosphereGrid<D> {
         return new SpreadResult<>(moved, moved, blocked, sources.size(), false, searchLimited);
     }
 
-    private void applyDeltas(
-        Map<CellKey<D>, Integer> deltas,
-        long tick,
-        ToIntFunction<CellKey<D>> capacityAt
-    ) {
-        for (Map.Entry<CellKey<D>, Integer> entry : deltas.entrySet()) {
-            CellKey<D> key = entry.getKey();
-            Cell<D> existing = cells.get(key);
-            int current = existing == null ? 0 : existing.amount;
-            int next = current + entry.getValue();
-            if (next <= 0) {
-                remove(key);
-                continue;
-            }
-            int rawCapacity = capacityAt.applyAsInt(key);
-            int capacity = rawCapacity < 0
-                ? (existing == null ? 0 : existing.capacity)
-                : boundedCapacity(rawCapacity);
-            long emissionTick = existing == null ? tick : existing.lastEmissionTick;
-            putCell(key, next, capacity, emissionTick, tick);
-            if (existing == null) {
-                scheduleIfAbsent(key, tick);
-            }
+    private void applyDelta(CellKey<D> key, int delta, long tick, ToIntFunction<CellKey<D>> capacityAt) {
+        Cell<D> existing = cells.get(key);
+        int current = existing == null ? 0 : existing.amount;
+        int next = current + delta;
+        if (next <= 0) {
+            remove(key);
+            return;
+        }
+        int rawCapacity = capacityAt.applyAsInt(key);
+        int capacity = rawCapacity < 0
+            ? (existing == null ? 0 : existing.capacity)
+            : boundedCapacity(rawCapacity);
+        long emissionTick = existing == null ? tick : existing.lastEmissionTick;
+        putCell(key, next, capacity, emissionTick, tick);
+        if (existing == null) {
+            scheduleIfAbsent(key, tick);
         }
     }
 
     private List<CellKey<D>> pollDueSources(long tick, int limit) {
-        List<CellKey<D>> result = new ArrayList<>(limit);
+        List<CellKey<D>> result = new ArrayList<>(Math.min(limit, workQueue.size()));
         discardStaleWork();
         while (result.size() < limit && !workQueue.isEmpty() && workQueue.peek().dueTick <= tick) {
             WorkItem<D> item = workQueue.remove();

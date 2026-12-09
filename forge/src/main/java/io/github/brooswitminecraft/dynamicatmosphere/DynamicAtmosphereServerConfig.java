@@ -17,7 +17,7 @@ public final class DynamicAtmosphereServerConfig {
      * and overwritten by NeoForge's own correct-and-write-back pass before this mod can ever
      * read the file, defeating the whole mismatch check for anything but a first-ever write.
      */
-    public static final int CURRENT_VERSION = 5;
+    public static final int CURRENT_VERSION = 6;
     public static final ModConfigSpec SPEC;
 
     private static final IntOption SYNC_INTERVAL;
@@ -647,12 +647,13 @@ public final class DynamicAtmosphereServerConfig {
     static boolean migrateServerTuning(com.electronwill.nightconfig.core.Config config) {
         migrateLegacyUnits(config);
         Object stored = config.get("configVersion");
-        if (!(stored instanceof Integer version) || (version < 2 || version > 4)) return false;
+        if (!(stored instanceof Integer version) || (version < 2 || version > 5)) return false;
         var path = SIMULATION_INTERVAL.value().getPath();
         int previousDefault = switch (version) {
             case 2 -> 200;
             case 3 -> 160;
-            default -> 20;
+            case 4 -> 20;
+            default -> 120;
         };
         if (Integer.valueOf(previousDefault).equals(config.get(path)))
             config.set(path, AtmosphereGridLayout.SIMULATION_INTERVAL_TICKS);
