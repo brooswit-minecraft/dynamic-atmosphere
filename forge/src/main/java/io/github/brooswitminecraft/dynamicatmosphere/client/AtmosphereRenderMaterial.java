@@ -85,6 +85,10 @@ final class AtmosphereRenderMaterial {
         };
     }
 
+    boolean usesAmbientFog() {
+        return override == null ? this == VAPOR : override.color() == -1;
+    }
+
     float channel(int channel, float[] fog) {
         return channel(channel, fog, DynamicAtmosphereClientConfig.snapshot());
     }
@@ -94,7 +98,7 @@ final class AtmosphereRenderMaterial {
     float channel(int channel, float[] fog, DynamicAtmosphereClientConfig.Snapshot config) {
         // Reads the CLIENT CONFIG colour, not this enum's own rgb literal: the literal is
         // the catalog default only (see class javadoc re: the smokeOpticalDensity trap).
-        if (override == null && this == VAPOR || override != null && override.color() == -1) return fog[channel];
+        if (usesAmbientFog()) return fog[channel];
         int colour = tuning(config).color();
         return ((colour >> (16 - 8 * channel)) & 255) / 255f;
     }
@@ -108,8 +112,7 @@ final class AtmosphereRenderMaterial {
      * existing amount/thickness math instead of fighting it, preserves alpha=0 -> 0 (empty or
      * fully distance-faded Vapor stays invisible), and stays in [0,1] for any finite exponent
      * >= 1 without a separate clamp needing to rescue it.
-     * <p>Luminance uses the Rec. 709 weights on the fog triplet already composited by the
-     * shader (no extra gamma step introduced). The darkness term is squared so the curve is flat
+     * <p>Luminance uses the Rec. 709 weights on the cell's ambient fog triplet (no extra gamma step introduced). The darkness term is squared so the curve is flat
      * near full daylight (dL/dluminance == 0 at luminance 1): ordinary day/dusk/biome fog drift
      * produces no visible opacity jump, only true near-black fog pushes the exponent toward its
      * configured cap.

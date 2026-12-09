@@ -64,11 +64,6 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
         // every visible volume's geometry generation renormalizing the same look vector and
         // rebuilding the same right/up cross products.
         var basis = AtmosphereVolumeGeometry.Basis.of(forward);
-        // LevelRenderer installs FogRenderer's biome/weather/dimension color before this stage.
-        // Captured once, up front, so every material this frame (including VAPOR's own
-        // fog-darkness opacity boost, see visit()) reads the exact same fog snapshot used
-        // for VAPOR's RGB -- never a later/different sample.
-        float[] fogColor = RenderSystem.getShaderFogColor().clone();
         if (level != lightingLevel) {
             lighting = new CellLightCache();
             lightingLevel = level;
@@ -82,18 +77,18 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
         float[] color = RenderSystem.getShaderColor().clone();
         var shader = RenderSystem.getShader();
         RenderSystem.setShaderColor(1, 1, 1, 1);
-        var batch = new Batch(fogColor, celestial, config);
+        var batch = new Batch(level, event.getPartialTick().getGameTimeDeltaPartialTick(true), celestial, config);
         try {
             for (var entry : materials.entrySet()) {
-                visit(event, level, entry.getValue().cache(), camera, basis, entry.getKey(), fogColor, config,
+                visit(event, level, entry.getValue().cache(), camera, basis, entry.getKey(), config,
                     batch, true);
             }
             boolean mixed = !ordered.isEmpty();
             // AFTER_PARTICLES already has the event model-view rotation on RenderSystem's
             // stack. These vertices are camera-relative: do not apply that matrix twice.
             // Lit vapor can have different colors across volumes and needs depth ordering too.
-            visit(event, level, cache, camera, basis, AtmosphereRenderMaterial.VAPOR, fogColor, config, batch,
-                mixed || celestial.active());
+            visit(event, level, cache, camera, basis, AtmosphereRenderMaterial.VAPOR, config, batch,
+                mixed || celestial.active() || AtmosphereRenderMaterial.VAPOR.usesAmbientFog());
             lighting.refresh(key -> celestial.sample(level,key));
             ordered.drawIndices(batch::draw);
             batch.flush();
@@ -114,7 +109,7 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
 
     private static void visit(RenderLevelStageEvent event, ClientLevel level, AtmosphereClientCache cache,
                               AtmosphereVolumeGeometry.Point camera, AtmosphereVolumeGeometry.Basis basis,
-                              AtmosphereRenderMaterial material, float[] fogColor,
+                              AtmosphereRenderMaterial material,
                               io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereClientConfig.Snapshot config,
                               Batch batch, boolean sort) {
         int viewChunks = Minecraft.getInstance().options.getEffectiveRenderDistance();
@@ -152,9 +147,11 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
                 // fade behaviour is unchanged. Folded into an AlphaAdjust hook that lodSlices
                 // applies at slice-generation time, instead of copying the returned list a
                 // second time afterward just to rewrite every slice's alpha.
+                var ambient = material == AtmosphereRenderMaterial.VAPOR || material.usesAmbientFog()
+                    ? batch.ambient(level,cell) : null;
                 AtmosphereVolumeGeometry.AlphaAdjust alphaAdjust = material == AtmosphereRenderMaterial.VAPOR
                     ? rawAlpha -> AtmosphereRenderMaterial.vaporSliceAlpha(
-                        rawAlpha, fade, fogColor, config.vaporDarknessOpacityBoost())
+                        rawAlpha, fade, ambient.color(), config.vaporDarknessOpacityBoost())
                     : fade < 1 ? rawAlpha -> rawAlpha * fade : rawAlpha -> rawAlpha;
                 // Farthest-corner check, horizontal only: decides whether any part of this
                 // cell's box can extend past the cylindrical reach and needs clipping.
@@ -165,7 +162,7 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
                 AtmosphereVolumeGeometry.appendSlices(cell, cell.amount(tick), camera, basis,
                     tuning.opticalDensity(), config.slicesPerBaseCell(), alphaAdjust, reach, geometry);
                 if (geometry.size > first) {
-                    int rgb = batch.color(level,cell,material);
+                    int rgb = batch.color(level,cell,material,ambient);
                     java.util.Arrays.fill(geometry.rgb, first, geometry.size, rgb);
                     if (cell.level > 0) renderedCoarseCount++;
                     else renderedCellCount++;
@@ -180,21 +177,51 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
     }
 
     private static final class Batch {
-        private final float[] fogColor;
+        private record Ambient(float[] color, int[] palette) {}
+        private final it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<Ambient> biomeColors =
+            new it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<>();
+        private final float daylight;
+        private final float rain;
+        private final float thunder;
         private final CelestialFrame celestial;
         private final io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereClientConfig.Snapshot config;
         private final Map<AtmosphereRenderMaterial, int[]> palettes = new java.util.HashMap<>();
         private VertexConsumer vertices;
         private int slices;
         private int vertexCount;
-        Batch(float[] fogColor, CelestialFrame celestial,
+        Batch(ClientLevel level, float partialTick, CelestialFrame celestial,
               io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereClientConfig.Snapshot config) {
-            this.fogColor = fogColor;
+            this.daylight = net.minecraft.util.Mth.clamp(net.minecraft.util.Mth.cos(level.getTimeOfDay(partialTick)
+                * (float)(Math.PI*2)) * 2 + .5f, 0, 1);
+            this.rain = level.getRainLevel(partialTick);
+            this.thunder = level.getThunderLevel(partialTick);
             this.celestial = celestial;
             this.config = config;
         }
 
-        int color(ClientLevel level, AtmosphereLodHierarchy.Volume cell, AtmosphereRenderMaterial material) {
+        Ambient ambient(ClientLevel level, AtmosphereLodHierarchy.Volume cell) {
+            double half = cell.size()*.5;
+            int x = (int)Math.floor(cell.blockX()+half);
+            int y = (int)Math.floor(cell.blockY()+half);
+            int z = (int)Math.floor(cell.blockZ()+half);
+            var chunk = level.getChunkSource().getChunk(x >> 4,z >> 4,
+                net.minecraft.world.level.chunk.status.ChunkStatus.FULL,false);
+            // Distant fallback volumes can outlive their terrain on the client.
+            int rgb = chunk == null ? 0xc0d8ff : chunk.getNoiseBiome(x >> 2,y >> 2,z >> 2).value().getFogColor();
+            var ambient = biomeColors.get(rgb);
+            if (ambient == null) {
+                var color = level.effects().getBrightnessDependentFogColor(
+                    net.minecraft.world.phys.Vec3.fromRGB24(rgb),daylight);
+                float weather = 1 - thunder*.5f;
+                float rg = (1-rain*.5f)*weather;
+                float blue = (1-rain*.4f)*weather;
+                ambient = new Ambient(new float[]{(float)color.x*rg,(float)color.y*rg,(float)color.z*blue},new int[36]);
+                biomeColors.put(rgb,ambient);
+            }
+            return ambient;
+        }
+
+        int color(ClientLevel level, AtmosphereLodHierarchy.Volume cell, AtmosphereRenderMaterial material, Ambient ambient) {
             int light = 0;
             if (celestial.active()) {
                 double half = cell.size() * .5;
@@ -208,10 +235,9 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
                     lighting.remember(key,light);
                 }
             }
-            int[] palette = palettes.computeIfAbsent(material, m -> new int[36]);
+            int[] palette = material.usesAmbientFog() ? ambient.palette() : palettes.computeIfAbsent(material, m -> new int[36]);
             if (palette[light] == 0) {
-                var base = new float[] {material.channel(0,fogColor,config),material.channel(1,fogColor,config),
-                    material.channel(2,fogColor,config)};
+                var base = material.usesAmbientFog() ? ambient.color() : unpack(material.tuning(config).color());
                 float[] rgb = CelestialTint.blend(base,celestial.sunColor,celestial.sunWeight*(light/6)/5,
                     celestial.moonColor,celestial.moonWeight*(light%6)/5);
                 palette[light] = 0xff000000 | ((int)(rgb[0]*255f)<<16) | ((int)(rgb[1]*255f)<<8) | (int)(rgb[2]*255f);
