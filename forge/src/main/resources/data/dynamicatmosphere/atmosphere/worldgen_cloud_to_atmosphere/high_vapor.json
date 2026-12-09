@@ -1,0 +1,10 @@
+{
+  "material": "dynamicatmosphere:vapor",
+  "dimension": "minecraft:overworld",
+  "base_y": 214,
+  "height_variation": 18,
+  "scale_blocks": 176,
+  "threshold": 0.65,
+  "amount": 520,
+  "layers": 2
+}

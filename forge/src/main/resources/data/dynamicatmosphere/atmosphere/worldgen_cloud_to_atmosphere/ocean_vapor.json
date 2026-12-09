@@ -1,0 +1,11 @@
+{
+  "material": "dynamicatmosphere:vapor",
+  "dimension": "minecraft:overworld",
+  "base_y": 105,
+  "height_variation": 12,
+  "scale_blocks": 96,
+  "threshold": 0.56,
+  "amount": 500,
+  "layers": 2,
+  "biome": "#minecraft:is_ocean"
+}

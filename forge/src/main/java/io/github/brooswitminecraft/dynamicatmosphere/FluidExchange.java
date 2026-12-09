@@ -17,8 +17,8 @@ record FluidExchange(int units, double minTemperature, double maxTemperature, do
     static FluidExchange parse(JsonObject json, AtmospherePack.Family family, String trigger, ResourceLocation block) {
         if (!json.has("fluid_units")) return null;
         boolean adding = family == AtmospherePack.Family.ATMOSPHERE_TO_BLOCK;
-        if (!(adding || family == AtmospherePack.Family.BLOCK_TO_ATMOSPHERE && trigger.startsWith("sampled")))
-            throw new IllegalArgumentException("fluid_units requires a cell output or sampled block input");
+        if (!(adding || family == AtmospherePack.Family.BLOCK_TO_ATMOSPHERE && (trigger.startsWith("sampled") || trigger.equals("fluid_flow"))))
+            throw new IllegalArgumentException("fluid_units requires a cell output, sampled block input or fluid_flow input");
         if (!(BuiltInRegistries.BLOCK.get(block) instanceof LiquidBlock))
             throw new IllegalArgumentException("fluid_units requires a liquid block: " + block);
         if (json.has("replace")) throw new IllegalArgumentException("fluid_units uses air and matching liquid as targets");

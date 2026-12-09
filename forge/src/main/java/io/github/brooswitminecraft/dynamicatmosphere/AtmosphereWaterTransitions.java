@@ -23,7 +23,10 @@ public final class AtmosphereWaterTransitions {
     }
 
     public static void observe(LevelChunk chunk, BlockPos pos, BlockState previous, BlockState next) {
-        if (AtmosphereFluidTransport.active()) return;
+        if (AtmosphereFluidTransport.active()) {
+            AtmosphereFluidTransport.observeGain(pos, previous, next);
+            return;
+        }
         if (!(chunk.getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread()) return;
         if (previous == null || !previous.getFluidState().is(FluidTags.WATER)
             || next.getFluidState().is(FluidTags.WATER)) return;

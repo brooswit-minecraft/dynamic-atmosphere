@@ -8,6 +8,6 @@
   ],
   "material": "dynamicatmosphere:soul_mist",
   "chance_per_check": 0.04,
-  "amount": 16,
+  "amount": 48,
   "placement": "adjacent_air"
 }

@@ -1,0 +1,12 @@
+{
+  "blocks": [
+    "minecraft:mud",
+    "minecraft:muddy_mangrove_roots",
+    "minecraft:clay"
+  ],
+  "material": "dynamicatmosphere:peat_mist",
+  "dimension": "minecraft:overworld",
+  "placement": "surface_air",
+  "chance_per_check": 0.16,
+  "amount": 55
+}

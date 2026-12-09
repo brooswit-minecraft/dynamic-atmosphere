@@ -9,6 +9,6 @@
   ],
   "material": "dynamicatmosphere:sculk_motes",
   "chance_per_check": 0.047,
-  "amount": 14,
+  "amount": 42,
   "placement": "adjacent_air"
 }

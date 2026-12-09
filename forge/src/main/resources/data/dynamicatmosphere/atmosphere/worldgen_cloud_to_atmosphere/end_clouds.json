@@ -1,0 +1,10 @@
+{
+  "material": "dynamicatmosphere:end_haze",
+  "dimension": "minecraft:the_end",
+  "base_y": 96,
+  "height_variation": 14,
+  "scale_blocks": 116,
+  "threshold": 0.59,
+  "amount": 265,
+  "layers": 2
+}

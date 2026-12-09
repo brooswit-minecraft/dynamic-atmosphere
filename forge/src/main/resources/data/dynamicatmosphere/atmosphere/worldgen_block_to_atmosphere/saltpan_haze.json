@@ -6,6 +6,6 @@
   ],
   "placement": "above_air",
   "chance_per_check": 0.009,
-  "amount": 12,
+  "amount": 36,
   "biome": "#minecraft:is_badlands"
 }

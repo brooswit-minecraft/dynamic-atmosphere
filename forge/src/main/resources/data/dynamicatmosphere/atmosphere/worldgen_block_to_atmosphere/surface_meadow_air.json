@@ -1,0 +1,13 @@
+{
+  "blocks": [
+    "minecraft:grass_block",
+    "minecraft:short_grass",
+    "minecraft:tall_grass",
+    "minecraft:fern"
+  ],
+  "material": "dynamicatmosphere:meadow_haze",
+  "dimension": "minecraft:overworld",
+  "placement": "surface_air",
+  "chance_per_check": 0.18,
+  "amount": 48
+}

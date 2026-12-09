@@ -7,5 +7,5 @@
   "material": "dynamicatmosphere:drowned_silt",
   "placement": "adjacent_water",
   "chance_per_check": 0.06,
-  "amount": 16
+  "amount": 48
 }

@@ -7,6 +7,6 @@
   ],
   "placement": "adjacent_air",
   "chance_per_check": 0.035,
-  "amount": 18,
+  "amount": 54,
   "nearby_fluid": "lava"
 }

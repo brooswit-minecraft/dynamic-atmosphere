@@ -1,0 +1,11 @@
+{
+  "material": "dynamicatmosphere:red_ochre",
+  "dimension": "minecraft:overworld",
+  "base_y": 103,
+  "height_variation": 12,
+  "scale_blocks": 80,
+  "threshold": 0.6,
+  "amount": 165,
+  "layers": 1,
+  "biome": "#minecraft:is_badlands"
+}

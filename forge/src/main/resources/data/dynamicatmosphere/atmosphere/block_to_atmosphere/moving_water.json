@@ -1,0 +1,9 @@
+{
+  "on": "fluid_flow",
+  "block": "minecraft:water",
+  "material": "dynamicatmosphere:vapor",
+  "fluid_units": 1,
+  "amount": 1,
+  "chance_per_check": 0.005,
+  "max_fullness": 0.4
+}

@@ -6,6 +6,6 @@
   ],
   "material": "dynamicatmosphere:meadow_haze",
   "chance_per_check": 0.003,
-  "amount": 8,
+  "amount": 24,
   "placement": "above_air"
 }

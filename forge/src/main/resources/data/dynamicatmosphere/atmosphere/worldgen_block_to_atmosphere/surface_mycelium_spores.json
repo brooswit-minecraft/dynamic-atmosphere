@@ -1,0 +1,12 @@
+{
+  "blocks": [
+    "minecraft:mycelium",
+    "minecraft:brown_mushroom_block",
+    "minecraft:red_mushroom_block"
+  ],
+  "material": "dynamicatmosphere:spores",
+  "dimension": "minecraft:overworld",
+  "placement": "surface_air",
+  "chance_per_check": 0.18,
+  "amount": 50
+}

@@ -1,0 +1,14 @@
+{
+  "blocks": [
+    "minecraft:dirt",
+    "minecraft:coarse_dirt",
+    "minecraft:dirt_path",
+    "minecraft:gravel",
+    "minecraft:grass_block"
+  ],
+  "material": "dynamicatmosphere:dust",
+  "dimension": "minecraft:overworld",
+  "placement": "surface_air",
+  "chance_per_check": 0.14,
+  "amount": 36
+}

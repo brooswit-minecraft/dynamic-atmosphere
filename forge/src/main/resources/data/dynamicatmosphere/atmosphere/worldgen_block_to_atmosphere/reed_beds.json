@@ -7,6 +7,6 @@
   ],
   "material": "dynamicatmosphere:peat_mist",
   "chance_per_check": 0.035,
-  "amount": 12,
+  "amount": 36,
   "placement": "above_air"
 }

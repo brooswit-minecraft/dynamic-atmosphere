@@ -6,6 +6,6 @@
   ],
   "placement": "below_air",
   "chance_per_check": 0.14,
-  "amount": 18,
+  "amount": 54,
   "min_y": 100
 }

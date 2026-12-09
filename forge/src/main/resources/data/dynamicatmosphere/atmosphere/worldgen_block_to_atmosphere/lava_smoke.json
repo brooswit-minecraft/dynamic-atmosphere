@@ -2,6 +2,6 @@
   "block": "minecraft:lava",
   "material": "dynamicatmosphere:smoke",
   "chance_per_check": 0.05,
-  "amount": 16,
+  "amount": 48,
   "placement": "above_air"
 }

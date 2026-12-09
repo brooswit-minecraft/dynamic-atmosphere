@@ -2,6 +2,6 @@
   "block": "minecraft:shroomlight",
   "material": "dynamicatmosphere:glow_gas",
   "chance_per_check": 0.28,
-  "amount": 18,
+  "amount": 54,
   "placement": "adjacent_air"
 }

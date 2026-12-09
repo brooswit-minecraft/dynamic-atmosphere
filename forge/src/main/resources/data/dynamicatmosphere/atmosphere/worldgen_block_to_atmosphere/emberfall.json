@@ -6,6 +6,6 @@
   ],
   "placement": "below_air",
   "chance_per_check": 0.016,
-  "amount": 16,
+  "amount": 48,
   "dimension": "minecraft:the_nether"
 }
