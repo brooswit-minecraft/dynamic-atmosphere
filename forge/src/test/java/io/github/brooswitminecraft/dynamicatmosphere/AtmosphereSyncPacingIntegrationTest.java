@@ -41,6 +41,21 @@ class AtmosphereSyncPacingIntegrationTest {
     }
 
     @Test
+    void planningChannelsShareOneLazyOrderedSubscriptionWalk() {
+        var events = new ArrayList<String>();
+        var walk = new ForgeAtmospherePrototype.SharedChunkWalk<Integer>(visit -> {
+            events.add("import 7");
+            visit.accept(7);
+            events.add("import 3");
+            visit.accept(3);
+        });
+        assertTrue(events.isEmpty());
+        walk.forEach(chunk -> events.add("smoke " + chunk));
+        walk.forEach(chunk -> events.add("vapor " + chunk));
+        assertEquals(List.of("import 7", "smoke 7", "import 3", "smoke 3", "vapor 7", "vapor 3"), events);
+    }
+
+    @Test
     void oneOperationLeftKeepsTheNextTicksPacketTogetherAcrossChannels() {
         var cells = IntStream.range(0, 255)
             .mapToObj(x -> new AtmosphereSyncPlanner.Cell(x, 0, 0, 1, 1)).toList();
