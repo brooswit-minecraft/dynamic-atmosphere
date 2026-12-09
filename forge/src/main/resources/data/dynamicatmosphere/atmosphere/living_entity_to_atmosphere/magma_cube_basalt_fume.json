@@ -1,0 +1,10 @@
+{
+  "entity": "minecraft:magma_cube",
+  "material": "dynamicatmosphere:basalt_fume",
+  "on": "travelling",
+  "amount": 4,
+  "check_interval_ticks": 100,
+  "chance_per_check": 0.4,
+  "medium": "lava",
+  "min_speed": 0.02
+}

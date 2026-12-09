@@ -1,0 +1,11 @@
+{
+  "entity": "minecraft:allay",
+  "material": "dynamicatmosphere:crystal_bloom",
+  "on": "travelling",
+  "amount": 2,
+  "check_interval_ticks": 180,
+  "chance_per_check": 0.3,
+  "medium": "air",
+  "min_speed": 0.05,
+  "emission_position": "eyes"
+}

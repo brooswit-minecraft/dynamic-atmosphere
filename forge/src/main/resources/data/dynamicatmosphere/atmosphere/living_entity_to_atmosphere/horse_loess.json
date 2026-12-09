@@ -1,0 +1,11 @@
+{
+  "entity": "minecraft:horse",
+  "material": "dynamicatmosphere:loess",
+  "on": "moving",
+  "amount": 5,
+  "check_interval_ticks": 80,
+  "chance_per_check": 0.45,
+  "medium": "ground",
+  "standing_on": "minecraft:dirt_path",
+  "min_speed": 0.15
+}

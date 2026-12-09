@@ -1,0 +1,10 @@
+{
+  "entity": "minecraft:blaze",
+  "material": "dynamicatmosphere:brimstone",
+  "on": "tick",
+  "amount": 4,
+  "check_interval_ticks": 80,
+  "chance_per_check": 0.5,
+  "trait": "aggressive",
+  "emission_position": "eyes"
+}

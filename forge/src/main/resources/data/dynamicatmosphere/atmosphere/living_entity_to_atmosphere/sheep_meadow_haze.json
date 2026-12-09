@@ -1,0 +1,12 @@
+{
+  "entity": "minecraft:sheep",
+  "material": "dynamicatmosphere:meadow_haze",
+  "on": "moving",
+  "amount": 2,
+  "check_interval_ticks": 160,
+  "chance_per_check": 0.25,
+  "medium": "ground",
+  "standing_on": "minecraft:grass_block",
+  "trait": "baby",
+  "min_speed": 0.02
+}

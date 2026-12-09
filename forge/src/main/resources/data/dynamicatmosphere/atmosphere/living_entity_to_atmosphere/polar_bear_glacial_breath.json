@@ -1,0 +1,11 @@
+{
+  "entity": "minecraft:polar_bear",
+  "material": "dynamicatmosphere:glacial_breath",
+  "on": "tick",
+  "amount": 4,
+  "check_interval_ticks": 180,
+  "chance_per_check": 0.4,
+  "medium": "ground",
+  "standing_on": "minecraft:snow_block",
+  "emission_position": "eyes"
+}

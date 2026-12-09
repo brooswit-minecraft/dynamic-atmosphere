@@ -1,0 +1,11 @@
+{
+  "entity": "minecraft:donkey",
+  "material": "dynamicatmosphere:dust",
+  "on": "moving",
+  "amount": 3,
+  "check_interval_ticks": 100,
+  "chance_per_check": 0.4,
+  "medium": "ground",
+  "standing_on": "minecraft:gravel",
+  "min_speed": 0.08
+}

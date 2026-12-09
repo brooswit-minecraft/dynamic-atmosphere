@@ -1,0 +1,8 @@
+{
+  "entity": "minecraft:shulker",
+  "material": "dynamicatmosphere:end_haze",
+  "on": "tick",
+  "amount": 2,
+  "check_interval_ticks": 300,
+  "chance_per_check": 0.2
+}

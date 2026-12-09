@@ -1,0 +1,11 @@
+{
+  "entity": "minecraft:player",
+  "material": "dynamicatmosphere:red_ochre",
+  "on": "sprinting",
+  "amount": 4,
+  "check_interval_ticks": 60,
+  "chance_per_check": 0.45,
+  "medium": "ground",
+  "standing_on": "minecraft:red_sand",
+  "min_speed": 0.12
+}

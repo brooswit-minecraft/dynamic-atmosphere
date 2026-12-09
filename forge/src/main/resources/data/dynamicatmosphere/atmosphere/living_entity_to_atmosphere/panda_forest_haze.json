@@ -1,0 +1,11 @@
+{
+  "entity": "minecraft:panda",
+  "material": "dynamicatmosphere:forest_haze",
+  "on": "moving",
+  "amount": 3,
+  "check_interval_ticks": 180,
+  "chance_per_check": 0.35,
+  "medium": "ground",
+  "standing_on": "minecraft:podzol",
+  "min_speed": 0.02
+}

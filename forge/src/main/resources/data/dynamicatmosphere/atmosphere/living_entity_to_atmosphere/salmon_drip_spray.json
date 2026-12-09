@@ -1,0 +1,10 @@
+{
+  "entity": "minecraft:salmon",
+  "material": "dynamicatmosphere:drip_spray",
+  "on": "travelling",
+  "amount": 3,
+  "check_interval_ticks": 40,
+  "chance_per_check": 0.55,
+  "medium": "air",
+  "min_speed": 0.05
+}

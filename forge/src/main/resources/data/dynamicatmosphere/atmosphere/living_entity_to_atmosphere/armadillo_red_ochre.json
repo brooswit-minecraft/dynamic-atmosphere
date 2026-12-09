@@ -1,0 +1,11 @@
+{
+  "entity": "minecraft:armadillo",
+  "material": "dynamicatmosphere:red_ochre",
+  "on": "moving",
+  "amount": 3,
+  "check_interval_ticks": 100,
+  "chance_per_check": 0.3,
+  "medium": "ground",
+  "standing_on": "minecraft:red_sand",
+  "min_speed": 0.02
+}

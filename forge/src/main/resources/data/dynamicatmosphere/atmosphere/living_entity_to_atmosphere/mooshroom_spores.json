@@ -1,0 +1,11 @@
+{
+  "entity": "minecraft:mooshroom",
+  "material": "dynamicatmosphere:spores",
+  "on": "moving",
+  "amount": 4,
+  "check_interval_ticks": 140,
+  "chance_per_check": 0.4,
+  "medium": "ground",
+  "standing_on": "minecraft:mycelium",
+  "min_speed": 0.02
+}

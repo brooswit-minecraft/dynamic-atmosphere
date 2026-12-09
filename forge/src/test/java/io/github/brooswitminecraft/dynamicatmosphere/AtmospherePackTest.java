@@ -71,6 +71,17 @@ class AtmospherePackTest {
             assertTrue(grown.getValue(wet));
             assertEquals(BlockDeposition.Exposure.WATER, depositionRules.get("silt_clay_bed").exposure());
             assertEquals(0.5, accumulation.maxTemp());
+            var living = snapshot.rules().stream().filter(r -> r.family() == AtmospherePack.Family.LIVING_ENTITY_TO_ATMOSPHERE)
+                .collect(java.util.stream.Collectors.toMap(r -> r.id().getPath(), AtmospherePack.Rule::livingSource));
+            assertEquals(49, living.size());
+            var nectar = living.get("bee_orchard_bloom");
+            assertEquals(LivingSource.Trait.CARRYING_NECTAR, nectar.trait());
+            assertEquals(LivingSource.Medium.AIR, nectar.medium());
+            assertTrue(nectar.atEyes());
+            assertTrue(nectar.motion("travelling", 0, .1, 0, false));
+            assertFalse(nectar.motion("moving", 0, .1, 0, false));
+            assertFalse(nectar.motion("travelling", 0, .001, 0, false));
+            assertEquals(LivingSource.Medium.ANY, living.get("creeper_exhaust").medium());
             var effects = snapshot.rules().stream().filter(r -> r.family() == AtmospherePack.Family.ATMOSPHERE_TO_EFFECT_ENTITY)
                 .collect(java.util.stream.Collectors.toMap(r -> r.id().getPath(), AtmospherePack.Rule::exposure));
             assertEquals(46, effects.size());

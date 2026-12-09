@@ -21,6 +21,7 @@ import static io.github.brooswitminecraft.dynamicatmosphere.AtmospherePack.Famil
 final class AtmosphereRuleRunner {
     private final ForgeAtmospherePrototype runtime;
     private final List<Scheduled> scheduled = new ArrayList<>();
+    private final Map<net.minecraft.world.entity.EntityType<?>,List<AtmospherePack.Rule>> livingRules = new HashMap<>();
     private final Map<String, Map<Block, List<AtmospherePack.Rule>>> blockEvents = new HashMap<>();
     private final Map<String, List<AtmospherePack.Rule>> events = new HashMap<>();
     private final Map<AtmospherePack.Rule, LinkedHashMap<Object,Long>> cooldowns = new HashMap<>();
@@ -50,6 +51,7 @@ final class AtmosphereRuleRunner {
         blockSources.clear();
         events.clear();
         blockEvents.clear();
+        livingRules.clear();
         cooldowns.clear();
         tick = now;
         for (var rule : pack.worldgen()) for (var id : rule.blocks())
@@ -59,6 +61,8 @@ final class AtmosphereRuleRunner {
             else if (rule.family() == BLOCK_TO_ATMOSPHERE) {
                 blockEvents.computeIfAbsent(rule.trigger(), unused -> new HashMap<>())
                     .computeIfAbsent(BuiltInRegistries.BLOCK.get(rule.target()), unused -> new ArrayList<>()).add(rule);
+            } else if (rule.family() == LIVING_ENTITY_TO_ATMOSPHERE) {
+                livingRules.computeIfAbsent(BuiltInRegistries.ENTITY_TYPE.get(rule.target()), unused -> new ArrayList<>()).add(rule);
             } else events.computeIfAbsent(rule.trigger(), unused -> new ArrayList<>()).add(rule);
         }
     }
@@ -284,9 +288,17 @@ final class AtmosphereRuleRunner {
     }
     void onLivingTick(EntityTickEvent.Post event) {
         if (!(event.getEntity() instanceof LivingEntity e) || !(e.level() instanceof ServerLevel level)) return;
-        entity(level,e,"tick");
-        if (e.getX()!=e.xo || e.getZ()!=e.zo) entity(level,e,"moving");
-        if (e.isSprinting()) entity(level,e,"sprinting");
+        if (!e.isAlive() || e.isSpectator()) return;
+        var rules = livingRules.get(e.getType());
+        if (rules == null) return;
+        for (var rule : rules) {
+            int interval = rule.interval() == 0 ? DynamicAtmosphereServerConfig.snapshot().runtime().producerIntervalTicks() : rule.interval();
+            if (Math.floorMod((long)e.tickCount + e.getId(),interval) != 0) continue;
+            var source = rule.livingSource();
+            if (!source.motion(rule.trigger(),e.getX()-e.xo,e.getY()-e.yo,e.getZ()-e.zo,e.isSprinting())
+                || !source.matches(level,e)) continue;
+            emit(level,source.position(e),rule,e.getUUID());
+        }
     }
     private void entity(ServerLevel level,LivingEntity e,String trigger) {
         for (var rule : events.getOrDefault(trigger,List.of())) {
