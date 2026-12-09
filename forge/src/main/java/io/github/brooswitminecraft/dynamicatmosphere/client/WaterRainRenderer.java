@@ -18,7 +18,7 @@ import java.util.ArrayList;
 final class WaterRainRenderer extends RenderStateShard {
     private static final RenderType RAIN = RenderType.create("dynamicatmosphere_water_rain",
         DefaultVertexFormat.POSITION_TEX_COLOR,VertexFormat.Mode.QUADS,65536,false,true,
-        RenderType.CompositeState.builder().setShaderState(POSITION_TEX_COLOR_SHADER)
+        RenderType.CompositeState.builder().setShaderState(new ShaderStateShard(net.minecraft.client.renderer.GameRenderer::getPositionTexColorShader))
             .setTextureState(new TextureStateShard(ResourceLocation.withDefaultNamespace("textures/environment/rain.png"),false,false))
             .setTransparencyState(TRANSLUCENT_TRANSPARENCY).setCullState(NO_CULL)
             .setWriteMaskState(COLOR_WRITE).setOutputState(WEATHER_TARGET).createCompositeState(false));
