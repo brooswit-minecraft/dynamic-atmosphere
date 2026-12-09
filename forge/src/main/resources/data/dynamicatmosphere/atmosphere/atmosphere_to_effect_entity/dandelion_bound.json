@@ -1,0 +1,15 @@
+{
+  "material": "dynamicatmosphere:dandelion_down",
+  "effect": "minecraft:jump_boost",
+  "min_fullness": 0.32,
+  "duration_ticks": 120,
+  "check_interval_ticks": 80,
+  "exposure": "feet",
+  "activity": "on_ground",
+  "affected_entities": [
+    "minecraft:rabbit"
+  ],
+  "ambient": true,
+  "show_particles": false,
+  "show_icon": true
+}

@@ -303,8 +303,9 @@ final class AtmosphereRuleRunner {
             var effect = BuiltInRegistries.MOB_EFFECT.wrapAsHolder(BuiltInRegistries.MOB_EFFECT.get(rule.target()));
             var box = new AABB(origin).expandTowards(3,3,3);
             boolean applied = false;
-            for (var e : level.getEntitiesOfClass(LivingEntity.class,box, entity -> box.contains(entity.getEyePosition())))
-                applied |= e.addEffect(new MobEffectInstance(effect,rule.duration(),rule.amplifier()));
+            for (var e : level.getEntitiesOfClass(LivingEntity.class,box, entity -> rule.exposure().matches(entity, box)))
+                applied |= e.addEffect(new MobEffectInstance(effect,rule.duration(),rule.amplifier(),
+                    rule.exposure().ambient(), rule.exposure().particles(), rule.exposure().icon()));
             return applied;
         }
         if (rule.spawn() != null) return rule.spawn().attempt(level, origin, BuiltInRegistries.ENTITY_TYPE.get(rule.target()));

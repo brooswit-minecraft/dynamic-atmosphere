@@ -1,0 +1,17 @@
+{
+  "material": "dynamicatmosphere:brimstone",
+  "effect": "minecraft:weakness",
+  "min_fullness": 0.72,
+  "duration_ticks": 80,
+  "check_interval_ticks": 80,
+  "exposure": "eyes",
+  "activity": "any",
+  "excluded_entities": [
+    "minecraft:blaze",
+    "minecraft:magma_cube",
+    "minecraft:strider"
+  ],
+  "ambient": true,
+  "show_particles": false,
+  "show_icon": true
+}

@@ -1,0 +1,16 @@
+{
+  "material": "dynamicatmosphere:conifer_haze",
+  "effect": "minecraft:speed",
+  "min_fullness": 0.38,
+  "duration_ticks": 100,
+  "check_interval_ticks": 80,
+  "exposure": "feet",
+  "activity": "on_ground",
+  "affected_entities": [
+    "minecraft:fox",
+    "minecraft:wolf"
+  ],
+  "ambient": true,
+  "show_particles": false,
+  "show_icon": true
+}

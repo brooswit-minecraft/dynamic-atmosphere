@@ -1,0 +1,15 @@
+{
+  "material": "dynamicatmosphere:ash",
+  "effect": "minecraft:slowness",
+  "min_fullness": 0.7,
+  "duration_ticks": 50,
+  "check_interval_ticks": 60,
+  "exposure": "feet",
+  "activity": "sprinting",
+  "affected_entities": [
+    "minecraft:player"
+  ],
+  "ambient": true,
+  "show_particles": false,
+  "show_icon": true
+}

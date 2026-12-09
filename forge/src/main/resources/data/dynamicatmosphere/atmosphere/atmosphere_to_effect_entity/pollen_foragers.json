@@ -1,0 +1,15 @@
+{
+  "material": "dynamicatmosphere:pollen",
+  "effect": "minecraft:speed",
+  "min_fullness": 0.22,
+  "duration_ticks": 100,
+  "check_interval_ticks": 60,
+  "exposure": "body",
+  "activity": "airborne",
+  "affected_entities": [
+    "minecraft:bee"
+  ],
+  "ambient": true,
+  "show_particles": false,
+  "show_icon": true
+}

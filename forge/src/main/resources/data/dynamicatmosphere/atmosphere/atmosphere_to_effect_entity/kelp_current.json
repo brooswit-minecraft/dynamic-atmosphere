@@ -1,0 +1,15 @@
+{
+  "material": "dynamicatmosphere:kelp_bloom",
+  "effect": "minecraft:dolphins_grace",
+  "min_fullness": 0.4,
+  "duration_ticks": 80,
+  "check_interval_ticks": 60,
+  "exposure": "body",
+  "activity": "eyes_in_water",
+  "affected_entities": [
+    "minecraft:player"
+  ],
+  "ambient": true,
+  "show_particles": false,
+  "show_icon": true
+}

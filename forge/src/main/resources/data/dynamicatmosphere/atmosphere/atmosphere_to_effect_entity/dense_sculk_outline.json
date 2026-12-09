@@ -1,0 +1,12 @@
+{
+  "material": "dynamicatmosphere:sculk_motes",
+  "effect": "minecraft:glowing",
+  "min_fullness": 0.82,
+  "duration_ticks": 100,
+  "check_interval_ticks": 60,
+  "exposure": "body",
+  "activity": "any",
+  "ambient": true,
+  "show_particles": false,
+  "show_icon": true
+}
