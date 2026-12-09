@@ -394,7 +394,7 @@ final class ForgeAtmospherePrototype {
         double chance = rule.chance();
         var exchange = rule.exchange();
         if (exchange != null && exchange.condensation() != null) {
-            chance *= exchange.condensation().at(level,origin.offset(2,2,2),(double)cell.amount()/capacity,exchange.dailyVariation());
+            chance *= exchange.formationChance(level,origin.offset(2,2,2),(double)cell.amount()/capacity);
         }
         if (chance < 1 && level.random.nextDouble() >= chance) return;
         if (cost>0) target.set(key,cell.amount()-cost,serverTicks,capacity);

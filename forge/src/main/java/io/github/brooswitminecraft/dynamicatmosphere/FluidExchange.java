@@ -13,15 +13,18 @@ import net.minecraft.world.level.material.FlowingFluid;
 
 /** Finite liquid levels shared with Flowing Fluids: 1..7 flowing, 8 source. */
 record FluidExchange(int units, double minTemperature, double maxTemperature, double dailyVariation,
-                     double maxFullness, CondensationChance condensation) {
+                     double maxFullness, CondensationChance condensation, FormationCurve formationCurve) {
     static FluidExchange parse(JsonObject json, AtmospherePack.Family family, String trigger, ResourceLocation block) {
         CondensationChance condensation = null;
+        FormationCurve formationCurve = null;
         if (json.has("condensation_chance")) {
             if (family != AtmospherePack.Family.ATMOSPHERE_TO_BLOCK || !json.has("fluid_units"))
                 throw new IllegalArgumentException("condensation_chance requires a fluid output rule");
             for (String limit : java.util.List.of("min_temperature","max_temperature","min_fullness","max_fullness"))
                 if (json.has(limit)) throw new IllegalArgumentException("condensation_chance conflicts with " + limit);
-            condensation = CondensationChance.parse(json.getAsJsonObject("condensation_chance"));
+            var model = json.getAsJsonObject("condensation_chance");
+            condensation = CondensationChance.parse(model);
+            if (model.has("formation_curve")) formationCurve = FormationCurve.parse(model.getAsJsonObject("formation_curve"));
         }
         if (!json.has("fluid_units")) return null;
         boolean adding = family == AtmospherePack.Family.ATMOSPHERE_TO_BLOCK;
@@ -39,7 +42,14 @@ record FluidExchange(int units, double minTemperature, double maxTemperature, do
         if (all && (family != AtmospherePack.Family.BLOCK_TO_CLOUD_ATMOSPHERE || json.has("amount")))
             throw new IllegalArgumentException("fluid_units=all requires a cloud rule with amount determined by the source");
         return new FluidExchange(all ? 0 : AtmospherePack.integer(json,"fluid_units",1,1,8),min,max,
-            AtmospherePack.decimal(json,"daily_temperature_variation",0.25,0,Double.MAX_VALUE),maxFill,condensation);
+            AtmospherePack.decimal(json,"daily_temperature_variation",0.25,0,Double.MAX_VALUE),maxFill,condensation,formationCurve);
+    }
+
+    double formationChance(ServerLevel level, BlockPos center, double fullness) {
+        double potential = condensation.at(level,center,fullness,dailyVariation);
+        if (formationCurve == null) return potential;
+        double reference = condensation.probability(fullness,.5,0,.5);
+        return formationCurve.probability(fullness,potential-reference);
     }
 
     boolean drainsWholeBlock() { return units == 0; }
