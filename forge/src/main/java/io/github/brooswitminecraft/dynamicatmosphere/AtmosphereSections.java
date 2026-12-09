@@ -10,17 +10,23 @@ import java.util.Objects;
 import io.github.brooswitminecraft.dynamicatmosphere.AtmosphereGrid.Cell;
 import io.github.brooswitminecraft.dynamicatmosphere.AtmosphereGrid.CellKey;
 
-/** Per-material live storage. Chunk coordinates contain 4x4x4-cell sections. */
+/** Per-material live storage. Each allocated region is one flat array of 16x16x16 atmosphere cells. */
 final class AtmosphereSections<D> {
-    private static final class Entry<D> {
+    private static final int REGION_SHIFT = 4;
+    private static final int REGION_WIDTH = 1 << REGION_SHIFT;
+    private static final int REGION_MASK = REGION_WIDTH - 1;
+
+    static final class Entry<D> {
         Cell<D> value;
         Entry<D> previous, next;
+        AtmosphereGrid.DueBucket<D> bucket;
+        Entry<D> previousDue, nextDue;
         Entry(Cell<D> value) { this.value = value; }
     }
 
     private static final class Section<D> {
         @SuppressWarnings("unchecked")
-        final Entry<D>[] slots = (Entry<D>[]) new Entry<?>[64];
+        final Entry<D>[] slots = (Entry<D>[]) new Entry<?>[REGION_WIDTH * REGION_WIDTH * REGION_WIDTH];
         int count;
     }
 
@@ -40,12 +46,12 @@ final class AtmosphereSections<D> {
         return ((long) x << 32) | (z & 0xffffffffL);
     }
 
-    private static int slot(CellKey<?> key) {
-        return (key.x() & 3) | ((key.y() & 3) << 2) | ((key.z() & 3) << 4);
+    private static int slot(int x, int y, int z) {
+        return (x & REGION_MASK) | ((y & REGION_MASK) << REGION_SHIFT) | ((z & REGION_MASK) << (2 * REGION_SHIFT));
     }
 
     private Section<D> section(CellKey<D> key, boolean create) {
-        int x = key.x() >> 2, y = key.y() >> 2, z = key.z() >> 2;
+        int x = key.x() >> REGION_SHIFT, y = key.y() >> REGION_SHIFT, z = key.z() >> REGION_SHIFT;
         if (cached != null && cachedX == x && cachedY == y && cachedZ == z
             && Objects.equals(cachedDimension, key.dimension())) return cached;
         var chunks = dimensions.get(key.dimension());
@@ -75,9 +81,31 @@ final class AtmosphereSections<D> {
         return page;
     }
 
-    Cell<D> get(CellKey<D> key) {
+    /** Reuse resident keys on internal faces. Empty and cross-region faces use normal coordinates. */
+    void neighborKeys(CellKey<D> source, int[][] offsets, CellKey<D>[] result) {
+        var page = section(source, false);
+        for (int face = 0; face < offsets.length; face++) {
+            int[] offset = offsets[face];
+            int x = source.x() + offset[0], y = source.y() + offset[1], z = source.z() + offset[2];
+            int changedBits = (x ^ source.x()) | (y ^ source.y()) | (z ^ source.z());
+            if (page != null && (changedBits & ~REGION_MASK) == 0) {
+                var entry = page.slots[slot(x, y, z)];
+                if (entry != null) {
+                    result[face] = entry.value.key();
+                    continue;
+                }
+            }
+            result[face] = new CellKey<>(source.dimension(), x, y, z);
+        }
+    }
+
+    Entry<D> entry(CellKey<D> key) {
         var page = section(key, false);
-        var entry = page == null ? null : page.slots[slot(key)];
+        return page == null ? null : page.slots[slot(key.x(), key.y(), key.z())];
+    }
+
+    Cell<D> get(CellKey<D> key) {
+        var entry = entry(key);
         return entry == null ? null : entry.value;
     }
 
@@ -86,7 +114,7 @@ final class AtmosphereSections<D> {
 
     Cell<D> put(CellKey<D> key, Cell<D> value) {
         var page = section(key, true);
-        int slot = slot(key);
+        int slot = slot(key.x(), key.y(), key.z());
         var entry = page.slots[slot];
         if (entry != null) {
             var previous = entry.value;
@@ -108,7 +136,7 @@ final class AtmosphereSections<D> {
     Cell<D> remove(CellKey<D> key) {
         var page = section(key, false);
         if (page == null) return null;
-        int slot = slot(key);
+        int slot = slot(key.x(), key.y(), key.z());
         var entry = page.slots[slot];
         if (entry == null) return null;
         page.slots[slot] = null;

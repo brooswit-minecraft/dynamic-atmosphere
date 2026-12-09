@@ -11,7 +11,7 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.PriorityQueue;
+import it.unimi.dsi.fastutil.longs.Long2ObjectRBTreeMap;
 import java.util.Queue;
 import java.util.Set;
 import java.util.function.BiPredicate;
@@ -47,11 +47,8 @@ public final class AtmosphereGrid<D> {
     };
 
     private final AtmosphereSections<D> cells = new AtmosphereSections<>();
-    private final PriorityQueue<WorkItem<D>> workQueue = new PriorityQueue<>(
-        Comparator.comparingLong((WorkItem<D> item) -> item.dueTick)
-            .thenComparingLong(item -> item.sequence)
-    );
-    private final Map<CellKey<D>, Long> dueByKey = new HashMap<>();
+    // Tree size tracks distinct deadlines, while equal-deadline cells form a FIFO.
+    private final Long2ObjectRBTreeMap<DueBucket<D>> deadlines = new Long2ObjectRBTreeMap<>();
     private final Set<CellKey<D>> dirtyKeys = new LinkedHashSet<>();
     private final Map<CellKey<D>, OverflowSearch<D>> overflowSearches = new HashMap<>();
     private final LongUnaryOperator nextSimulationTick;
@@ -74,7 +71,6 @@ public final class AtmosphereGrid<D> {
         if (flow != null && amount > 0) flow.moved(source, destination, amount);
     }
 
-    private long nextSequence;
     private final Map<CellKey<D>, Long> lastGameplayTick = new HashMap<>();
 
     /** Stagger new cells across the interval; backlogged cells receive one check when serviced. */
@@ -195,10 +191,11 @@ public final class AtmosphereGrid<D> {
     }
 
     public Cell<D> remove(CellKey<D> key) {
+        var entry = cells.entry(key);
+        if (entry != null && entry.bucket != null) unschedule(entry);
         Cell<D> removed = cells.remove(key);
         if (removed != null) {
             if (membership != null) membership.accept(key, false);
-            dueByKey.remove(key);
             lastGameplayTick.remove(key);
             overflowSearches.remove(key);
             dirtyKeys.add(key);
@@ -372,8 +369,7 @@ public final class AtmosphereGrid<D> {
         if (membership != null) for (var cell : previous) membership.accept(cell.key(), false);
         cells.clear();
         lastGameplayTick.clear();
-        dueByKey.clear();
-        workQueue.clear();
+        deadlines.clear();
         overflowSearches.clear();
     }
 
@@ -389,6 +385,8 @@ public final class AtmosphereGrid<D> {
         int[] sourceIds = {}, neighbors = {}, proposals = {};
         int[] capacity = {}, amount = {}, incoming = {}, delta = {}, changed = {};
         boolean[] touched = {};
+        @SuppressWarnings("unchecked")
+        final CellKey<D>[] faceKeys = (CellKey<D>[]) new CellKey<?>[6];
         final int[] deficits = new int[6];
         final double[] weights = new double[6];
         int changedCount;
@@ -451,6 +449,7 @@ public final class AtmosphereGrid<D> {
         try {
             return spreadOneHop(frame, tick, capacityAt, sources, canTransfer);
         } finally {
+            Arrays.fill(frame.faceKeys, null);
             frame.ids.clear();
             frame.keys.clear();
             spreadFramePool.push(frame);
@@ -468,10 +467,9 @@ public final class AtmosphereGrid<D> {
         for (int i = 0; i < sources.size(); i++) {
             var source = sources.get(i);
             frame.sourceIds[i] = frame.id(source);
+            cells.neighborKeys(source, NEIGHBOR_OFFSETS, frame.faceKeys);
             for (int face = 0; face < NEIGHBOR_OFFSETS.length; face++) {
-                int[] offset = NEIGHBOR_OFFSETS[face];
-                var other = new CellKey<>(source.dimension, source.x + offset[0],
-                    source.y + offset[1], source.z + offset[2]);
+                var other = frame.faceKeys[face];
                 if (canTransfer.test(source, other)) frame.neighbors[i * 6 + face] = frame.id(other);
             }
         }
@@ -692,40 +690,37 @@ public final class AtmosphereGrid<D> {
     }
 
     private List<CellKey<D>> pollDueSources(long tick, int limit) {
-        List<CellKey<D>> result = new ArrayList<>(Math.min(limit, workQueue.size()));
-        discardStaleWork();
-        while (result.size() < limit && !workQueue.isEmpty() && workQueue.peek().dueTick <= tick) {
-            WorkItem<D> item = workQueue.remove();
-            Long due = dueByKey.get(item.key);
-            if (due == null || due != item.dueTick || !cells.containsKey(item.key)) {
-                discardStaleWork();
-                continue;
+        if (!hasDueWork(tick)) return List.of();
+        List<CellKey<D>> result = new ArrayList<>(Math.min(limit, cells.size()));
+        while (result.size() < limit && hasDueWork(tick)) {
+            var bucket = deadlines.get(deadlines.firstLongKey());
+            while (result.size() < limit && bucket.first != null) {
+                var entry = bucket.first;
+                result.add(entry.value.key());
+                unschedule(entry);
             }
-            dueByKey.remove(item.key);
-            result.add(item.key);
-            discardStaleWork();
         }
         return result;
     }
 
-    private boolean hasDueWork(long tick) {
-        discardStaleWork();
-        return !workQueue.isEmpty() && workQueue.peek().dueTick <= tick;
+    boolean hasDueWork(long tick) {
+        return !deadlines.isEmpty() && deadlines.firstLongKey() <= tick;
     }
 
-    private void discardStaleWork() {
-        while (!workQueue.isEmpty()) {
-            WorkItem<D> item = workQueue.peek();
-            Long due = dueByKey.get(item.key);
-            if (due != null && due == item.dueTick && cells.containsKey(item.key)) {
-                return;
-            }
-            workQueue.remove();
-        }
+    private void unschedule(AtmosphereSections.Entry<D> entry) {
+        var bucket = entry.bucket;
+        if (entry.previousDue == null) bucket.first = entry.nextDue;
+        else entry.previousDue.nextDue = entry.nextDue;
+        if (entry.nextDue == null) bucket.last = entry.previousDue;
+        else entry.nextDue.previousDue = entry.previousDue;
+        if (bucket.first == null) deadlines.remove(bucket.tick);
+        entry.bucket = null;
+        entry.previousDue = entry.nextDue = null;
     }
 
     private void scheduleIfAbsent(CellKey<D> key, long tick) {
-        if (dueByKey.containsKey(key)) return;
+        var entry = cells.entry(key);
+        if (entry == null || entry.bucket != null) return;
         // Shift the material's cadence origin per position. Cells restored together keep
         // independent phases, and a serviced cell returns to the same phase next cycle.
         int phase = 0;
@@ -734,8 +729,16 @@ public final class AtmosphereGrid<D> {
             phase = (hash ^ (hash >>> 16)) & Integer.MAX_VALUE;
         }
         long dueTick = nextSimulationTick.applyAsLong(tick - phase) + phase;
-        dueByKey.put(key, dueTick);
-        workQueue.add(new WorkItem<>(key, dueTick, nextSequence++));
+        var bucket = deadlines.get(dueTick);
+        if (bucket == null) {
+            bucket = new DueBucket<>(dueTick);
+            deadlines.put(dueTick, bucket);
+        }
+        entry.bucket = bucket;
+        entry.previousDue = bucket.last;
+        if (bucket.last == null) bucket.first = entry;
+        else bucket.last.nextDue = entry;
+        bucket.last = entry;
     }
 
     private void refreshCapacity(CellKey<D> key, int capacity, long tick) {
@@ -831,7 +834,11 @@ public final class AtmosphereGrid<D> {
         }
     }
 
-    private record WorkItem<D>(CellKey<D> key, long dueTick, long sequence) {}
+    static final class DueBucket<D> {
+        final long tick;
+        AtmosphereSections.Entry<D> first, last;
+        DueBucket(long tick) { this.tick = tick; }
+    }
 
     private record TransferEdge<D>(CellKey<D> source, CellKey<D> destination) {}
 
