@@ -62,6 +62,7 @@ public class DynamicAtmosphereMod {
         ForgeTerrainFacts.register(modEventBus);
         prototype = new ForgeAtmospherePrototype();
         NeoForge.EVENT_BUS.addListener(prototype::onServerTick);
+        NeoForge.EVENT_BUS.addListener(prototype::onMomentumEntityTick);
         NeoForge.EVENT_BUS.addListener(prototype::onChunkLoad);
         NeoForge.EVENT_BUS.addListener(prototype::onChunkUnload);
         NeoForge.EVENT_BUS.addListener(prototype::onRegisterCommands);

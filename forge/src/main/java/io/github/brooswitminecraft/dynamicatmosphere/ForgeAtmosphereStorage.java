@@ -57,6 +57,9 @@ public final class ForgeAtmosphereStorage {
                 }
             }).build());
 
+    static final Supplier<AttachmentType<AtmosphereMomentum>> MOMENTUM = TYPES.register("momentum", () ->
+        AttachmentType.builder(AtmosphereMomentum::new).serialize(AtmosphereMomentum.CODEC).build());
+
     // Present only while a newly generated chunk has unfinished initialization work.
     private static final Supplier<AttachmentType<Integer>> SEED_CURSOR = TYPES.register("generation_cursor", () ->
         AttachmentType.builder(() -> 0).serialize(com.mojang.serialization.Codec.INT).build());
