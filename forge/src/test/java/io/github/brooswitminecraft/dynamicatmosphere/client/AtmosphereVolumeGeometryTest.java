@@ -295,6 +295,41 @@ class AtmosphereVolumeGeometryTest {
         assertTrue(buffer.skipped > 0);
     }
 
+    @Test
+    void monotoneVolumeShortcutMatchesPerSlabQuantization() {
+        var tree = new AtmosphereLodHierarchy();
+        tree.put(new AtmosphereClientCache.Cell(0, 0, 0), 1000, 1000, 0, 0);
+        var volume = tree.select(0, 0, 0, 4, 0).volumes().getFirst();
+        var random = new java.util.Random(627);
+        var expected = new AtmosphereSliceBuffer();
+        var actual = new AtmosphereSliceBuffer();
+        for (int i = 0; i < 160; i++) {
+            var camera = new AtmosphereVolumeGeometry.Point(1, 1, i % 2 == 0 ? -8 : 1);
+            var basis = AtmosphereVolumeGeometry.Basis.of(i % 3 == 0
+                ? new AtmosphereVolumeGeometry.Point(0, 0, 1)
+                : new AtmosphereVolumeGeometry.Point(random.nextDouble(), .37, random.nextDouble()));
+            int rate = 1 + i % 8;
+            float amount = i % 2 == 0 ? 1 : 50 + i;
+            float fade = (1 + i % 5) * .2f;
+            AtmosphereVolumeGeometry.MonotoneAlphaAdjust adjust = a -> a * fade;
+            expected.clear();
+            actual.clear();
+            AtmosphereVolumeGeometry.appendSlices(volume, amount, camera, basis, 1, rate,
+                adjust::apply, 3.75, expected);
+            AtmosphereVolumeGeometry.appendSlices(volume, amount, camera, basis, 1, rate,
+                adjust, 3.75, actual);
+            assertEquals(expected.skipped, actual.skipped);
+            assertEquals(expected.size, actual.size);
+            for (int j = 0; j < expected.size; j++) {
+                assertEquals(expected.depths[j], actual.depths[j]);
+                assertEquals(expected.alpha[j], actual.alpha[j]);
+                assertEquals(expected.offsets[j + 1], actual.offsets[j + 1]);
+            }
+            for (int j = 0; j < expected.offsets[expected.size]; j++)
+                assertEquals(expected.xyz[j], actual.xyz[j]);
+        }
+    }
+
     private static boolean matches(AtmosphereVolumeGeometry.Point p, float[] xyz, int offset) {
         return (float) p.x() == xyz[offset] && (float) p.y() == xyz[offset + 1] && (float) p.z() == xyz[offset + 2];
     }

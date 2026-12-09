@@ -64,6 +64,10 @@ public final class AtmosphereVolumeGeometry {
         float apply(float rawAlpha);
     }
 
+    /** Pure, nonnegative, nondecreasing opacity transform used by the renderer. */
+    @FunctionalInterface
+    interface MonotoneAlphaAdjust extends AlphaAdjust { }
+
     private static final AlphaAdjust IDENTITY_ALPHA_ADJUST = rawAlpha -> rawAlpha;
 
     /**
@@ -281,8 +285,23 @@ public final class AtmosphereVolumeGeometry {
             List<Slice> result = buffer == null ? new ArrayList<>(16) : List.of();
             double cachedThickness = Double.NaN;
             int fullOpacity = -1;
+            double firstPlane = Math.floor(Math.max(near, 0.05) / spacing);
+            // With binary-power spacing every full slab has exactly the same thickness,
+            // and ceil(far / spacing) is the exclusive last plane. Partial slabs can only
+            // be thinner. Keep the general path for custom transforms and other spacings.
+            if (buffer != null && alphaAdjust instanceof MonotoneAlphaAdjust
+                    && spacing == Math.scalb(1.0, Math.getExponent(spacing))
+                    && far / spacing < 0x1.0p52 && (firstPlane + 1) * spacing < far) {
+                float raw = sliceAlpha(amount, spacing, baseCellSize, opticalDensityMultiplier);
+                fullOpacity = (int) (255f * alphaAdjust.apply(raw));
+                if (fullOpacity == 0) {
+                    buffer.skipped += (int) (Math.ceil(far / spacing) - firstPlane);
+                    return result;
+                }
+                cachedThickness = spacing;
+            }
             // Shared world-depth planes and partial slab thickness keep neighboring cells seamless.
-            for (double start = Math.floor(Math.max(near, 0.05) / spacing) * spacing;
+            for (double start = firstPlane * spacing;
                  start < far; start += spacing) {
                 double low = Math.max(Math.max(start, near), 0.05);
                 double high = Math.min(start + spacing, far);
