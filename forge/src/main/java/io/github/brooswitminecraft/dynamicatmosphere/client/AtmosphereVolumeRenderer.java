@@ -16,6 +16,9 @@ import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.DimensionSpecialEffects;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.chunk.PalettedContainerRO;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
@@ -58,6 +61,12 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
         return VaporShadeColor.apply(rgb,shade.chance());
     }
 
+    private static final BiomeFogCache<PalettedContainerRO<Holder<Biome>>> biomeFog = new BiomeFogCache<>(2048);
+
+    static void clearBiomeFog() {
+        biomeFog.clear();
+    }
+
     private static CellLightCache lighting = new CellLightCache();
     private static ClientLevel lightingLevel;
 
@@ -84,10 +93,12 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
         var basis = AtmosphereVolumeGeometry.Basis.of(forward);
         if (level != lightingLevel) {
             lighting = new CellLightCache();
+            clearBiomeFog();
             lightingLevel = level;
         }
         var celestial = celestialFrame(event, level, config);
         lighting.beginFrame();
+        biomeFog.beginFrame();
         if (storage == null) {
             storage = new ByteBufferBuilder(1024 * 1024);
             buffers = MultiBufferSource.immediate(storage);
@@ -199,6 +210,7 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
         private record Ambient(float[] color, int[] palette) {}
         private final it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<Ambient> biomeColors =
             new it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<>();
+        private final BiomeFogCache.PaletteSource<PalettedContainerRO<Holder<Biome>>> biomePalettes;
         private final float daylight;
         private final float rain;
         private final float thunder;
@@ -210,6 +222,11 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
         private int vertexCount;
         Batch(ClientLevel level, float partialTick, CelestialFrame celestial,
               io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereClientConfig.Snapshot config) {
+            this.biomePalettes = (sx, sy, sz) -> {
+                var chunk = level.getChunkSource().getChunk(sx, sz,
+                    net.minecraft.world.level.chunk.status.ChunkStatus.FULL, false);
+                return chunk == null ? null : chunk.getSection(level.getSectionIndexFromSectionY(sy)).getBiomes();
+            };
             this.daylight = net.minecraft.util.Mth.clamp(net.minecraft.util.Mth.cos(level.getTimeOfDay(partialTick)
                 * (float)(Math.PI*2)) * 2 + .5f, 0, 1);
             this.rain = level.getRainLevel(partialTick);
@@ -223,10 +240,10 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
             int x = (int)Math.floor(cell.blockX()+half);
             int y = (int)Math.floor(cell.blockY()+half);
             int z = (int)Math.floor(cell.blockZ()+half);
-            var chunk = level.getChunkSource().getChunk(x >> 4,z >> 4,
-                net.minecraft.world.level.chunk.status.ChunkStatus.FULL,false);
-            // Distant fallback volumes can outlive their terrain on the client.
-            int rgb = chunk == null ? 0xc0d8ff : chunk.getNoiseBiome(x >> 2,y >> 2,z >> 2).value().getFogColor();
+            // Match ChunkAccess.getNoiseBiome's vertical clamp for distant LOD cells.
+            y = net.minecraft.util.Mth.clamp(y, level.getMinBuildHeight(), level.getMaxBuildHeight() - 1);
+            int rgb = biomeFog.color(x, y, z, biomePalettes,
+                (palette, qx, qy, qz) -> palette.get(qx, qy, qz).value().getFogColor());
             var ambient = biomeColors.get(rgb);
             if (ambient == null) {
                 var color = level.effects().getBrightnessDependentFogColor(
@@ -367,6 +384,7 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
 
     static void close() {
         vaporShades.clear();
+        clearBiomeFog();
         ordered = new AtmosphereSliceOrder();
         geometry = new AtmosphereSliceBuffer();
         loadedChunks = new Long2ByteOpenHashMap();
