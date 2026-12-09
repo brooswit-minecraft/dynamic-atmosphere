@@ -41,6 +41,8 @@ final class AtmosphereSections<D> {
     private Section<D> cached;
     private Entry<D> first, last;
     private int size;
+    private long membershipVersion;
+    long membershipVersion() { return membershipVersion; }
 
     private static long chunkKey(int x, int z) {
         return ((long) x << 32) | (z & 0xffffffffL);
@@ -81,22 +83,26 @@ final class AtmosphereSections<D> {
         return page;
     }
 
-    /** Reuse resident keys on internal faces. Empty and cross-region faces use normal coordinates. */
-    void neighborKeys(CellKey<D> source, int[][] offsets, CellKey<D>[] result) {
+    /** Resolve source and face slots together. Reuse resident keys, including across region borders. */
+    Entry<D> neighborKeys(CellKey<D> source, int[][] offsets, CellKey<D>[] result, Entry<D>[] entries) {
         var page = section(source, false);
         for (int face = 0; face < offsets.length; face++) {
             int[] offset = offsets[face];
             int x = source.x() + offset[0], y = source.y() + offset[1], z = source.z() + offset[2];
             int changedBits = (x ^ source.x()) | (y ^ source.y()) | (z ^ source.z());
-            if (page != null && (changedBits & ~REGION_MASK) == 0) {
-                var entry = page.slots[slot(x, y, z)];
-                if (entry != null) {
-                    result[face] = entry.value.key();
-                    continue;
-                }
+            CellKey<D> key = null;
+            var neighborPage = page;
+            if ((changedBits & ~REGION_MASK) != 0) {
+                key = new CellKey<>(source.dimension(), x, y, z);
+                neighborPage = section(key, false);
             }
-            result[face] = new CellKey<>(source.dimension(), x, y, z);
+            var entry = neighborPage == null ? null : neighborPage.slots[slot(x, y, z)];
+            entries[face] = entry;
+            if (entry != null) result[face] = entry.value.key();
+            else if (key != null) result[face] = key;
+            else result[face] = new CellKey<>(source.dimension(), x, y, z);
         }
+        return page == null ? null : page.slots[slot(source.x(), source.y(), source.z())];
     }
 
     Entry<D> entry(CellKey<D> key) {
@@ -123,6 +129,7 @@ final class AtmosphereSections<D> {
         }
         entry = new Entry<>(value);
         page.slots[slot] = entry;
+        membershipVersion++;
         page.count++;
         size++;
         // Preserve the public grid's insertion order across updates and chunk boundaries.
@@ -144,6 +151,7 @@ final class AtmosphereSections<D> {
         else entry.previous.next = entry.next;
         if (entry.next == null) last = entry.previous;
         else entry.next.previous = entry.previous;
+        membershipVersion++;
         size--;
         if (--page.count == 0) {
             var chunks = dimensions.get(key.dimension());
@@ -165,6 +173,7 @@ final class AtmosphereSections<D> {
     }
 
     void clear() {
+        membershipVersion++;
         dimensions.clear();
         cached = null;
         cachedDimension = null;

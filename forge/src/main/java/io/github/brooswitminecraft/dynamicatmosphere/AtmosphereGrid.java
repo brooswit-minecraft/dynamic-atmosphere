@@ -381,15 +381,18 @@ public final class AtmosphereGrid<D> {
     private static final class SpreadFrame<D> {
         final Object2IntOpenHashMap<CellKey<D>> ids = new Object2IntOpenHashMap<>();
         final List<CellKey<D>> keys = new ArrayList<>();
+        final List<AtmosphereSections.Entry<D>> residents = new ArrayList<>();
         // Each source has six fixed face slots in NEIGHBOR_OFFSETS order.
-        int[] sourceIds = {}, neighbors = {}, proposals = {};
+        int[] sourceIds = {}, neighbors = {}, proposedEdges = {}, proposals = {};
         int[] capacity = {}, amount = {}, incoming = {}, delta = {}, changed = {};
         boolean[] touched = {};
         @SuppressWarnings("unchecked")
         final CellKey<D>[] faceKeys = (CellKey<D>[]) new CellKey<?>[6];
+        @SuppressWarnings("unchecked")
+        final AtmosphereSections.Entry<D>[] faceEntries = (AtmosphereSections.Entry<D>[]) new AtmosphereSections.Entry<?>[6];
         final int[] deficits = new int[6];
         final double[] weights = new double[6];
-        int changedCount;
+        int changedCount, proposalCount;
 
         void prepare(int sources) {
             int faces = sources * 6;
@@ -397,17 +400,16 @@ public final class AtmosphereGrid<D> {
                 sourceIds = new int[sources];
                 neighbors = new int[faces];
                 proposals = new int[faces];
+                proposedEdges = new int[faces];
             }
-            Arrays.fill(neighbors, 0, faces, -1);
-            Arrays.fill(proposals, 0, faces, 0);
-            changedCount = 0;
         }
 
-        int id(CellKey<D> key) {
+        int id(CellKey<D> key, AtmosphereSections.Entry<D> resident) {
             int candidate = keys.size();
             int stored = ids.putIfAbsent(key, candidate + 1);
             if (stored != 0) return stored - 1;
             keys.add(key);
+            residents.add(resident);
             return candidate;
         }
 
@@ -420,11 +422,29 @@ public final class AtmosphereGrid<D> {
                 delta = new int[n];
                 changed = new int[n];
                 touched = new boolean[n];
-            } else {
-                Arrays.fill(incoming, 0, n, 0);
-                Arrays.fill(delta, 0, n, 0);
-                Arrays.fill(touched, 0, n, false);
             }
+        }
+
+        void propose(int edge, int transfer) {
+            if (transfer == 0) return;
+            proposedEdges[proposalCount] = edge;
+            proposals[proposalCount++] = transfer;
+            incoming[neighbors[edge]] += transfer;
+        }
+
+        void reset() {
+            for (int i = 0; i < proposalCount; i++) incoming[neighbors[proposedEdges[i]]] = 0;
+            for (int i = 0; i < changedCount; i++) {
+                int id = changed[i];
+                delta[id] = 0;
+                touched[id] = false;
+            }
+            proposalCount = changedCount = 0;
+            Arrays.fill(faceKeys, null);
+            Arrays.fill(faceEntries, null);
+            ids.clear();
+            keys.clear();
+            residents.clear();
         }
 
         void addDelta(int id, int difference) {
@@ -449,9 +469,7 @@ public final class AtmosphereGrid<D> {
         try {
             return spreadOneHop(frame, tick, capacityAt, sources, canTransfer);
         } finally {
-            Arrays.fill(frame.faceKeys, null);
-            frame.ids.clear();
-            frame.keys.clear();
+            frame.reset();
             spreadFramePool.push(frame);
         }
     }
@@ -464,41 +482,42 @@ public final class AtmosphereGrid<D> {
         BiPredicate<CellKey<D>, CellKey<D>> canTransfer
     ) {
         frame.prepare(sources.size());
+        long membershipVersion = cells.membershipVersion();
         for (int i = 0; i < sources.size(); i++) {
             var source = sources.get(i);
-            frame.sourceIds[i] = frame.id(source);
-            cells.neighborKeys(source, NEIGHBOR_OFFSETS, frame.faceKeys);
+            var sourceEntry = cells.neighborKeys(source, NEIGHBOR_OFFSETS, frame.faceKeys, frame.faceEntries);
+            frame.sourceIds[i] = frame.id(source, sourceEntry);
             for (int face = 0; face < NEIGHBOR_OFFSETS.length; face++) {
                 var other = frame.faceKeys[face];
-                if (canTransfer.test(source, other)) frame.neighbors[i * 6 + face] = frame.id(other);
+                frame.neighbors[i * 6 + face] = canTransfer.test(source, other)
+                    ? frame.id(other, frame.faceEntries[face]) : -1;
             }
         }
         frame.prepareCells();
         // Capacity callbacks may re-enter the grid. Complete them before snapshotting any amounts.
         for (int i = 0; i < frame.keys.size(); i++)
             frame.capacity[i] = capacityAt.applyAsInt(frame.keys.get(i));
+        // Amount updates keep their slot. Re-entrant removal or insertion invalidates cached slots.
+        boolean reuseSlots = membershipVersion == cells.membershipVersion();
         for (int i = 0; i < frame.keys.size(); i++) {
-            var cell = cells.get(frame.keys.get(i));
-            frame.amount[i] = cell == null ? 0 : cell.amount;
+            var entry = reuseSlots ? frame.residents.get(i) : cells.entry(frame.keys.get(i));
+            frame.amount[i] = entry == null ? 0 : entry.value.amount;
         }
         for (int i = 0; i < sources.size(); i++) proposeTransfers(frame, i);
 
         // Accept competing claims against pre-spread capacity, then apply all deltas in
         // first-touch order. Incoming material cannot become a source during this pass.
-        for (int i = 0; i < sources.size(); i++) {
-            int source = frame.sourceIds[i];
-            for (int edge = i * 6; edge < (i + 1) * 6; edge++) {
-                int proposed = frame.proposals[edge];
-                if (proposed == 0) continue;
-                int dest = frame.neighbors[edge];
-                int requested = frame.incoming[dest];
-                int spare = Math.max(0, boundedCapacity(frame.capacity[dest]) - frame.amount[dest]);
-                int accepted = (int) ((long) proposed * Math.min(spare, requested) / requested);
-                if (accepted == 0) continue;
-                recordTransfer(frame.keys.get(source), frame.keys.get(dest), accepted);
-                frame.addDelta(source, -accepted);
-                frame.addDelta(dest, accepted);
-            }
+        for (int i = 0; i < frame.proposalCount; i++) {
+            int edge = frame.proposedEdges[i];
+            int source = frame.sourceIds[edge / 6];
+            int dest = frame.neighbors[edge];
+            int requested = frame.incoming[dest];
+            int spare = Math.max(0, boundedCapacity(frame.capacity[dest]) - frame.amount[dest]);
+            int accepted = (int) ((long) frame.proposals[i] * Math.min(spare, requested) / requested);
+            if (accepted == 0) continue;
+            recordTransfer(frame.keys.get(source), frame.keys.get(dest), accepted);
+            frame.addDelta(source, -accepted);
+            frame.addDelta(dest, accepted);
         }
         int moved = 0;
         for (int i = 0; i < frame.changedCount; i++) {
@@ -547,8 +566,7 @@ public final class AtmosphereGrid<D> {
             if (frame.deficits[face] == 0) continue;
             int edge = firstEdge + face;
             int transfer = (int) (outgoing * frame.weights[face] / totalWeight);
-            frame.proposals[edge] = transfer;
-            frame.incoming[frame.neighbors[edge]] += transfer;
+            frame.propose(edge, transfer);
         }
     }
 
