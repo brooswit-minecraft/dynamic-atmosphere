@@ -1,6 +1,6 @@
 package io.github.brooswitminecraft.dynamicatmosphere;
 
-import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
+import java.util.Objects;
 import java.util.Arrays;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -379,7 +379,9 @@ public final class AtmosphereGrid<D> {
      * {@link #spreadFramePool}), so it can never alias or corrupt an outer call's live frame.
      */
     private static final class SpreadFrame<D> {
-        final Object2IntOpenHashMap<CellKey<D>> ids = new Object2IntOpenHashMap<>();
+        // Open-addressed coordinates: zero means empty, otherwise the value is an index into keys plus one.
+        // Checking coordinates before constructing a key also interns empty neighboring positions.
+        int[] ids = new int[2], usedSlots = {};
         final List<CellKey<D>> keys = new ArrayList<>();
         final List<AtmosphereSections.Entry<D>> residents = new ArrayList<>();
         // Each source has six fixed face slots in NEIGHBOR_OFFSETS order.
@@ -387,35 +389,53 @@ public final class AtmosphereGrid<D> {
         int[] capacity = {}, amount = {}, incoming = {}, delta = {}, changed = {};
         boolean[] touched = {};
         @SuppressWarnings("unchecked")
-        final CellKey<D>[] faceKeys = (CellKey<D>[]) new CellKey<?>[6];
-        @SuppressWarnings("unchecked")
         final AtmosphereSections.Entry<D>[] faceEntries = (AtmosphereSections.Entry<D>[]) new AtmosphereSections.Entry<?>[6];
         final int[] deficits = new int[6];
         final double[] weights = new double[6];
         int changedCount, proposalCount;
 
         void prepare(int sources) {
-            int faces = sources * 6;
             if (sourceIds.length < sources) {
-                sourceIds = new int[sources];
+                int slots = Math.max(sources, sourceIds.length + (sourceIds.length >> 1));
+                int faces = slots * 6;
+                sourceIds = new int[slots];
                 neighbors = new int[faces];
                 proposals = new int[faces];
                 proposedEdges = new int[faces];
+                int maxKeys = faces + slots;
+                usedSlots = new int[maxKeys];
+                // At most seven distinct keys per source. Keep the table at or below half full.
+                ids = new int[Integer.highestOneBit(maxKeys * 4 - 1)];
             }
         }
 
-        int id(CellKey<D> key, AtmosphereSections.Entry<D> resident) {
-            int candidate = keys.size();
-            int stored = ids.putIfAbsent(key, candidate + 1);
+        int slot(D dimension, int x, int y, int z) {
+            int hash = x * 73856093 ^ y * 19349663 ^ z * 83492791 ^ Objects.hashCode(dimension);
+            int mask = ids.length - 1;
+            int slot = (hash ^ (hash >>> 16)) & mask;
+            while (ids[slot] != 0) {
+                var key = keys.get(ids[slot] - 1);
+                if (key.x == x && key.y == y && key.z == z && Objects.equals(key.dimension, dimension)) break;
+                slot = (slot + 1) & mask;
+            }
+            return slot;
+        }
+
+        int id(int slot, CellKey<D> key, AtmosphereSections.Entry<D> resident) {
+            int stored = ids[slot];
             if (stored != 0) return stored - 1;
+            int id = keys.size();
             keys.add(key);
             residents.add(resident);
-            return candidate;
+            usedSlots[id] = slot;
+            ids[slot] = id + 1;
+            return id;
         }
 
         void prepareCells() {
             int n = keys.size();
             if (capacity.length < n) {
+                n = Math.max(n, capacity.length + (capacity.length >> 1));
                 capacity = new int[n];
                 amount = new int[n];
                 incoming = new int[n];
@@ -440,9 +460,8 @@ public final class AtmosphereGrid<D> {
                 touched[id] = false;
             }
             proposalCount = changedCount = 0;
-            Arrays.fill(faceKeys, null);
             Arrays.fill(faceEntries, null);
-            ids.clear();
+            for (int i = 0; i < keys.size(); i++) ids[usedSlots[i]] = 0;
             keys.clear();
             residents.clear();
         }
@@ -485,12 +504,20 @@ public final class AtmosphereGrid<D> {
         long membershipVersion = cells.membershipVersion();
         for (int i = 0; i < sources.size(); i++) {
             var source = sources.get(i);
-            var sourceEntry = cells.neighborKeys(source, NEIGHBOR_OFFSETS, frame.faceKeys, frame.faceEntries);
-            frame.sourceIds[i] = frame.id(source, sourceEntry);
+            var sourceEntry = cells.neighborEntries(source, NEIGHBOR_OFFSETS, frame.faceEntries);
+            frame.sourceIds[i] = frame.id(frame.slot(source.dimension, source.x, source.y, source.z), source, sourceEntry);
             for (int face = 0; face < NEIGHBOR_OFFSETS.length; face++) {
-                var other = frame.faceKeys[face];
+                int[] offset = NEIGHBOR_OFFSETS[face];
+                int x = source.x + offset[0], y = source.y + offset[1], z = source.z + offset[2];
+                int slot = frame.slot(source.dimension, x, y, z);
+                int known = frame.ids[slot];
+                var resident = frame.faceEntries[face];
+                CellKey<D> other;
+                if (known != 0) other = frame.keys.get(known - 1);
+                else if (resident != null) other = resident.value.key();
+                else other = new CellKey<>(source.dimension, x, y, z);
                 frame.neighbors[i * 6 + face] = canTransfer.test(source, other)
-                    ? frame.id(other, frame.faceEntries[face]) : -1;
+                    ? frame.id(slot, other, resident) : -1;
             }
         }
         frame.prepareCells();

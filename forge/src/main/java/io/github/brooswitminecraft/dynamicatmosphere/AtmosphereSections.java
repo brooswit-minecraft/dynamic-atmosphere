@@ -53,14 +53,18 @@ final class AtmosphereSections<D> {
     }
 
     private Section<D> section(CellKey<D> key, boolean create) {
-        int x = key.x() >> REGION_SHIFT, y = key.y() >> REGION_SHIFT, z = key.z() >> REGION_SHIFT;
+        return section(key.dimension(), key.x() >> REGION_SHIFT, key.y() >> REGION_SHIFT,
+            key.z() >> REGION_SHIFT, create);
+    }
+
+    private Section<D> section(D dimension, int x, int y, int z, boolean create) {
         if (cached != null && cachedX == x && cachedY == y && cachedZ == z
-            && Objects.equals(cachedDimension, key.dimension())) return cached;
-        var chunks = dimensions.get(key.dimension());
+            && Objects.equals(cachedDimension, dimension)) return cached;
+        var chunks = dimensions.get(dimension);
         if (chunks == null) {
             if (!create) return null;
             chunks = new Long2ObjectOpenHashMap<>();
-            dimensions.put(key.dimension(), chunks);
+            dimensions.put(dimension, chunks);
         }
         long pos = chunkKey(x, z);
         var chunk = chunks.get(pos);
@@ -75,7 +79,7 @@ final class AtmosphereSections<D> {
             page = new Section<>();
             chunk.sections.put(y, page);
         }
-        cachedDimension = key.dimension();
+        cachedDimension = dimension;
         cachedX = x;
         cachedY = y;
         cachedZ = z;
@@ -83,24 +87,16 @@ final class AtmosphereSections<D> {
         return page;
     }
 
-    /** Resolve source and face slots together. Reuse resident keys, including across region borders. */
-    Entry<D> neighborKeys(CellKey<D> source, int[][] offsets, CellKey<D>[] result, Entry<D>[] entries) {
+    /** Resolve source and face slots together without allocating keys for region crossings. */
+    Entry<D> neighborEntries(CellKey<D> source, int[][] offsets, Entry<D>[] entries) {
         var page = section(source, false);
         for (int face = 0; face < offsets.length; face++) {
             int[] offset = offsets[face];
             int x = source.x() + offset[0], y = source.y() + offset[1], z = source.z() + offset[2];
             int changedBits = (x ^ source.x()) | (y ^ source.y()) | (z ^ source.z());
-            CellKey<D> key = null;
-            var neighborPage = page;
-            if ((changedBits & ~REGION_MASK) != 0) {
-                key = new CellKey<>(source.dimension(), x, y, z);
-                neighborPage = section(key, false);
-            }
-            var entry = neighborPage == null ? null : neighborPage.slots[slot(x, y, z)];
-            entries[face] = entry;
-            if (entry != null) result[face] = entry.value.key();
-            else if (key != null) result[face] = key;
-            else result[face] = new CellKey<>(source.dimension(), x, y, z);
+            var neighborPage = (changedBits & ~REGION_MASK) == 0 ? page
+                : section(source.dimension(), x >> REGION_SHIFT, y >> REGION_SHIFT, z >> REGION_SHIFT, false);
+            entries[face] = neighborPage == null ? null : neighborPage.slots[slot(x, y, z)];
         }
         return page == null ? null : page.slots[slot(source.x(), source.y(), source.z())];
     }
