@@ -31,7 +31,7 @@ import java.util.function.ToIntFunction;
  *
  * <p>{@link #drain} never releases more than {@code budgetPerTick} worth of weight: a queued batch
  * whose own weight exceeds the remaining budget is split via the constructor-supplied splitter
- * into smaller pieces (preserving {@code reset} only on the first piece and {@code snapshotEnd}
+ * into a fitting prefix and a deferred remainder (preserving {@code reset} only on the first piece and {@code snapshotEnd}
  * only on the last, so wire semantics are unchanged) rather than being sent whole over the cap.
  * {@code drain} still always releases at least one (possibly split) piece when anything is
  * pending, so a single truly indivisible unit heavier than the whole budget -- the one case the
@@ -44,9 +44,9 @@ final class PacedSyncQueue<P, U> {
     private final Map<P, Deque<U>> pending = new HashMap<>();
 
     /**
-     * @param splitter given a batch and a maximum weight per piece, returns an ordered list of
-     *     smaller batches covering exactly the same chunks/cells (first piece keeps {@code reset},
-     *     last piece keeps {@code snapshotEnd}), each weighing at most that maximum -- or a
+     * @param splitter given a batch and the current allowance, returns ordered pieces covering exactly the
+     *     same chunks/cells (the first fits the allowance and keeps {@code reset},
+     *     last piece keeps {@code snapshotEnd}) -- or a
      *     single-element list containing the original batch unchanged if it cannot be shrunk
      *     below the cap (e.g. a test double with no real sub-structure to split).
      */

@@ -552,62 +552,35 @@ final class ForgeAtmospherePrototype {
         return update.authoritativeChunks().size() + update.cells().size();
     }
 
-    /**
-     * Splits one planned batch into smaller pieces that each weigh at most {@code maxWeight}
-     * chunk+cell operations, so {@link PacedSyncQueue#drain} can enforce the configured per-tick
-     * budget even on a single batch whose own chunk/cell lists exceed it (MINECRAFT-436 review:
-     * "enforce the configured per-player operation budget rather than bypassing it for the first
-     * batch"), instead of only bounding individual packet size via the planner's own batchSize.
-     * Only the first piece keeps the original {@code reset}; only the last keeps {@code
-     * snapshotEnd}. No chunk or cell is dropped, duplicated, or reordered.
-     */
-    private static <D> List<AtmosphereSyncPlanner.Update<D>> splitAtmosphereUpdate(
+    /** Take the prefix that fits this tick and keep the remaining operations together for the next tick. */
+    static <D> List<AtmosphereSyncPlanner.Update<D>> splitAtmosphereUpdate(
         AtmosphereSyncPlanner.Update<D> update, int maxWeight
     ) {
-        List<AtmosphereSyncPlanner.Chunk> chunks = update.authoritativeChunks();
-        List<AtmosphereSyncPlanner.Cell> cells = update.cells();
+        var chunks = update.authoritativeChunks();
+        var cells = update.cells();
         if (chunks.size() + cells.size() <= maxWeight) return List.of(update);
-        var pieces = new ArrayList<AtmosphereSyncPlanner.Update<D>>();
-        int chunkIndex = 0;
-        int cellIndex = 0;
-        while (chunkIndex < chunks.size() || cellIndex < cells.size()) {
-            int allowance = maxWeight;
-            int chunkEnd = Math.min(chunks.size(), chunkIndex + allowance);
-            allowance -= chunkEnd - chunkIndex;
-            int cellEnd = Math.min(cells.size(), cellIndex + allowance);
-            boolean first = pieces.isEmpty();
-            boolean last = chunkEnd == chunks.size() && cellEnd == cells.size();
-            pieces.add(new AtmosphereSyncPlanner.Update<>(update.dimension(), first && update.reset(),
-                last && update.snapshotEnd(), chunks.subList(chunkIndex, chunkEnd), cells.subList(cellIndex, cellEnd)));
-            chunkIndex = chunkEnd;
-            cellIndex = cellEnd;
-        }
-        return pieces;
+        int chunkEnd = Math.min(maxWeight, chunks.size());
+        int cellEnd = maxWeight - chunkEnd;
+        return List.of(
+            new AtmosphereSyncPlanner.Update<>(update.dimension(), update.reset(), false,
+                chunks.subList(0, chunkEnd), cells.subList(0, cellEnd)),
+            new AtmosphereSyncPlanner.Update<>(update.dimension(), false, update.snapshotEnd(),
+                chunks.subList(chunkEnd, chunks.size()), cells.subList(cellEnd, cells.size())));
     }
 
-    /** See {@link #splitAtmosphereUpdate}; identical splitting for the smoke/material Update shape. */
-    private static <D> List<SmokeSyncPlanner.Update<D>> splitSmokeUpdate(
+    static <D> List<SmokeSyncPlanner.Update<D>> splitSmokeUpdate(
         SmokeSyncPlanner.Update<D> update, int maxWeight
     ) {
-        List<SmokeSyncPlanner.Chunk> chunks = update.authoritativeChunks();
-        List<SmokeSyncPlanner.Cell> cells = update.cells();
+        var chunks = update.authoritativeChunks();
+        var cells = update.cells();
         if (chunks.size() + cells.size() <= maxWeight) return List.of(update);
-        var pieces = new ArrayList<SmokeSyncPlanner.Update<D>>();
-        int chunkIndex = 0;
-        int cellIndex = 0;
-        while (chunkIndex < chunks.size() || cellIndex < cells.size()) {
-            int allowance = maxWeight;
-            int chunkEnd = Math.min(chunks.size(), chunkIndex + allowance);
-            allowance -= chunkEnd - chunkIndex;
-            int cellEnd = Math.min(cells.size(), cellIndex + allowance);
-            boolean first = pieces.isEmpty();
-            boolean last = chunkEnd == chunks.size() && cellEnd == cells.size();
-            pieces.add(new SmokeSyncPlanner.Update<>(update.dimension(), first && update.reset(),
-                last && update.snapshotEnd(), chunks.subList(chunkIndex, chunkEnd), cells.subList(cellIndex, cellEnd)));
-            chunkIndex = chunkEnd;
-            cellIndex = cellEnd;
-        }
-        return pieces;
+        int chunkEnd = Math.min(maxWeight, chunks.size());
+        int cellEnd = maxWeight - chunkEnd;
+        return List.of(
+            new SmokeSyncPlanner.Update<>(update.dimension(), update.reset(), false,
+                chunks.subList(0, chunkEnd), cells.subList(0, cellEnd)),
+            new SmokeSyncPlanner.Update<>(update.dimension(), false, update.snapshotEnd(),
+                chunks.subList(chunkEnd, chunks.size()), cells.subList(cellEnd, cells.size())));
     }
 
     private static Map<AtmosphereMaterial, AtmosphereProducerSchedule<ChunkKey>> createMaterialProducerSchedules() {
