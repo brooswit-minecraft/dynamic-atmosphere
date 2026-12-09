@@ -2,11 +2,11 @@ package io.github.brooswitminecraft.dynamicatmosphere;
 
 import com.google.gson.JsonObject;
 import net.minecraft.core.BlockPos;
-import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
 
 /** Add the environmental contributions in log-odds space for one continuous probability. */
 record CondensationChance(double baseLogOdds, double fullnessWeight, double coolingWeight,
-                          double altitudeWeight, double humidityWeight) {
+                          double altitudeWeight, double humidityWeight, double rainThreshold) {
     static CondensationChance parse(JsonObject json) {
         double base = AtmospherePack.decimal(json,"base_chance",.22,0,1);
         if (base == 0 || base == 1) throw new IllegalArgumentException("base_chance must lie strictly between 0 and 1");
@@ -14,10 +14,11 @@ record CondensationChance(double baseLogOdds, double fullnessWeight, double cool
             AtmospherePack.decimal(json,"fullness_weight",5.5,-32,32),
             AtmospherePack.decimal(json,"cooling_weight",2.8,-32,32),
             AtmospherePack.decimal(json,"altitude_weight",.45,-32,32),
-            AtmospherePack.decimal(json,"humidity_weight",.8,-32,32));
+            AtmospherePack.decimal(json,"humidity_weight",.8,-32,32),
+            json.has("rain_threshold") ? AtmospherePack.decimal(json,"rain_threshold",.5,0,1) : Double.POSITIVE_INFINITY);
     }
 
-    double at(ServerLevel level, BlockPos pos, double fullness, double dailyVariation) {
+    double at(Level level, BlockPos pos, double fullness, double dailyVariation) {
         var climate = level.getBiome(pos).value().getModifiedClimateSettings();
         long time = level.dimensionType().fixedTime().orElse(level.getDayTime());
         double temperature = LocalTemperature.adjusted(climate.temperature(),time,dailyVariation);

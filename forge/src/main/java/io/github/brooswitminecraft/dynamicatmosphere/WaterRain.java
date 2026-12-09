@@ -6,7 +6,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.Heightmap;
 
-/** Local rain occupies the uninterrupted column of air immediately below liquid water. */
+/** Local rain occupies the uninterrupted column of air beneath water or a rain-producing vapor cell. */
 public final class WaterRain {
     private WaterRain() {}
 
@@ -16,10 +16,19 @@ public final class WaterRain {
         return chunk != null && at(chunk,pos);
     }
 
+    public static java.util.BitSet cloudLayers(LevelChunk chunk, int x, int z) {
+        return VaporRain.layers(chunk.getLevel(),x,z);
+    }
+
     public static boolean at(LevelChunk chunk, BlockPos pos) {
         int x = pos.getX(), z = pos.getZ();
+        if (!chunk.getBlockState(pos).isAir()) return false;
+        int min = chunk.getMinBuildHeight();
+        var layers = VaporRain.layers(chunk.getLevel(),x,z);
+        int next = layers.nextSetBit((pos.getY()-min)/VaporRain.STEP+1);
+        int cloud = next < 0 ? Integer.MAX_VALUE : min+next*VaporRain.STEP;
         int top = chunk.getHeight(Heightmap.Types.WORLD_SURFACE,x & 15,z & 15);
-        if (pos.getY() >= top || !chunk.getBlockState(pos).isAir()) return false;
+        top = Math.min(top,cloud);
         for (int y=pos.getY()+1; y<=top; y++) {
             var section = chunk.getSection(chunk.getSectionIndex(y));
             if (section.hasOnlyAir()) {
@@ -29,6 +38,6 @@ public final class WaterRain {
             var state = section.getBlockState(x & 15,y & 15,z & 15);
             if (!state.isAir()) return state.is(Blocks.WATER);
         }
-        return false;
+        return next >= 0;
     }
 }

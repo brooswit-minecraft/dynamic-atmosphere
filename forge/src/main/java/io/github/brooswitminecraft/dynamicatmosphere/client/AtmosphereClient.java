@@ -4,6 +4,7 @@ import io.github.brooswitminecraft.dynamicatmosphere.AtmosphereGridPayload;
 import io.github.brooswitminecraft.dynamicatmosphere.SmokeGridPayload;
 import io.github.brooswitminecraft.dynamicatmosphere.MaterialGridPayload;
 import io.github.brooswitminecraft.dynamicatmosphere.AtmosphereNetwork;
+import io.github.brooswitminecraft.dynamicatmosphere.VaporRain;
 import io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereMod;
 import io.github.brooswitminecraft.dynamicatmosphere.MaterialPalettePayload;
 import io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereClientConfig;
@@ -40,6 +41,7 @@ public final class AtmosphereClient {
         var listener = Minecraft.getInstance().getConnection();
         if (listener == null || listener.getConnection() != connection || !connection.isConnected()) return;
         for (var m : AtmosphereRenderMaterial.values()) m.override = null;
+        VaporRain.clientRules(packet.rainRules());
         var previous = new java.util.HashMap<>(palette);
         palette.clear();
         for (var entry : packet.entries()) {
@@ -80,6 +82,7 @@ public final class AtmosphereClient {
         @SubscribeEvent
         public static void initialize(FMLClientSetupEvent event) {
             event.enqueueWork(() -> {
+                VaporRain.clientSource((level,center,rules) -> level == observedLevel && SESSION.cache().rains(level,center,rules));
                 AtmosphereNetwork.setClientReceiver(AtmosphereClient::receive);
                 AtmosphereNetwork.setSmokeClientReceiver(AtmosphereClient::receiveSmoke);
                 AtmosphereNetwork.setPaletteReceiver(AtmosphereClient::receivePalette);
@@ -186,6 +189,7 @@ public final class AtmosphereClient {
     @SubscribeEvent
     public static void disconnect(ClientPlayerNetworkEvent.LoggingOut event) {
         disconnectedConnection = new WeakReference<>(event.getConnection());
+        VaporRain.clientRules(java.util.List.of());
         palette.clear();
         MATERIALS.keySet().removeIf(material -> material.ordinal() < 0);
         for (var material : AtmosphereRenderMaterial.values()) material.override = null;

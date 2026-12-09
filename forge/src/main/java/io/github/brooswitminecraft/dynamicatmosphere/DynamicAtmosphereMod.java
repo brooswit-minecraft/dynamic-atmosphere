@@ -133,6 +133,11 @@ public class DynamicAtmosphereMod {
             DynamicAtmosphereServerConfig.FILE_NAME, DynamicAtmosphereServerConfig.CURRENT_VERSION);
     }
 
+    static boolean vaporRainAt(net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos pos,
+                               java.util.List<VaporRain.Rule> rules) {
+        return prototype != null && prototype.vaporRainAt(level,pos,rules);
+    }
+
     static AtmosphereRuleRunner packRules() { return prototype.packRules; }
 
     /** Loaded-only live query for gameplay policy; unknown cells are never treated as dense. */

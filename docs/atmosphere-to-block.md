@@ -108,3 +108,7 @@ probability = chance_per_check / (1 + exp(-score))
 ```
 
 Set a weight to zero to disregard that factor. The optional outer `chance_per_check` multiplier defaults to 1. Packs can continue using fixed temperature and fullness limits on fluid rules without a `condensation_chance` object. The 10-tick interval is the earliest opportunity, subject to the scheduler's work budget.
+
+### Rain beneath vapor
+
+The bundled vapor-to-water rule sets `condensation_chance.rain_threshold` to 0.50. A vapor cell rains from its lower face when its current per-check condensation probability (including `chance_per_check`) reaches that value and the cell can pay the rule's vapor cost. The rain occupies the four-by-four footprint beneath the cell and each column stops at its first obstruction. Water blocks above air continue to make rain independently. Local rain is a visual and positional weather effect; the normal scheduled condensation roll still controls actual water placement and vapor consumption. Omit `rain_threshold` to disable vapor rain for an individual condensation rule.
