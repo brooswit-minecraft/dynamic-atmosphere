@@ -206,3 +206,27 @@ The separate `block_to_atmosphere/moving_water.json` rule rolls a 0.5% chance pe
 Ordinary rock and dripstone seed cave mist with `placement: "cave_interior"`. A successful roll follows an exposed face up to eight additional blocks into connected air in the same chunk. The destination must be at least eight blocks below the column’s ocean floor height. Ordinary rock rolls at 9.5% for 240 units, and dripstone rolls at 14% for 200. This also covers caves inside mountains above Y 40.
 
 Loaded Overworld chunks, including older chunks, can gradually accumulate mist through the two `sampled_cave` block-source presets for air and cave air. Each samples one underground position per scheduled check (80 ticks by default, subject to the shared scheduler budget). A matching cell below 25% mist fullness receives 180 units. Change the amount, interval or chance in the datapack to tune replenishment.
+
+## Feeding cloud banks from surface blocks
+
+Rules in `data/<namespace>/atmosphere/block_to_cloud_atmosphere/` periodically sample the top block of a random column in a loaded chunk. The required `cloud_layer` is the namespaced file ID of a `worldgen_cloud_to_atmosphere` preset. The source feeds the same four-block column and vertical layers as worldgen, including its noise gaps, dimension, biome, terrain clearance and air checks. This works in previously generated chunks. A disabled layer suspends its feeders.
+
+For example, the shipped ocean rule is:
+
+```json
+{
+  "block": "minecraft:water",
+  "material": "dynamicatmosphere:vapor",
+  "cloud_layer": "dynamicatmosphere:ocean_vapor",
+  "fluid_units": 1,
+  "amount": 1,
+  "min_temperature": 0.65,
+  "max_fullness": 0.95,
+  "check_interval_ticks": 20,
+  "chance_per_check": 0.2
+}
+```
+
+Each roll picks at most one eligible layer cell overhead. Temperature limits apply at the source, fullness limits at the destination. If there is no eligible cell, insufficient headroom or a failed water update, the exchange transfers nothing. The three water presets credit one vapor unit per water unit removed. The local surface and flowing-water rules continue to operate independently.
+
+For other surface blocks, use `block`, an optional `state` filter, and the desired `material` and `amount`. Omit `fluid_units` for emission without block consumption. `check_interval_ticks`, `chance_per_check`, `cooldown_ticks` and `enabled` follow the sampled block-source schema.

@@ -1,0 +1,11 @@
+{
+  "block": "minecraft:water",
+  "material": "dynamicatmosphere:vapor",
+  "cloud_layer": "dynamicatmosphere:high_vapor",
+  "fluid_units": 1,
+  "amount": 1,
+  "min_temperature": 0.65,
+  "max_fullness": 0.95,
+  "check_interval_ticks": 40,
+  "chance_per_check": 0.08
+}

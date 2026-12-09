@@ -142,6 +142,16 @@ class AtmospherePackTest {
             assertEquals(1, flow.exchange().units());
             assertEquals(.005, flow.chance());
             assertEquals(1, flow.amount());
+            var feeds = snapshot.rules().stream().filter(r -> r.family() == AtmospherePack.Family.BLOCK_TO_CLOUD_ATMOSPHERE).toList();
+            assertEquals(3, feeds.size());
+            for (var feed : feeds) {
+                assertEquals(1, feed.exchange().units());
+                assertEquals(1, feed.amount());
+                assertTrue(snapshot.clouds().stream().anyMatch(c -> c.id().equals(feed.cloudLayer()) && c.material().equals(feed.material())));
+            }
+            assertEquals(-2, WorldgenCloud.columnCenter(-1));
+            assertEquals(-14, WorldgenCloud.columnCenter(-16));
+            assertEquals(18, WorldgenCloud.columnCenter(16));
             var warm = snapshot.rules().stream().filter(r -> r.id().getPath().equals("warm_water")).findFirst().orElseThrow();
             assertEquals(10,cold.interval());
             assertEquals(2,warm.interval());

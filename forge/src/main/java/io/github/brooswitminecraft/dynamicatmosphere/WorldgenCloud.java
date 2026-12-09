@@ -43,23 +43,56 @@ record WorldgenCloud(ResourceLocation id, String material, ResourceLocation dime
         return (1-v)*north + v*south;
     }
 
+    private static final int STEP = AtmosphereGridLayout.CELL_SIZE;
+
+    static int columnCenter(int coordinate) {
+        return Math.floorDiv(coordinate, STEP)*STEP + STEP/2;
+    }
+
+    private long salt(ServerLevel level) {
+        return level.getSeed() ^ ((long) id.hashCode() * 0x9e3779b97f4a7c15L);
+    }
+
+    private record Column(int x, int z, int surface, int bottom, int thickness, double strength) {
+        BlockPos airAt(ServerLevel level, LevelChunk chunk, int layer) {
+            var pos = new BlockPos(x,bottom+layer*STEP,z);
+            return pos.getY() > surface+STEP && level.isInWorldBounds(pos) && chunk.getBlockState(pos).isAir() ? pos : null;
+        }
+    }
+
+    private Column column(ServerLevel level, LevelChunk chunk, long salt, int x, int z) {
+        double field = .75*noise(salt,x,z,scale) + .25*noise(~salt,x,z,scale/3);
+        if (field <= threshold) return null;
+        int surface = chunk.getHeight(Heightmap.Types.WORLD_SURFACE, x & 15, z & 15);
+        if (biome != null && !level.getBiome(new BlockPos(x,surface,z)).is(biome)) return null;
+        double strength = Math.min(1,(field-threshold)/.25);
+        int bottom = baseY + (int)Math.round((2*noise(salt+1,x,z,scale)-1)*variation);
+        return new Column(x,z,surface,bottom,(int)Math.ceil(strength*layers),strength);
+    }
+
+    BlockPos destination(ServerLevel level, LevelChunk chunk, BlockPos source) {
+        if (!dimension.equals(level.dimension().location())) return null;
+        var column = column(level,chunk,salt(level),columnCenter(source.getX()),columnCenter(source.getZ()));
+        if (column == null) return null;
+        BlockPos selected = null;
+        int eligible = 0;
+        for (int layer=0; layer<column.thickness(); layer++) {
+            var pos = column.airAt(level,chunk,layer);
+            if (pos != null && pos.getY() > source.getY() && level.random.nextInt(++eligible) == 0) selected = pos;
+        }
+        return selected;
+    }
+
     void seed(ServerLevel level, LevelChunk chunk, ForgeAtmospherePrototype runtime) {
         if (!dimension.equals(level.dimension().location())) return;
-        long salt = level.getSeed() ^ ((long) id.hashCode() * 0x9e3779b97f4a7c15L);
-        int step = AtmosphereGridLayout.CELL_SIZE;
-        for (int dx = step/2; dx < 16; dx += step) for (int dz = step/2; dz < 16; dz += step) {
-            int x = chunk.getPos().getMinBlockX()+dx, z = chunk.getPos().getMinBlockZ()+dz;
-            double field = .75*noise(salt,x,z,scale) + .25*noise(~salt,x,z,scale/3);
-            if (field <= threshold) continue;
-            int surface = chunk.getHeight(Heightmap.Types.WORLD_SURFACE, dx, dz);
-            if (biome != null && !level.getBiome(new BlockPos(x,surface,z)).is(biome)) continue;
-            double strength = Math.min(1,(field-threshold)/.25);
-            int bottom = baseY + (int)Math.round((2*noise(salt+1,x,z,scale)-1)*variation);
-            int thickness = (int)Math.ceil(strength*layers);
-            for (int layer=0; layer<thickness; layer++) {
-                var pos = new BlockPos(x,bottom+layer*step,z);
-                if (pos.getY() <= surface+step || !level.isInWorldBounds(pos) || !chunk.getBlockState(pos).isAir()) continue;
-                int units = Math.max(1,(int)Math.round(amount*strength*(1-.35*layer/layers)));
+        long salt = salt(level);
+        for (int dx = STEP/2; dx < 16; dx += STEP) for (int dz = STEP/2; dz < 16; dz += STEP) {
+            var column = column(level,chunk,salt,chunk.getPos().getMinBlockX()+dx,chunk.getPos().getMinBlockZ()+dz);
+            if (column == null) continue;
+            for (int layer=0; layer<column.thickness(); layer++) {
+                var pos = column.airAt(level,chunk,layer);
+                if (pos == null) continue;
+                int units = Math.max(1,(int)Math.round(amount*column.strength()*(1-.35*layer/layers)));
                 runtime.emitPack(level,pos,material,units);
             }
         }

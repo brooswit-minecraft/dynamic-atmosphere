@@ -33,6 +33,7 @@ final class AtmosphereRuleRunner {
     private final LinkedHashMap<ForgeAtmospherePrototype.ChunkKey, LevelChunk> seedQueue =
         new LinkedHashMap<>();
     private static final net.minecraft.core.Direction[] FACES = net.minecraft.core.Direction.values();
+    private final Map<net.minecraft.resources.ResourceLocation, WorldgenCloud> cloudLayers = new HashMap<>();
     private List<WorldgenCloud> clouds = List.of();
     private int first;
     private long tick;
@@ -55,6 +56,8 @@ final class AtmosphereRuleRunner {
         scheduled.clear();
         blockSources.clear();
         clouds = pack.clouds();
+        cloudLayers.clear();
+        for (var cloud : clouds) cloudLayers.put(cloud.id(),cloud);
         events.clear();
         gameEvents.clear();
         blockEvents.clear();
@@ -296,8 +299,16 @@ final class AtmosphereRuleRunner {
 
     private boolean tryEmit(ServerLevel level, BlockPos pos, AtmospherePack.Rule rule, long dayTime) {
         if (rule.chance() < 1 && level.random.nextDouble() >= rule.chance()) return false;
-        return rule.exchange() == null ? runtime.emitPack(level,pos,rule.material(),rule.amount())
-            : runtime.evaporate(level,pos,rule,dayTime);
+        BlockPos destination = pos;
+        if (rule.cloudLayer() != null) {
+            var cloud = cloudLayers.get(rule.cloudLayer());
+            var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4,pos.getZ() >> 4);
+            if (cloud == null || chunk == null) return false;
+            destination = cloud.destination(level,chunk,pos);
+            if (destination == null) return false;
+        }
+        return rule.exchange() == null ? runtime.emitPack(level,destination,rule.material(),rule.amount())
+            : runtime.evaporate(level,pos,destination,rule,dayTime);
     }
     void explosion(ServerLevel level,BlockPos pos) {
         emitWorldEvent(level, pos, events.getOrDefault("explosion", List.of()));
