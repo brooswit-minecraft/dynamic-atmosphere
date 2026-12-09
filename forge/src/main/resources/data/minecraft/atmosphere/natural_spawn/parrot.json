@@ -1,0 +1,24 @@
+{
+  "base_rate": 1,
+  "max_rate": 1.32,
+  "modifiers": [
+    {
+      "material": "dynamicatmosphere:orchard_bloom",
+      "above_fullness": 0.12,
+      "adjustment": 0.2,
+      "scale_with_fullness": true
+    },
+    {
+      "material": "dynamicatmosphere:lush_spores",
+      "above_fullness": 0.12,
+      "adjustment": 0.12,
+      "scale_with_fullness": true
+    },
+    {
+      "material": "dynamicatmosphere:smoke",
+      "above_fullness": 0.25,
+      "adjustment": -0.34,
+      "scale_with_fullness": true
+    }
+  ]
+}

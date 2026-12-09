@@ -1,0 +1,24 @@
+{
+  "base_rate": 1,
+  "max_rate": 1.37,
+  "modifiers": [
+    {
+      "material": "dynamicatmosphere:glow_gas",
+      "above_fullness": 0.12,
+      "adjustment": 0.25,
+      "scale_with_fullness": true
+    },
+    {
+      "material": "dynamicatmosphere:cave_mist",
+      "above_fullness": 0.12,
+      "adjustment": 0.12,
+      "scale_with_fullness": true
+    },
+    {
+      "material": "dynamicatmosphere:thermal_steam",
+      "above_fullness": 0.25,
+      "adjustment": -0.28,
+      "scale_with_fullness": true
+    }
+  ]
+}
