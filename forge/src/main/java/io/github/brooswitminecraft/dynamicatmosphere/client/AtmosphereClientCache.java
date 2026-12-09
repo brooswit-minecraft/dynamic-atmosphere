@@ -148,13 +148,7 @@ public final class AtmosphereClientCache {
                 reconcile(previous, snapshot.values());
                 wholeWorldAuthoritative = true;
             } else {
-                var absent = new ArrayList<Update>();
-                for (var entry : cells.entrySet()) {
-                    if (snapshotChunks.contains(chunk(entry.getKey())) && !snapshot.containsKey(entry.getKey())) {
-                        absent.add(new Update(entry.getKey(), 0, entry.getValue().capacity()));
-                    }
-                }
-                reconcile(cells, absent);
+                reconcile(cells, omittedUpdates());
                 reconcile(cells, snapshot.values().stream()
                     .filter(update -> snapshotChunks.contains(chunk(update.cell()))).toList());
             }
@@ -166,6 +160,30 @@ public final class AtmosphereClientCache {
             reconcile(cells, updates);
         }
         trim();
+    }
+
+    private List<Update> omittedUpdates() {
+        Cell omitted = null;
+        for (Chunk key : snapshotChunks) {
+            Set<Cell> members = chunkMembers.get(key);
+            if (members == null) continue;
+            for (Cell cell : members) {
+                if (snapshot.containsKey(cell)) continue;
+                if (omitted != null) {
+                    // Reconciliation touches the access-ordered cache. Preserve its eviction
+                    // order when several missing cells start or continue fading together.
+                    var ordered = new ArrayList<Update>();
+                    for (var entry : cells.entrySet()) {
+                        if (snapshotChunks.contains(chunk(entry.getKey())) && !snapshot.containsKey(entry.getKey())) {
+                            ordered.add(new Update(entry.getKey(), 0, entry.getValue().capacity()));
+                        }
+                    }
+                    return ordered;
+                }
+                omitted = cell;
+            }
+        }
+        return omitted == null ? List.of() : List.of(new Update(omitted, 0, cells.get(omitted).capacity()));
     }
 
     private Chunk chunk(Cell cell) {
