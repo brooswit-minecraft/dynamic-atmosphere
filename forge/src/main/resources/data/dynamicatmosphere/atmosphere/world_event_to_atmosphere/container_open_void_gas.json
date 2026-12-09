@@ -1,0 +1,9 @@
+{
+  "on": "game_event",
+  "material": "dynamicatmosphere:void_gas",
+  "game_event": "minecraft:container_open",
+  "near_block": "minecraft:ender_chest",
+  "amount": 12,
+  "chance_per_check": 0.55,
+  "cooldown_ticks": 140
+}

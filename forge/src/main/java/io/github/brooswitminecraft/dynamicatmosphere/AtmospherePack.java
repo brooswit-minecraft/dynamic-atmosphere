@@ -49,7 +49,7 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
     }
     record Rule(ResourceLocation id, Family family, String material, String trigger, ResourceLocation target,
                 ResourceLocation match, int interval, int duration, int amplifier, int amount, int cost,
-                double threshold, double chance, double capacityCost, int cooldown, FluidExchange exchange, Map<net.minecraft.world.level.block.state.properties.Property<?>, Comparable<?>> state, BlockDeposition deposition, AtmosphereSpawn spawn, AtmosphereExposure exposure, LivingSource livingSource, DeathSource deathSource) {
+                double threshold, double chance, double capacityCost, int cooldown, FluidExchange exchange, Map<net.minecraft.world.level.block.state.properties.Property<?>, Comparable<?>> state, BlockDeposition deposition, AtmosphereSpawn spawn, AtmosphereExposure exposure, LivingSource livingSource, DeathSource deathSource, WorldEventSource worldEventSource) {
         boolean matchesState(net.minecraft.world.level.block.state.BlockState block) {
             for (var entry : state.entrySet()) {
                 if (!entry.getValue().equals(block.getValue(entry.getKey()))) return false;
@@ -161,7 +161,7 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             case BLOCK_TO_ATMOSPHERE -> Set.of("sampled","sampled_volume","placed","removed","state_changed").contains(trigger);
             case LIVING_ENTITY_TO_ATMOSPHERE -> Set.of("tick","moving","sprinting","travelling").contains(trigger);
             case ENTITY_DEATH_TO_ATMOSPHERE -> trigger.equals("death");
-            case WORLD_EVENT_TO_ATMOSPHERE -> trigger.equals("explosion");
+            case WORLD_EVENT_TO_ATMOSPHERE -> trigger.equals("explosion") || trigger.equals("game_event");
             default -> trigger.equals("cell");
         };
         if (!valid) throw new IllegalArgumentException("Unknown trigger " + trigger);
@@ -209,7 +209,8 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             family == Family.ATMOSPHERE_TO_SPAWN_ENTITY ? AtmosphereSpawn.parse(json) : null,
             family == Family.ATMOSPHERE_TO_EFFECT_ENTITY ? AtmosphereExposure.parse(json) : null,
             family == Family.LIVING_ENTITY_TO_ATMOSPHERE ? LivingSource.parse(json) : null,
-            family == Family.ENTITY_DEATH_TO_ATMOSPHERE ? DeathSource.parse(json) : null);
+            family == Family.ENTITY_DEATH_TO_ATMOSPHERE ? DeathSource.parse(json) : null,
+            family == Family.WORLD_EVENT_TO_ATMOSPHERE ? WorldEventSource.parse(json, trigger) : null);
     }
 
     static int integer(JsonObject json,String key,int fallback,int min,int max) {

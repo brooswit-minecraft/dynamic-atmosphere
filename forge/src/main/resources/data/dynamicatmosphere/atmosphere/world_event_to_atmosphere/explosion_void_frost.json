@@ -1,0 +1,8 @@
+{
+  "on": "explosion",
+  "material": "dynamicatmosphere:void_frost",
+  "dimension": "minecraft:the_end",
+  "amount": 24,
+  "chance_per_check": 0.65,
+  "cooldown_ticks": 20
+}

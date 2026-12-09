@@ -9,6 +9,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.gameevent.GameEvent;
+import net.neoforged.neoforge.event.VanillaGameEvent;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.block.state.BlockState;
@@ -24,6 +26,7 @@ final class AtmosphereRuleRunner {
     private final Map<net.minecraft.world.entity.EntityType<?>,List<AtmospherePack.Rule>> livingRules = new HashMap<>();
     private final Map<net.minecraft.world.entity.EntityType<?>,List<AtmospherePack.Rule>> deathRules = new HashMap<>();
     private final Map<String, Map<Block, List<AtmospherePack.Rule>>> blockEvents = new HashMap<>();
+    private final Map<ResourceKey<GameEvent>, List<AtmospherePack.Rule>> gameEvents = new HashMap<>();
     private final Map<String, List<AtmospherePack.Rule>> events = new HashMap<>();
     private final Map<AtmospherePack.Rule, LinkedHashMap<Object,Long>> cooldowns = new HashMap<>();
     private final Map<Block, List<AtmospherePack.WorldgenRule>> blockSources = new HashMap<>();
@@ -51,6 +54,7 @@ final class AtmosphereRuleRunner {
         scheduled.clear();
         blockSources.clear();
         events.clear();
+        gameEvents.clear();
         blockEvents.clear();
         livingRules.clear();
         deathRules.clear();
@@ -67,6 +71,8 @@ final class AtmosphereRuleRunner {
                 livingRules.computeIfAbsent(BuiltInRegistries.ENTITY_TYPE.get(rule.target()), unused -> new ArrayList<>()).add(rule);
             } else if (rule.family() == ENTITY_DEATH_TO_ATMOSPHERE) {
                 deathRules.computeIfAbsent(BuiltInRegistries.ENTITY_TYPE.get(rule.target()), unused -> new ArrayList<>()).add(rule);
+            } else if (rule.family() == WORLD_EVENT_TO_ATMOSPHERE && rule.worldEventSource().event() != null) {
+                gameEvents.computeIfAbsent(rule.worldEventSource().event(), unused -> new ArrayList<>()).add(rule);
             } else events.computeIfAbsent(rule.trigger(), unused -> new ArrayList<>()).add(rule);
         }
     }
@@ -263,7 +269,19 @@ final class AtmosphereRuleRunner {
             : runtime.evaporate(level,pos,rule,dayTime);
     }
     void explosion(ServerLevel level,BlockPos pos) {
-        for (var rule : events.getOrDefault("explosion",List.of())) emit(level,pos,rule,GlobalPosKey.of(level,pos));
+        emitWorldEvent(level, pos, events.getOrDefault("explosion", List.of()));
+    }
+
+    void onGameEvent(VanillaGameEvent event) {
+        if (event.isCanceled() || !(event.getLevel() instanceof ServerLevel level)) return;
+        var rules = gameEvents.get(event.getVanillaEvent().unwrapKey().orElse(null));
+        if (rules != null) emitWorldEvent(level, BlockPos.containing(event.getEventPosition()), rules);
+    }
+
+    private void emitWorldEvent(ServerLevel level, BlockPos pos, List<AtmospherePack.Rule> rules) {
+        for (var rule : rules) {
+            if (rule.worldEventSource().matches(level, pos)) emit(level, pos, rule, GlobalPosKey.of(level, pos));
+        }
     }
     void mutation(ServerLevel level,BlockPos pos,BlockState oldState,BlockState newState) {
         if (oldState == newState) return;

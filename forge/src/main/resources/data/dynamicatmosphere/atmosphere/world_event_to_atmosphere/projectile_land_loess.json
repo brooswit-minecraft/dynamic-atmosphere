@@ -1,0 +1,9 @@
+{
+  "on": "game_event",
+  "material": "dynamicatmosphere:loess",
+  "game_event": "minecraft:projectile_land",
+  "near_block": "minecraft:dirt",
+  "amount": 6,
+  "chance_per_check": 0.35,
+  "cooldown_ticks": 40
+}

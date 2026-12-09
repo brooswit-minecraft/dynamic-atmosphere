@@ -1,0 +1,8 @@
+{
+  "on": "game_event",
+  "material": "dynamicatmosphere:smoke",
+  "game_event": "minecraft:lightning_strike",
+  "amount": 36,
+  "chance_per_check": 1,
+  "cooldown_ticks": 40
+}

@@ -71,6 +71,14 @@ class AtmospherePackTest {
             assertTrue(grown.getValue(wet));
             assertEquals(BlockDeposition.Exposure.WATER, depositionRules.get("silt_clay_bed").exposure());
             assertEquals(0.5, accumulation.maxTemp());
+            var worldEvents = snapshot.rules().stream().filter(r -> r.family() == AtmospherePack.Family.WORLD_EVENT_TO_ATMOSPHERE)
+                .collect(java.util.stream.Collectors.toMap(r -> r.id().getPath(), AtmospherePack.Rule::worldEventSource));
+            assertEquals(40, worldEvents.size());
+            assertNull(worldEvents.get("explosion_smoke").event());
+            var spray = worldEvents.get("splash_sea_spray");
+            assertEquals("minecraft:splash", spray.event().location().toString());
+            assertEquals(net.minecraft.world.level.Level.END, worldEvents.get("teleport_chorus_musk").dimension());
+            assertEquals(net.minecraft.world.level.block.Blocks.RED_SAND, worldEvents.get("hit_ground_red_ochre").nearBlock());
             var deaths = snapshot.rules().stream().filter(r -> r.family() == AtmospherePack.Family.ENTITY_DEATH_TO_ATMOSPHERE)
                 .collect(java.util.stream.Collectors.toMap(r -> r.id().getPath(), AtmospherePack.Rule::deathSource));
             assertEquals(56, deaths.size());

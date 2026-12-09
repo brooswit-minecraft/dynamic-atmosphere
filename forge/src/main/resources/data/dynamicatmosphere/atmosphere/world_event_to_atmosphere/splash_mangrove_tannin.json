@@ -1,0 +1,9 @@
+{
+  "on": "game_event",
+  "material": "dynamicatmosphere:mangrove_tannin",
+  "game_event": "minecraft:splash",
+  "near_block": "minecraft:mud",
+  "amount": 12,
+  "chance_per_check": 0.65,
+  "cooldown_ticks": 80
+}

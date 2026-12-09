@@ -1,0 +1,9 @@
+{
+  "on": "game_event",
+  "material": "dynamicatmosphere:kelp_bloom",
+  "game_event": "minecraft:splash",
+  "near_block": "minecraft:kelp",
+  "amount": 10,
+  "chance_per_check": 0.55,
+  "cooldown_ticks": 100
+}
