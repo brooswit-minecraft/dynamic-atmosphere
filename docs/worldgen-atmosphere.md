@@ -218,8 +218,7 @@ For example, the shipped ocean rule is:
   "block": "minecraft:water",
   "material": "dynamicatmosphere:vapor",
   "cloud_layer": "dynamicatmosphere:ocean_vapor",
-  "fluid_units": 1,
-  "amount": 1,
+  "fluid_units": "all",
   "min_temperature": 0.65,
   "max_fullness": 0.95,
   "check_interval_ticks": 20,
@@ -227,6 +226,6 @@ For example, the shipped ocean rule is:
 }
 ```
 
-Each roll picks at most one eligible layer cell overhead. Temperature limits apply at the source, fullness limits at the destination. If there is no eligible cell, insufficient headroom or a failed water update, the exchange transfers nothing. The three water presets credit one vapor unit per water unit removed. The local surface and flowing-water rules continue to operate independently.
+Each roll picks at most one eligible layer cell overhead. Temperature limits apply at the source, fullness limits at the destination. If there is no eligible cell, insufficient headroom or a failed water update, the exchange transfers nothing. The three water presets use `fluid_units: "all"` and omit `amount`. A full source credits eight vapor units, and shallower water credits its actual stored units. The water disappears only when the entire credit fits. Numeric `fluid_units` and `amount` remain available for fixed transfers. The local surface and flowing-water rules continue to operate independently.
 
 For other surface blocks, use `block`, an optional `state` filter, and the desired `material` and `amount`. Omit `fluid_units` for emission without block consumption. `check_interval_ticks`, `chance_per_check`, `cooldown_ticks` and `enabled` follow the sampled block-source schema.

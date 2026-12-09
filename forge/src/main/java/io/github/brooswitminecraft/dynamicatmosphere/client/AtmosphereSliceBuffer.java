@@ -6,6 +6,7 @@ import java.util.Arrays;
 final class AtmosphereSliceBuffer {
     float[] xyz = new float[384];
     int[] offsets = new int[65]; // In floats, including an end sentinel.
+    int[] rgb = new int[64];
     int[] alpha = new int[64];
     double[] depths = new double[64];
     int size;
@@ -14,6 +15,7 @@ final class AtmosphereSliceBuffer {
     void begin(int count, double depth, int opacity) {
         if (size == alpha.length) {
             int capacity = size + size / 2;
+            rgb = Arrays.copyOf(rgb, capacity);
             alpha = Arrays.copyOf(alpha, capacity);
             depths = Arrays.copyOf(depths, capacity);
             offsets = Arrays.copyOf(offsets, capacity + 1);
