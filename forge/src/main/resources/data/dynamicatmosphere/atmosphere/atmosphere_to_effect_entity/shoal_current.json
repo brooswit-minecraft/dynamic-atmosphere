@@ -1,0 +1,17 @@
+{
+  "material": "dynamicatmosphere:sea_spray",
+  "effect": "minecraft:speed",
+  "min_fullness": 0.32,
+  "duration_ticks": 100,
+  "check_interval_ticks": 80,
+  "exposure": "body",
+  "activity": "eyes_in_water",
+  "affected_entities": [
+    "minecraft:cod",
+    "minecraft:salmon",
+    "minecraft:tropical_fish"
+  ],
+  "ambient": true,
+  "show_particles": false,
+  "show_icon": true
+}

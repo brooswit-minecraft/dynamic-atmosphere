@@ -1,0 +1,15 @@
+{
+  "material": "dynamicatmosphere:crimson_spores",
+  "effect": "minecraft:strength",
+  "min_fullness": 0.68,
+  "duration_ticks": 80,
+  "check_interval_ticks": 80,
+  "exposure": "body",
+  "activity": "any",
+  "affected_entities": [
+    "minecraft:hoglin"
+  ],
+  "ambient": true,
+  "show_particles": false,
+  "show_icon": true
+}

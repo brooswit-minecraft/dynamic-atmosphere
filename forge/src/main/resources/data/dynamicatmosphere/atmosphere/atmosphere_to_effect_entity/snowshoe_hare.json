@@ -1,0 +1,15 @@
+{
+  "material": "dynamicatmosphere:snow_haze",
+  "effect": "minecraft:speed",
+  "min_fullness": 0.34,
+  "duration_ticks": 100,
+  "check_interval_ticks": 80,
+  "exposure": "feet",
+  "activity": "on_ground",
+  "affected_entities": [
+    "minecraft:rabbit"
+  ],
+  "ambient": true,
+  "show_particles": false,
+  "show_icon": true
+}

@@ -1,0 +1,17 @@
+{
+  "material": "dynamicatmosphere:meadow_haze",
+  "effect": "minecraft:regeneration",
+  "min_fullness": 0.55,
+  "duration_ticks": 100,
+  "check_interval_ticks": 160,
+  "exposure": "feet",
+  "activity": "on_ground",
+  "affected_entities": [
+    "minecraft:sheep",
+    "minecraft:cow",
+    "minecraft:rabbit"
+  ],
+  "ambient": true,
+  "show_particles": false,
+  "show_icon": true
+}

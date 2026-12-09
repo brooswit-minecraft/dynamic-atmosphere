@@ -71,6 +71,21 @@ class AtmospherePackTest {
             assertTrue(grown.getValue(wet));
             assertEquals(BlockDeposition.Exposure.WATER, depositionRules.get("silt_clay_bed").exposure());
             assertEquals(0.5, accumulation.maxTemp());
+            var effects = snapshot.rules().stream().filter(r -> r.family() == AtmospherePack.Family.ATMOSPHERE_TO_EFFECT_ENTITY)
+                .collect(java.util.stream.Collectors.toMap(r -> r.id().getPath(), AtmospherePack.Rule::exposure));
+            assertEquals(46, effects.size());
+            var reef = effects.get("reef_breath");
+            assertTrue(reef.accepts(net.minecraft.world.entity.EntityType.PLAYER));
+            assertFalse(reef.accepts(net.minecraft.world.entity.EntityType.COD));
+            assertEquals(AtmosphereExposure.Activity.EYES_IN_WATER, reef.activity());
+            assertFalse(effects.get("glacier_chill").accepts(net.minecraft.world.entity.EntityType.STRAY));
+            var cell = new net.minecraft.world.phys.AABB(0, 0, 0, 4, 4, 4);
+            var eyes = new net.minecraft.world.phys.Vec3(2, 4, 2);
+            var feet = new net.minecraft.world.phys.Vec3(2, 3, 2);
+            var body = new net.minecraft.world.phys.AABB(1, 3, 1, 3, 5, 3);
+            assertFalse(effects.get("clear_sight").touches(cell,eyes,feet,body));
+            assertTrue(effects.get("slime_spring").touches(cell,eyes,feet,body));
+            assertTrue(effects.get("gate_outline").touches(cell,eyes,feet,body));
             var spawnRules = snapshot.rules().stream()
                 .filter(r -> r.family() == AtmospherePack.Family.ATMOSPHERE_TO_SPAWN_ENTITY)
                 .collect(java.util.stream.Collectors.toMap(r -> r.id().getPath(), AtmospherePack.Rule::spawn));

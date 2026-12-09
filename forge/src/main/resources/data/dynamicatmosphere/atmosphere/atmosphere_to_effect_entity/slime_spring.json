@@ -1,0 +1,17 @@
+{
+  "material": "dynamicatmosphere:slime",
+  "effect": "minecraft:jump_boost",
+  "min_fullness": 0.52,
+  "duration_ticks": 80,
+  "check_interval_ticks": 60,
+  "exposure": "feet",
+  "activity": "on_ground",
+  "affected_entities": [
+    "minecraft:slime",
+    "minecraft:frog",
+    "minecraft:player"
+  ],
+  "ambient": true,
+  "show_particles": false,
+  "show_icon": true
+}

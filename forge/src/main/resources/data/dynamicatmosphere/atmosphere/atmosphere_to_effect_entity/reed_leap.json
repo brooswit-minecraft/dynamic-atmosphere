@@ -1,0 +1,15 @@
+{
+  "material": "dynamicatmosphere:reed_pollen",
+  "effect": "minecraft:jump_boost",
+  "min_fullness": 0.3,
+  "duration_ticks": 100,
+  "check_interval_ticks": 60,
+  "exposure": "feet",
+  "activity": "on_ground",
+  "affected_entities": [
+    "minecraft:frog"
+  ],
+  "ambient": true,
+  "show_particles": false,
+  "show_icon": true
+}

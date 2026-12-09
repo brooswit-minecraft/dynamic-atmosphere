@@ -1,0 +1,12 @@
+{
+  "material": "dynamicatmosphere:emberfall",
+  "effect": "minecraft:glowing",
+  "min_fullness": 0.48,
+  "duration_ticks": 90,
+  "check_interval_ticks": 80,
+  "exposure": "body",
+  "activity": "burning",
+  "ambient": true,
+  "show_particles": false,
+  "show_icon": true
+}

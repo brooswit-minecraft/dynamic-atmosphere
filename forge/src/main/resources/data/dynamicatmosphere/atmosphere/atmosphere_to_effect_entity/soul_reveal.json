@@ -1,0 +1,17 @@
+{
+  "material": "dynamicatmosphere:soul_mist",
+  "effect": "minecraft:glowing",
+  "min_fullness": 0.52,
+  "duration_ticks": 100,
+  "check_interval_ticks": 80,
+  "exposure": "body",
+  "activity": "any",
+  "affected_entities": [
+    "minecraft:skeleton",
+    "minecraft:wither_skeleton",
+    "minecraft:stray"
+  ],
+  "ambient": true,
+  "show_particles": false,
+  "show_icon": true
+}

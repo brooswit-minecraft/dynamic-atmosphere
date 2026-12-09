@@ -1,0 +1,15 @@
+{
+  "material": "dynamicatmosphere:basement_dust",
+  "effect": "minecraft:mining_fatigue",
+  "min_fullness": 0.75,
+  "duration_ticks": 65,
+  "check_interval_ticks": 80,
+  "exposure": "eyes",
+  "activity": "any",
+  "affected_entities": [
+    "minecraft:player"
+  ],
+  "ambient": true,
+  "show_particles": false,
+  "show_icon": true
+}

@@ -1,0 +1,12 @@
+{
+  "material": "dynamicatmosphere:coal_dust",
+  "effect": "minecraft:weakness",
+  "min_fullness": 0.72,
+  "duration_ticks": 80,
+  "check_interval_ticks": 80,
+  "exposure": "eyes",
+  "activity": "any",
+  "ambient": true,
+  "show_particles": false,
+  "show_icon": true
+}

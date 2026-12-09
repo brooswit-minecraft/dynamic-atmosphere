@@ -935,3 +935,5 @@ The optional `biome` field accepts a biome tag such as `"#minecraft:is_ocean"`. 
 [Atmosphere-to-block deposition, weathering, and growth rules](docs/atmosphere-to-block.md)
 
 [Atmosphere-triggered encounters and habitat rules](docs/atmosphere-spawns.md)
+
+[Atmospheric exposure and potion-effect presets](docs/atmosphere-effects.md)

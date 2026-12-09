@@ -1,0 +1,15 @@
+{
+  "material": "dynamicatmosphere:cave_breath",
+  "effect": "minecraft:slow_falling",
+  "min_fullness": 0.5,
+  "duration_ticks": 60,
+  "check_interval_ticks": 40,
+  "exposure": "body",
+  "activity": "airborne",
+  "affected_entities": [
+    "minecraft:player"
+  ],
+  "ambient": true,
+  "show_particles": false,
+  "show_icon": true
+}

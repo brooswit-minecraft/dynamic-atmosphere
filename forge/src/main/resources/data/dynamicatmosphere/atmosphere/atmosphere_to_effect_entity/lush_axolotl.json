@@ -1,0 +1,15 @@
+{
+  "material": "dynamicatmosphere:lush_spores",
+  "effect": "minecraft:regeneration",
+  "min_fullness": 0.5,
+  "duration_ticks": 110,
+  "check_interval_ticks": 120,
+  "exposure": "body",
+  "activity": "eyes_in_water",
+  "affected_entities": [
+    "minecraft:axolotl"
+  ],
+  "ambient": true,
+  "show_particles": false,
+  "show_icon": true
+}
