@@ -88,6 +88,9 @@ public final class AtmosphereClient {
         @SubscribeEvent
         public static void initialize(FMLClientSetupEvent event) {
             event.enqueueWork(() -> {
+                VaporRain.clientCandidates((level, cellX, cellZ, minBlockY, height, target) -> {
+                    if (level == observedLevel) SESSION.cache().collectRainCandidates(cellX, cellZ, minBlockY, height, target);
+                });
                 VaporRain.clientSource((level,center,rules) -> level == observedLevel && SESSION.cache().rains(level,center,rules));
                 AtmosphereNetwork.setClientReceiver(AtmosphereClient::receive);
                 AtmosphereNetwork.setSmokeClientReceiver(AtmosphereClient::receiveSmoke);

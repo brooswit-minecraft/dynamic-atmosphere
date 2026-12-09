@@ -1,6 +1,7 @@
 package io.github.brooswitminecraft.dynamicatmosphere.client;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -10,6 +11,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Predicate;
 import io.github.brooswitminecraft.dynamicatmosphere.AtmosphereGridLayout;
+import io.github.brooswitminecraft.dynamicatmosphere.VaporColumnIndex;
 
 /** Main-thread state; no Minecraft dependencies so packet/lifecycle behavior is testable. */
 public final class AtmosphereClientCache {
@@ -43,6 +45,7 @@ public final class AtmosphereClientCache {
     private final Set<Chunk> knownAuthoritative = new HashSet<>();
     private boolean wholeWorldAuthoritative;
     private final AtmosphereLodHierarchy lod;
+    private final VaporColumnIndex vaporColumns;
     private final int baseCellSize;
     private final int cellBudget;
     private Predicate<Cell> detailedView = cell -> true;
@@ -66,10 +69,15 @@ public final class AtmosphereClientCache {
     }
 
     AtmosphereClientCache(int cellBudget) {
-        this(cellBudget, AtmosphereGridLayout.CELL_SIZE, 2, 2);
+        this(cellBudget, AtmosphereGridLayout.CELL_SIZE, 2, 2, true);
     }
 
     AtmosphereClientCache(int cellBudget, int baseCellSize, int rootLevel, double reachMultiplier) {
+        this(cellBudget, baseCellSize, rootLevel, reachMultiplier, false);
+    }
+
+    private AtmosphereClientCache(int cellBudget, int baseCellSize, int rootLevel, double reachMultiplier, boolean indexVapor) {
+        this.vaporColumns = indexVapor ? new VaporColumnIndex() : null;
         if (cellBudget < 1) throw new IllegalArgumentException("cell budget must be positive");
         this.cellBudget = cellBudget;
         this.baseCellSize = baseCellSize;
@@ -89,6 +97,7 @@ public final class AtmosphereClientCache {
         cells.clear();
         fadeExpiries.clear();
         chunkMembers.clear();
+        if (vaporColumns != null) vaporColumns.clear();
         dirtyChunks.clear();
         lod.clear();
         snapshot = null;
@@ -144,6 +153,7 @@ public final class AtmosphereClientCache {
                 fadeExpiries.clear();
                 dirtyChunks.addAll(chunkMembers.keySet());
                 chunkMembers.clear();
+                if (vaporColumns != null) vaporColumns.clear();
                 lod.clear();
                 reconcile(previous, snapshot.values());
                 wholeWorldAuthoritative = true;
@@ -270,6 +280,10 @@ public final class AtmosphereClientCache {
             if (!detailedView.test(entry.getKey())) {
                 lod.remove(entry.getKey(), tick);
                 cancelExpiry(entry.getKey(), entry.getValue());
+                if (vaporColumns != null && entry.getValue().material() > 0) {
+                    var cell = entry.getKey();
+                    vaporColumns.remove(cell.x(), cell.y(), cell.z());
+                }
                 markRemoved(entry.getKey());
                 iterator.remove();
                 revision++;
@@ -300,6 +314,12 @@ public final class AtmosphereClientCache {
         // Repeated authoritative values preserve interpolation, expiry and LOD signals.
         // Whole-view snapshots rebuild into an empty map, so they still seed the hierarchy.
         if (prior == amount) return;
+        if (vaporColumns != null) {
+            boolean wasOccupied = prior != null && prior.material() > 0;
+            boolean occupied = amount.material() > 0;
+            if (occupied && !wasOccupied) vaporColumns.add(cell.x(), cell.y(), cell.z());
+            if (wasOccupied && !occupied) vaporColumns.remove(cell.x(), cell.y(), cell.z());
+        }
         cancelExpiry(cell, prior);
         if (amount.material() == 0) {
             long deadline = amount.since() + amount.duration();
@@ -386,6 +406,10 @@ public final class AtmosphereClientCache {
 
     public int size() {
         return cells.size();
+    }
+
+    void collectRainCandidates(int cellX, int cellZ, int minBlockY, int height, BitSet target) {
+        if (vaporColumns != null) vaporColumns.collect(cellX, cellZ, minBlockY, height, target);
     }
 
     boolean rains(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos center,
