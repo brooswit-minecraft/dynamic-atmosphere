@@ -9,7 +9,9 @@
     "ExplosionSmokeMixin",
     "ExplosionBlockSmokeMixin",
     "FlowingFluidTransportMixin",
-    "CreateStressAccess"
+    "CreateStressAccess",
+    "BiomeRainMixin",
+    "LocalRainMixin"
   ],
   "injectors": {
     "defaultRequire": 1
