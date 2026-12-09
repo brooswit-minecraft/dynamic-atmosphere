@@ -1,0 +1,7 @@
+{
+  "entity": "minecraft:snow_golem",
+  "material": "dynamicatmosphere:drip_spray",
+  "amount": 18,
+  "chance_per_check": 1,
+  "damage_type": "minecraft:drown"
+}

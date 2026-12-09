@@ -1,0 +1,6 @@
+{
+  "entity": "minecraft:slime",
+  "material": "dynamicatmosphere:slime",
+  "amount": 12,
+  "chance_per_check": 0.75
+}

@@ -1,0 +1,7 @@
+{
+  "entity": "minecraft:tropical_fish",
+  "material": "dynamicatmosphere:reef_mist",
+  "amount": 8,
+  "chance_per_check": 0.55,
+  "in_water": true
+}

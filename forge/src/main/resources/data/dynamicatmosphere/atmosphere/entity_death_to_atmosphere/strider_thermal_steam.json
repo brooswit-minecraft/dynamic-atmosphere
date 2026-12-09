@@ -1,0 +1,7 @@
+{
+  "entity": "minecraft:strider",
+  "material": "dynamicatmosphere:thermal_steam",
+  "amount": 28,
+  "chance_per_check": 0.9,
+  "in_water": true
+}

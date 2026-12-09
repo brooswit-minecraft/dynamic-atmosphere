@@ -49,7 +49,7 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
     }
     record Rule(ResourceLocation id, Family family, String material, String trigger, ResourceLocation target,
                 ResourceLocation match, int interval, int duration, int amplifier, int amount, int cost,
-                double threshold, double chance, double capacityCost, int cooldown, FluidExchange exchange, Map<net.minecraft.world.level.block.state.properties.Property<?>, Comparable<?>> state, BlockDeposition deposition, AtmosphereSpawn spawn, AtmosphereExposure exposure, LivingSource livingSource) {
+                double threshold, double chance, double capacityCost, int cooldown, FluidExchange exchange, Map<net.minecraft.world.level.block.state.properties.Property<?>, Comparable<?>> state, BlockDeposition deposition, AtmosphereSpawn spawn, AtmosphereExposure exposure, LivingSource livingSource, DeathSource deathSource) {
         boolean matchesState(net.minecraft.world.level.block.state.BlockState block) {
             for (var entry : state.entrySet()) {
                 if (!entry.getValue().equals(block.getValue(entry.getKey()))) return false;
@@ -208,7 +208,8 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             family == Family.ATMOSPHERE_TO_BLOCK ? BlockDeposition.parse(json, target, match) : null,
             family == Family.ATMOSPHERE_TO_SPAWN_ENTITY ? AtmosphereSpawn.parse(json) : null,
             family == Family.ATMOSPHERE_TO_EFFECT_ENTITY ? AtmosphereExposure.parse(json) : null,
-            family == Family.LIVING_ENTITY_TO_ATMOSPHERE ? LivingSource.parse(json) : null);
+            family == Family.LIVING_ENTITY_TO_ATMOSPHERE ? LivingSource.parse(json) : null,
+            family == Family.ENTITY_DEATH_TO_ATMOSPHERE ? DeathSource.parse(json) : null);
     }
 
     static int integer(JsonObject json,String key,int fallback,int min,int max) {

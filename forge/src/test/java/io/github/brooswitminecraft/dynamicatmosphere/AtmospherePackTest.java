@@ -71,6 +71,14 @@ class AtmospherePackTest {
             assertTrue(grown.getValue(wet));
             assertEquals(BlockDeposition.Exposure.WATER, depositionRules.get("silt_clay_bed").exposure());
             assertEquals(0.5, accumulation.maxTemp());
+            var deaths = snapshot.rules().stream().filter(r -> r.family() == AtmospherePack.Family.ENTITY_DEATH_TO_ATMOSPHERE)
+                .collect(java.util.stream.Collectors.toMap(r -> r.id().getPath(), AtmospherePack.Rule::deathSource));
+            assertEquals(56, deaths.size());
+            assertTrue(deaths.get("zombie_fog").matches(null, false));
+            assertFalse(deaths.get("elder_guardian_reef_mist").matches(null, false));
+            assertTrue(deaths.get("elder_guardian_reef_mist").matches(null, true));
+            assertEquals(net.minecraft.tags.DamageTypeTags.IS_FIRE, deaths.get("zombie_smoke").tag());
+            assertEquals(net.minecraft.world.damagesource.DamageTypes.DROWN, deaths.get("snow_golem_drip_spray").type());
             var living = snapshot.rules().stream().filter(r -> r.family() == AtmospherePack.Family.LIVING_ENTITY_TO_ATMOSPHERE)
                 .collect(java.util.stream.Collectors.toMap(r -> r.id().getPath(), AtmospherePack.Rule::livingSource));
             assertEquals(49, living.size());

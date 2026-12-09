@@ -1,0 +1,6 @@
+{
+  "entity": "minecraft:warden",
+  "material": "dynamicatmosphere:sculk_motes",
+  "amount": 80,
+  "chance_per_check": 1
+}

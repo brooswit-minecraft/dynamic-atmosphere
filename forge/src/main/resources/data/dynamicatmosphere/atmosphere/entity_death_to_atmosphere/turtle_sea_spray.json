@@ -1,0 +1,7 @@
+{
+  "entity": "minecraft:turtle",
+  "material": "dynamicatmosphere:sea_spray",
+  "amount": 18,
+  "chance_per_check": 0.75,
+  "in_water": true
+}

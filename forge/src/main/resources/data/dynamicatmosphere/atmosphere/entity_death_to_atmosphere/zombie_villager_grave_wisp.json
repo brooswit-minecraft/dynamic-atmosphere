@@ -1,0 +1,6 @@
+{
+  "entity": "minecraft:zombie_villager",
+  "material": "dynamicatmosphere:grave_wisp",
+  "amount": 20,
+  "chance_per_check": 0.75
+}

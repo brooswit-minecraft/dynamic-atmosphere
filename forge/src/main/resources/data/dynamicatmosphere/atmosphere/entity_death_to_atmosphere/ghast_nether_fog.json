@@ -1,0 +1,6 @@
+{
+  "entity": "minecraft:ghast",
+  "material": "dynamicatmosphere:nether_fog",
+  "amount": 42,
+  "chance_per_check": 0.95
+}

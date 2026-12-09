@@ -1,0 +1,7 @@
+{
+  "entity": "minecraft:player",
+  "material": "dynamicatmosphere:dust",
+  "amount": 20,
+  "chance_per_check": 0.85,
+  "damage_type": "#minecraft:is_fall"
+}

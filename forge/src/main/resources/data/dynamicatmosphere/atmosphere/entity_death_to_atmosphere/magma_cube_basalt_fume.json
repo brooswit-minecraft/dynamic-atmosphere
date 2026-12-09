@@ -1,0 +1,6 @@
+{
+  "entity": "minecraft:magma_cube",
+  "material": "dynamicatmosphere:basalt_fume",
+  "amount": 16,
+  "chance_per_check": 0.8
+}

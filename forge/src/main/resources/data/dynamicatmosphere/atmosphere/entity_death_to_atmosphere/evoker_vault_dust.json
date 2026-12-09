@@ -1,0 +1,6 @@
+{
+  "entity": "minecraft:evoker",
+  "material": "dynamicatmosphere:vault_dust",
+  "amount": 26,
+  "chance_per_check": 0.8
+}

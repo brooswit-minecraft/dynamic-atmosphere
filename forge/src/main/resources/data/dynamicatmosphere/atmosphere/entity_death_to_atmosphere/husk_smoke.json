@@ -1,0 +1,7 @@
+{
+  "entity": "minecraft:husk",
+  "material": "dynamicatmosphere:smoke",
+  "amount": 12,
+  "chance_per_check": 0.8,
+  "damage_type": "#minecraft:is_fire"
+}
