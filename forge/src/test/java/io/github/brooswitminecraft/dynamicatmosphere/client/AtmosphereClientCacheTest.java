@@ -340,6 +340,23 @@ class AtmosphereClientCacheTest {
     }
 
     @Test
+    void multipleScopedOmissionsPreserveAccessOrderAndOriginalFadeDeadline() {
+        var cache = new AtmosphereClientCache();
+        var c = new AtmosphereClientCache.Cell(-2, 4, 0);
+        var scope = List.of(new AtmosphereClientCache.Chunk(-1, 0));
+        cache.changeDimension("world");
+        cache.apply("world", true, List.of(update(A, 400), update(B, 400), update(c, 400)));
+        settle(cache);
+        cache.storedAmount(A); // B, c, A in least-recently-used order
+        cache.apply("world", true, true, scope, List.of());
+        assertEquals(List.of(B, c, A), cache.exportUpdates().stream().map(AtmosphereClientCache.Update::cell).toList());
+        for (int i = 0; i < 5; i++) cache.advance();
+        cache.apply("world", true, true, scope, List.of());
+        for (int i = 0; i < 5; i++) cache.advance();
+        assertEquals(List.of(update(B, 400)), cache.exportUpdates());
+    }
+
+    @Test
     void disconnectAndSameDimensionWorldReplacementRequireFreshSnapshot() {
         var cache = new AtmosphereClientCache();
         cache.changeDimension("overworld");
