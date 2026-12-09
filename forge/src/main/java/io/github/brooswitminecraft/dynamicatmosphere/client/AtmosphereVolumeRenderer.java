@@ -40,14 +40,8 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
     private static int renderedCellCount;
     private static int renderedSliceCount;
     private static int renderedCoarseCount;
-    // MINECRAFT-399: persistent across frames (not reset at the top of render()) so
-    // CelestialTint#smoothTowards has a "last frame's value" to interpolate from; a per-body
-    // ray-bundle occlusion sample can only take a handful of discrete values (see
-    // celestialFrame's javadoc), and this is what turns that into an actually smooth-over-time
-    // signal rather than a value that jumps straight to each new discrete sample. Reset in
-    // close() (dimension/world change) so a teleport does not slowly fade in from a stale value.
-    private static double sunVisibilityState;
-    private static double moonVisibilityState;
+    private static CellLightCache lighting = new CellLightCache();
+    private static ClientLevel lightingLevel;
 
     static void render(RenderLevelStageEvent event, ClientLevel level, AtmosphereClientCache cache,
                        Map<AtmosphereRenderMaterial, MaterialClientSession> materials) {
@@ -75,7 +69,12 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
         // fog-darkness opacity boost, see visit()) reads the exact same fog snapshot used
         // for VAPOR's RGB -- never a later/different sample.
         float[] fogColor = RenderSystem.getShaderFogColor().clone();
-        var celestial = celestialFrame(event, level, forward, config);
+        if (level != lightingLevel) {
+            lighting = new CellLightCache();
+            lightingLevel = level;
+        }
+        var celestial = celestialFrame(event, level, config);
+        lighting.beginFrame();
         if (storage == null) {
             storage = new ByteBufferBuilder(1024 * 1024);
             buffers = MultiBufferSource.immediate(storage);
@@ -92,9 +91,10 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
             boolean mixed = !ordered.isEmpty();
             // AFTER_PARTICLES already has the event model-view rotation on RenderSystem's
             // stack. These vertices are camera-relative: do not apply that matrix twice.
-            // Keep the constant-RGB vapor path unsorted when no other material is visible.
-            // Otherwise merge slices, not volume centers: materials can overlap.
-            visit(event, level, cache, camera, basis, AtmosphereRenderMaterial.VAPOR, fogColor, config, batch, mixed);
+            // Lit vapor can have different colors across volumes and needs depth ordering too.
+            visit(event, level, cache, camera, basis, AtmosphereRenderMaterial.VAPOR, fogColor, config, batch,
+                mixed || celestial.active());
+            lighting.refresh(key -> celestial.sample(level,key));
             ordered.drawIndices(batch::draw);
             batch.flush();
         } finally {
@@ -165,6 +165,8 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
                 AtmosphereVolumeGeometry.appendSlices(cell, cell.amount(tick), camera, basis,
                     tuning.opticalDensity(), config.slicesPerBaseCell(), alphaAdjust, reach, geometry);
                 if (geometry.size > first) {
+                    int rgb = batch.color(level,cell,material);
+                    java.util.Arrays.fill(geometry.rgb, first, geometry.size, rgb);
                     if (cell.level > 0) renderedCoarseCount++;
                     else renderedCellCount++;
                     if (sort) ordered.add(geometry, first, material);
@@ -181,11 +183,7 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
         private final float[] fogColor;
         private final CelestialFrame celestial;
         private final io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereClientConfig.Snapshot config;
-        // MINECRAFT-432: final RGB depends only on material and this frame's fog/celestial
-        // state, never on slice position -- computed once per visible material (lazily, the
-        // first time that material is drawn this frame) and reused for every slice of it,
-        // instead of recomputing per slice.
-        private final Map<AtmosphereRenderMaterial, float[]> rgbByMaterial = new java.util.HashMap<>();
+        private final Map<AtmosphereRenderMaterial, int[]> palettes = new java.util.HashMap<>();
         private VertexConsumer vertices;
         private int slices;
         private int vertexCount;
@@ -196,16 +194,34 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
             this.config = config;
         }
 
+        int color(ClientLevel level, AtmosphereLodHierarchy.Volume cell, AtmosphereRenderMaterial material) {
+            int light = 0;
+            if (celestial.active()) {
+                double half = cell.size() * .5;
+                long key = BlockPos.asLong((int)Math.floor(cell.blockX()+half),
+                    (int)Math.floor(cell.blockY()+half), (int)Math.floor(cell.blockZ()+half));
+                light = lighting.visibility(key);
+                if (light < 0) {
+                    // Provisional local skylight until this cell's directional rays are available.
+                    var pos = BlockPos.of(key);
+                    light = level.isLoaded(pos) ? Math.round(level.getBrightness(net.minecraft.world.level.LightLayer.SKY,pos)/3f)*7 : 0;
+                    lighting.remember(key,light);
+                }
+            }
+            int[] palette = palettes.computeIfAbsent(material, m -> new int[36]);
+            if (palette[light] == 0) {
+                var base = new float[] {material.channel(0,fogColor,config),material.channel(1,fogColor,config),
+                    material.channel(2,fogColor,config)};
+                float[] rgb = CelestialTint.blend(base,celestial.sunColor,celestial.sunWeight*(light/6)/5,
+                    celestial.moonColor,celestial.moonWeight*(light%6)/5);
+                palette[light] = 0xff000000 | ((int)(rgb[0]*255f)<<16) | ((int)(rgb[1]*255f)<<8) | (int)(rgb[2]*255f);
+            }
+            return palette[light] & 0xffffff;
+        }
+
         void draw(int slice, AtmosphereRenderMaterial material) {
             if (vertices == null) vertices = buffers.getBuffer(VOLUME);
-            // MINECRAFT-399: blend toward the sun/moon tint colour on top of the material's own
-            // base colour, shared by every material (including Vapor's fog-derived base) -- see
-            // CelestialTint for the weight curve and why this is a bounded convex combination,
-            // never an override.
-            float[] rgb = rgbByMaterial.computeIfAbsent(material, m -> celestial.apply(new float[] {
-                m.channel(0, fogColor, config), m.channel(1, fogColor, config), m.channel(2, fogColor, config)}));
-            int color = (geometry.alpha[slice] << 24) | ((int) (rgb[0] * 255f) << 16)
-                | ((int) (rgb[1] * 255f) << 8) | (int) (rgb[2] * 255f);
+            int color = (geometry.alpha[slice] << 24) | geometry.rgb[slice];
             // MINECRAFT-387: Vapor's fog-darkness opacity boost is already baked into
             // slice.alpha() by visit() (applied before distance fade -- see there); every
             // other material's alpha is likewise already final by the time it reaches here.
@@ -231,145 +247,37 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
         }
     }
 
-    /**
-     * MINECRAFT-399/432: per-frame sun/moon tint inputs. The weights depend only on the camera's
-     * fixed look direction and the frame's sun angle/visibility/strength, never on which material
-     * or slice is being drawn -- so they are computed exactly ONCE per frame (in
-     * {@link #celestialFrame}) rather than once per material (previously recomputed on every
-     * {@code apply()} call, i.e. every slice). {@code apply()} itself is left doing only the
-     * (cheap, material-specific) blend.
-     */
-    private record CelestialFrame(double sunWeight, double moonWeight, float[] sunColor, float[] moonColor) {
-        float[] apply(float[] base) {
-            // MINECRAFT-432: this is the only safe place to "skip tint calculations when
-            // configured strength is zero" (celestialTintMaxStrength <= 0 forces both weights to
-            // 0 via CelestialTint#weight's clampedStrength factor, so blend() would be a provable
-            // no-op) -- NOT by short-circuiting celestialFrame's own sampling/smoothing above.
-            // Skipping the sampling/state update there instead would freeze
-            // sunVisibilityState/moonVisibilityState while disabled; a changed occlusion/weather
-            // during that freeze is lost, so re-enabling replays stale visibility through
-            // VISIBILITY_SMOOTHING_STEP instead of tracking what actually changed (caught in
-            // review). Skipping only the blend here, after sampling/state always ran, has no such
-            // risk: it changes nothing about what gets stored, only avoids recomputing a result
-            // already known to equal base.
-            if (sunWeight <= 0 && moonWeight <= 0) return base;
-            return CelestialTint.blend(base, sunColor, sunWeight, moonColor, moonWeight);
-        }
-    }
-
-    /** Soft horizon band half-width, in direction-Y units (see {@link CelestialTint#horizonWeight}). */
-    private static final double HORIZON_SOFTEN = 0.06;
-    /** Per-body occlusion ray bound, in blocks: a terrain/building test needs to reach past
-     *  ordinary structures, not the full render distance -- bounding it keeps the per-frame cost
-     *  fixed regardless of view distance, which the {@code canSeeSky} column check this replaces
-     *  did not need to worry about (a single height-map lookup is O(1) either way). */
     private static final double OCCLUSION_RAY_MAX_DISTANCE = 96.0;
-    /** Jittered-ring radius/count for soft occlusion edges (see {@link CelestialTint#jitterRing}):
-     *  5 total samples per body per frame, small enough that the tint changing under a roof edge
-     *  or around a wall corner reads as a gradient over roughly a block of camera movement rather
-     *  than an instant pop, without materially increasing the per-frame ray budget. */
-    private static final double OCCLUSION_JITTER_RADIUS = 0.08;
-    private static final int OCCLUSION_JITTER_COUNT = 4;
-    /** Per-frame bound on how far {@link CelestialTint#smoothTowards} can move the SMOOTHED
-     *  sun/moon visibility toward each frame's raw (discrete, ray-count-limited) sample: at this
-     *  rate, fully crossing from 0 to 1 takes about a dozen frames (under a quarter second at 60
-     *  FPS) -- enough to visibly smooth the few discrete values the ray bundle can produce into a
-     *  continuous-looking transition, without reading as sluggish or lagging real occlusion changes. */
-    private static final double VISIBILITY_SMOOTHING_STEP = 0.08;
 
-    /**
-     * Visibility is gated on three independent things, each folding to 0 (no tint, not a guess)
-     * rather than assuming time-of-day alone means a body is visible -- see the ticket's
-     * acceptance criteria and CelestialTint's class javadoc:
-     * <ul>
-     * <li>Dimension: only {@link DimensionSpecialEffects.SkyType#NORMAL} dimensions render a sun
-     * and moon at all (vanilla's {@code LevelRenderer#renderSky} only draws the sun/moon quads in
-     * that branch); the End's own sky type draws no sun/moon, and the Nether has no sky to render
-     * in the first place.</li>
-     * <li>Horizon: a body below the local horizon (negative world Y component of its direction)
-     * cannot be contributing real light from that direction; smoothed by
-     * {@link CelestialTint#horizonWeight} over {@link #HORIZON_SOFTEN} rather than a bare
-     * {@code > 0} step, so crossing the horizon fades rather than pops.</li>
-     * <li>Weather: vanilla's own sky renderer fades the sun/moon quads to fully transparent as
-     * rain level approaches 1 ({@code 1 - getRainLevel}); mirrored here exactly so this tint
-     * disappears in step with the vanilla sun/moon disappearing into cloud, with no separate
-     * thunder/clear-sky case to invent.</li>
-     * </ul>
-     * Terrain/building occlusion is evaluated PER BODY, toward that body's own direction from the
-     * camera -- not a single shared "can the camera see the sky overhead" column check, which
-     * conflates the two: a wall or hill directly between the camera and a low sun hides it even
-     * with open sky overhead, and a gap in an overhang can reveal a body the camera's own column
-     * does not have clear sky above. {@link #bodyOcclusionVisibility} casts a small jittered
-     * bundle of rays toward the body (see {@link CelestialTint#jitterRing}); each ray is walked
-     * with a 3D grid (voxel) traversal that visits every block cell it passes through, not fixed
-     * world-space sample points -- a point-sampled ray can step clean over a wall only one block
-     * thick if the step size happens to land on either side of it, which a cell-by-cell traversal
-     * cannot do, since every boundary the ray crosses is itself a visited cell. The fraction of
-     * rays that reach {@link #OCCLUSION_RAY_MAX_DISTANCE} unblocked is this frame's RAW occlusion
-     * sample; because the ray bundle only has {@code OCCLUSION_JITTER_COUNT + 1} rays, that raw
-     * sample can only take a handful of discrete values (fifths, with the current count) and is
-     * NOT itself a continuous signal. {@link CelestialTint#smoothTowards} turns it into one:
-     * {@link #sunVisibilityState}/{@link #moonVisibilityState} persist across frames and move
-     * toward each new raw sample by at most {@link #VISIBILITY_SMOOTHING_STEP} per frame, so the
-     * camera crossing a cover edge produces a multi-frame fade in the rendered tint rather than a
-     * jump straight to the next discrete sample. A ray walking outward from the camera stops,
-     * treating the remainder of that ray as unblocked (the safe default, not a claim of
-     * visibility it cannot verify), the moment it either leaves the loaded world
-     * ({@code Level#isLoaded}, never forcing a chunk to load) or exits the world's build height --
-     * a real body is effectively at infinity, so nothing beyond the bounded probe distance can be
-     * checked either way.
-     */
-    private static CelestialFrame celestialFrame(RenderLevelStageEvent event, ClientLevel level,
-                                                  AtmosphereVolumeGeometry.Point forward,
-                                                  io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereClientConfig.Snapshot config) {
-        double maxStrength = config.celestialTintMaxStrength();
-        float[] sunColor = unpack(config.sunTintColor());
-        float[] moonColor = unpack(config.moonTintColor());
-        // MINECRAFT-432: sampling/smoothing below runs EVERY frame, strength 0 included -- see
-        // CelestialFrame#apply for where strength-0 tint math is actually (and safely) skipped,
-        // and why skipping it HERE instead would corrupt resumed visibility state (caught in
-        // review): an occlusion/weather change while strength is 0 would otherwise go unsampled
-        // and be lost, so re-enabling the tint would replay stale brightness/darkness through
-        // VISIBILITY_SMOOTHING_STEP instead of reflecting what actually changed while disabled.
-        double len = Math.sqrt(forward.dot(forward));
-        var look = len > 0 && Double.isFinite(len)
-            ? new CelestialTint.Vector(forward.x() / len, forward.y() / len, forward.z() / len)
-            : new CelestialTint.Vector(0, 0, 0);
-        boolean rendersSunMoon = level.effects().skyType() == DimensionSpecialEffects.SkyType.NORMAL;
-        CelestialTint.Vector sunDir = new CelestialTint.Vector(0, 0, 0);
-        CelestialTint.Vector moonDir = new CelestialTint.Vector(0, 0, 0);
-        double sunRaw = 0;
-        double moonRaw = 0;
-        if (rendersSunMoon) {
-            float partialTick = event.getPartialTick().getGameTimeDeltaPartialTick(true);
-            double sunAngle = level.getSunAngle(partialTick);
-            sunDir = CelestialTint.sunDirection(sunAngle);
-            moonDir = CelestialTint.moonDirection(sunAngle);
-            double rainFade = 1 - Math.clamp((double) level.getRainLevel(partialTick), 0, 1);
-            var eye = event.getCamera().getPosition();
-            double sunHorizon = CelestialTint.horizonWeight(sunDir.y(), HORIZON_SOFTEN);
-            double moonHorizon = CelestialTint.horizonWeight(moonDir.y(), HORIZON_SOFTEN);
-            sunRaw = sunHorizon > 0 ? sunHorizon * rainFade * bodyOcclusionVisibility(level, eye, sunDir) : 0;
-            moonRaw = moonHorizon > 0 ? moonHorizon * rainFade * bodyOcclusionVisibility(level, eye, moonDir) : 0;
+    private record CelestialFrame(double sunWeight, double moonWeight, float[] sunColor, float[] moonColor,
+                                  CelestialTint.Vector[] sunRays, CelestialTint.Vector[] moonRays) {
+        boolean active() { return sunWeight > 0 || moonWeight > 0; }
+
+        int sample(ClientLevel level, long key) {
+            var origin = new net.minecraft.world.phys.Vec3(BlockPos.getX(key),BlockPos.getY(key),BlockPos.getZ(key));
+            return clearRays(level,origin,sunRays)*6 + clearRays(level,origin,moonRays);
         }
-        sunVisibilityState = CelestialTint.smoothTowards(sunVisibilityState, sunRaw, VISIBILITY_SMOOTHING_STEP);
-        moonVisibilityState = CelestialTint.smoothTowards(moonVisibilityState, moonRaw, VISIBILITY_SMOOTHING_STEP);
-        // MINECRAFT-432: computed once here, per frame -- shared by every material's apply()
-        // call below instead of each one recomputing the same weight.
-        double sunWeight = CelestialTint.weight(look, sunDir, sunVisibilityState, maxStrength);
-        double moonWeight = CelestialTint.weight(look, moonDir, moonVisibilityState, maxStrength);
-        return new CelestialFrame(sunWeight, moonWeight, sunColor, moonColor);
     }
 
-    /** See {@link #celestialFrame}'s javadoc for the occlusion model this implements. */
-    private static double bodyOcclusionVisibility(ClientLevel level, net.minecraft.world.phys.Vec3 eye,
-                                                   CelestialTint.Vector direction) {
-        var rays = CelestialTint.jitterRing(direction, OCCLUSION_JITTER_RADIUS, OCCLUSION_JITTER_COUNT);
+    private static CelestialFrame celestialFrame(RenderLevelStageEvent event, ClientLevel level,
+            io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereClientConfig.Snapshot config) {
+        float partial = event.getPartialTick().getGameTimeDeltaPartialTick(true);
+        double strength = level.effects().skyType() == DimensionSpecialEffects.SkyType.NORMAL
+            ? config.celestialTintMaxStrength() * (1-level.getRainLevel(partial)) : 0;
+        double angle = level.getSunAngle(partial);
+        var sun = CelestialTint.sunDirection(angle);
+        var moon = CelestialTint.moonDirection(angle);
+        double sw = strength * CelestialTint.horizonWeight(sun.y(),.06);
+        double mw = strength * CelestialTint.horizonWeight(moon.y(),.06);
+        return new CelestialFrame(sw,mw,unpack(config.sunTintColor()),unpack(config.moonTintColor()),
+            sw > 0 ? CelestialTint.jitterRing(sun,.08,4) : null,
+            mw > 0 ? CelestialTint.jitterRing(moon,.08,4) : null);
+    }
+
+    private static int clearRays(ClientLevel level, net.minecraft.world.phys.Vec3 origin, CelestialTint.Vector[] rays) {
         int clear = 0;
-        for (var ray : rays) {
-            if (!rayObstructed(level, eye, ray)) clear++;
-        }
-        return (double) clear / rays.length;
+        if (rays != null) for (var ray : rays) if (!rayObstructed(level,origin,ray)) clear++;
+        return clear;
     }
 
     /**
@@ -424,8 +332,8 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
         renderedCellCount = 0;
         renderedSliceCount = 0;
         renderedCoarseCount = 0;
-        sunVisibilityState = 0;
-        moonVisibilityState = 0;
+        lighting = new CellLightCache();
+        lightingLevel = null;
     }
 
     public static int renderedCellCount() { return renderedCellCount; }

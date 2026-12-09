@@ -331,7 +331,11 @@ final class ForgeAtmospherePrototype {
             return false;
         }
         var liquid = net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(rule.target());
-        var next = FluidExchange.change(level.getBlockState(pos),liquid,-exchange.units());
+        var source = level.getBlockState(pos);
+        if (!source.is(liquid)) return false;
+        int units = exchange.unitsToRemove(source);
+        int credit = exchange.drainsWholeBlock() ? units : rule.amount();
+        var next = FluidExchange.change(source,liquid,-units);
         if (next == null) return false;
         var key = switch (rule.material()) {
             case "dynamicatmosphere:vapor" -> cellKey(level,destination);
@@ -342,18 +346,18 @@ final class ForgeAtmospherePrototype {
         var cell = target.get(key);
         int amount = cell == null ? 0 : cell.amount();
         int capacity = packCapacity(level,key,rule.material(),target);
-        if (rule.cloudLayer() != null && (long)amount + rule.amount() > capacity) return false;
-        if (capacity <= 0 || !hasExactHeadroom(amount,rule.amount())) return false;
+        if (rule.cloudLayer() != null && (long)amount + credit > capacity) return false;
+        if (capacity <= 0 || !hasExactHeadroom(amount,credit)) return false;
         double fullness = (double)amount/capacity;
         if (fullness < rule.threshold() || fullness > exchange.maxFullness()) return false;
         // Reserve the exact credit before notifying block listeners. Undo only our credit on failure.
-        if (!emitPack(level,destination,rule.material(),rule.amount())) return false;
+        if (!emitPack(level,destination,rule.material(),credit)) return false;
         if (FluidExchange.write(level,pos,next)) {
             if (waterToVapor) evaporationTransfers++;
             return true;
         }
         var current = target.get(key);
-        if (current != null) target.set(key,Math.max(0,current.amount()-rule.amount()),serverTicks,capacity);
+        if (current != null) target.set(key,Math.max(0,current.amount()-credit),serverTicks,capacity);
         return false;
     }
 

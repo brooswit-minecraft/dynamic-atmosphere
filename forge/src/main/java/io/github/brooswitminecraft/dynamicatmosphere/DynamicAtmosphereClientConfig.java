@@ -78,13 +78,7 @@ public final class DynamicAtmosphereClientConfig {
         // Fraction of maxDistanceMultiplier's distance at which the horizontal fade
         // begins; opacity is full below this fraction, falls to zero at max distance.
         FADE_START_FRACTION = decimal(builder, "fadeStartFraction", 0.75, 0, 1);
-        // MINECRAFT-399: caps how far any material's colour can blend toward the sun/moon tint
-        // even looking straight at the body -- a convex-combination weight (see CelestialTint),
-        // never an outright colour override, so Dust/Smoke/etc. always keep a visible fraction
-        // of their own identity. 0.35 is a deliberately conservative default: noticeable warm/cool
-        // shift when staring at the sun/moon, but every material stays clearly itself at every
-        // angle. 0 disables the effect outright (base colour unchanged at every angle); 1 would
-        // let a material's colour go fully to the sun/moon colour looking straight at it.
+        // Maximum contribution from a celestial body visible from the atmosphere cell.
         CELESTIAL_TINT_MAX_STRENGTH = decimal(builder, "celestialTintMaxStrength", 0.35, 0, 1);
         builder.comment("Packed 0xRRGGBB. Warm low-sun colour, not the pale-yellow disc texture colour --",
             "chosen to read as directional lighting, not a second sun render.");

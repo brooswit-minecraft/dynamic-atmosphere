@@ -27,8 +27,17 @@ record FluidExchange(int units, double minTemperature, double maxTemperature, do
         double maxFill = AtmospherePack.decimal(json,"max_fullness",Double.MAX_VALUE,0,Double.MAX_VALUE);
         if (min > max || AtmospherePack.decimal(json,"min_fullness",0,0,Double.MAX_VALUE) > maxFill)
             throw new IllegalArgumentException("Inverted temperature or fullness range");
-        return new FluidExchange(AtmospherePack.integer(json,"fluid_units",1,1,8),min,max,
+        boolean all = "all".equals(json.get("fluid_units").getAsString());
+        if (all && (family != AtmospherePack.Family.BLOCK_TO_CLOUD_ATMOSPHERE || json.has("amount")))
+            throw new IllegalArgumentException("fluid_units=all requires a cloud rule with amount determined by the source");
+        return new FluidExchange(all ? 0 : AtmospherePack.integer(json,"fluid_units",1,1,8),min,max,
             AtmospherePack.decimal(json,"daily_temperature_variation",0.25,0,Double.MAX_VALUE),maxFill);
+    }
+
+    boolean drainsWholeBlock() { return units == 0; }
+
+    int unitsToRemove(BlockState source) {
+        return drainsWholeBlock() ? source.getFluidState().getAmount() : units;
     }
 
     double temperature(double biome, long dayTime) {

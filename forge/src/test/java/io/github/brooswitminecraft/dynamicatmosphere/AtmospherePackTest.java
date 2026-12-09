@@ -145,8 +145,14 @@ class AtmospherePackTest {
             var feeds = snapshot.rules().stream().filter(r -> r.family() == AtmospherePack.Family.BLOCK_TO_CLOUD_ATMOSPHERE).toList();
             assertEquals(3, feeds.size());
             for (var feed : feeds) {
-                assertEquals(1, feed.exchange().units());
-                assertEquals(1, feed.amount());
+                assertTrue(feed.exchange().drainsWholeBlock());
+                for (int stored = 1; stored <= 8; stored++) {
+                    var water = net.minecraft.world.level.block.Blocks.WATER;
+                    var state = FluidExchange.change(net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), water, stored);
+                    int removed = feed.exchange().unitsToRemove(state);
+                    assertEquals(stored, removed);
+                    assertTrue(FluidExchange.change(state, water, -removed).isAir());
+                }
                 assertTrue(snapshot.clouds().stream().anyMatch(c -> c.id().equals(feed.cloudLayer()) && c.material().equals(feed.material())));
             }
             assertEquals(-2, WorldgenCloud.columnCenter(-1));
