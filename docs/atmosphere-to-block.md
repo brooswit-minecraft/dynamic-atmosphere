@@ -115,10 +115,10 @@ The shipped `formation_curve` gives the following probability of forming one uni
 
 | Vapor fullness | Water formation chance |
 | ---: | ---: |
-| 25% | 0.5% |
-| 50% | 2% |
-| 75% | 8.75% |
-| 100% or more | 25% |
+| 25% | 2.5% |
+| 50% | 10% |
+| 75% | 25% |
+| 100% or more | 50% |
 
 Two quadratic segments meet smoothly at half fullness. `at_half_full` and `at_full` set the reference chances. `climate_weight` nudges the effective fullness using the difference between the local environmental score and its reference at the same density. The adjustment tapers to zero at empty and full, so the full-density rate is also the ceiling. The outer `chance_per_check` multiplies the result. Packs omitting `formation_curve` use the environmental score directly for water formation.
 
