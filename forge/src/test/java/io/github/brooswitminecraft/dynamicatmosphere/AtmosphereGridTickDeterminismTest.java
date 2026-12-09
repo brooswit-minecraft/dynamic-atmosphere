@@ -173,7 +173,7 @@ class AtmosphereGridTickDeterminismTest {
             runtime.syncIntervalTicks(), runtime.fullSnapshotIntervalTicks(), intervalTicks,
             runtime.producerIntervalTicks(), runtime.maxChunkImportsPerTick(), runtime.maxProducerChunksPerTick(),
             runtime.maxSmokeProducerChunksPerTick(), runtime.maxScanSectionsPerCall(),
-            runtime.gameplayIntervalTicks(), runtime.maxSyncOperationsPerPlayerPerTick());
+            runtime.gameplayIntervalTicks(), runtime.maxSyncOperationsPerPlayerPerTick(), runtime.maxSpreadSourcesPerMaterialPerTick());
         return new DynamicAtmosphereServerConfig.Snapshot(overriddenRuntime, base.vapor(), base.verticalMovement(),
             base.smoke(), base.dust(), base.voidGas(), base.exhaust(), base.slime(), base.obsidianPowder(),
             base.glowGas(), base.netherFog(), base.endSand(), base.plantGrowth(), base.integrations(),
@@ -205,7 +205,7 @@ class AtmosphereGridTickDeterminismTest {
      * MINECRAFT-384 re-review: the test above only ever compares two calls to the SAME
      * configured value against each other, so it would still pass even if the
      * {@code simulationIntervalTicks} override were silently ignored by production code (both
-     * sides would then just be exercising the untouched default of 200). This test instead
+     * sides would then just be exercising the untouched default of 160). This test instead
      * asserts the actual, computed expected next-due tick for each of two distinct configured
      * values -- proving the override really reaches {@link AtmosphereGridLayout#nextSimulationTick},
      * {@link SmokeGridLayout#nextSimulationTick}, and every {@link AtmosphereMaterial#nextSimulationTick},

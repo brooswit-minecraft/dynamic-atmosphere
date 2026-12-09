@@ -17,12 +17,13 @@ public final class DynamicAtmosphereServerConfig {
      * and overwritten by NeoForge's own correct-and-write-back pass before this mod can ever
      * read the file, defeating the whole mismatch check for anything but a first-ever write.
      */
-    public static final int CURRENT_VERSION = 2;
+    public static final int CURRENT_VERSION = 3;
     public static final ModConfigSpec SPEC;
 
     private static final IntOption SYNC_INTERVAL;
     private static final IntOption FULL_SNAPSHOT_INTERVAL;
     private static final IntOption SIMULATION_INTERVAL;
+    private static final IntOption SPREAD_BUDGET;
     private static final IntOption PRODUCER_INTERVAL;
     private static final IntOption MOMENTUM_HALF_LIFE;
     static int momentumHalfLife() { return MOMENTUM_HALF_LIFE.get(); }
@@ -185,7 +186,9 @@ public final class DynamicAtmosphereServerConfig {
         builder.push("runtime");
         SYNC_INTERVAL = integer(builder, "syncIntervalTicks", 20, 1, 1200);
         FULL_SNAPSHOT_INTERVAL = integer(builder, "fullSnapshotIntervalTicks", 200, 1, 72000);
-        SIMULATION_INTERVAL = integer(builder, "simulationIntervalTicks", 200, 1, 72000);
+        SIMULATION_INTERVAL = integer(builder, "simulationIntervalTicks", AtmosphereGridLayout.SIMULATION_INTERVAL_TICKS, 1, 72000);
+        builder.comment("Maximum due source cells processed per material grid per server tick.");
+        SPREAD_BUDGET = integer(builder, "maxSpreadSourcesPerMaterialPerTick", AtmosphereGrid.MAX_SOURCES_PER_SPREAD, 1, 4096);
         PRODUCER_INTERVAL = integer(builder, "producerIntervalTicks", 300, 1, 72000);
         GAMEPLAY_INTERVAL = integer(builder, "gameplayIntervalTicks", 800, 1, 72000);
         CHUNK_IMPORTS = integer(builder, "maxChunkImportsPerTick", 8, 1, 1024);
@@ -554,7 +557,7 @@ public final class DynamicAtmosphereServerConfig {
     private static void refresh(ModConfigEvent event) {
         if (event.getConfig().getSpec() != SPEC) return;
         var loaded = event.getConfig().getLoadedConfig();
-        if (!(event instanceof ModConfigEvent.Unloading) && loaded != null && migrateLegacyUnits(loaded.config())) {
+        if (!(event instanceof ModConfigEvent.Unloading) && loaded != null && migrateServerTuning(loaded.config())) {
             loaded.save();
             SPEC.afterReload();
         }
@@ -565,7 +568,7 @@ public final class DynamicAtmosphereServerConfig {
         return new Snapshot(
             new RuntimeTuning(SYNC_INTERVAL.get(), FULL_SNAPSHOT_INTERVAL.get(), SIMULATION_INTERVAL.get(),
                 PRODUCER_INTERVAL.get(), CHUNK_IMPORTS.get(), PRODUCER_CHUNKS.get(), SMOKE_PRODUCER_CHUNKS.get(),
-                MAX_SCAN_SECTIONS_PER_CALL.get(), GAMEPLAY_INTERVAL.get(), MAX_SYNC_OPERATIONS_PER_TICK.get()),
+                MAX_SCAN_SECTIONS_PER_CALL.get(), GAMEPLAY_INTERVAL.get(), MAX_SYNC_OPERATIONS_PER_TICK.get(), SPREAD_BUDGET.get()),
             new Vapor(VAPOR_PRODUCER_CHANCE.get(),
                 HIGH_TERRAIN.get(), RAIN_CLOUD.get(), SNOW_ICE.get(), DARK_GROUND.get(),
                 SNOW_LAYER.get(), ICE_REMOVAL.get(), CONDENSATION_CHANCE.get(),
@@ -641,6 +644,16 @@ public final class DynamicAtmosphereServerConfig {
         return option;
     }
 
+    static boolean migrateServerTuning(com.electronwill.nightconfig.core.Config config) {
+        migrateLegacyUnits(config);
+        if (!Integer.valueOf(2).equals(config.get("configVersion"))) return false;
+        var path = SIMULATION_INTERVAL.value().getPath();
+        if (Integer.valueOf(200).equals(config.get(path)))
+            config.set(path, AtmosphereGridLayout.SIMULATION_INTERVAL_TICKS);
+        config.set("configVersion", CURRENT_VERSION);
+        return true;
+    }
+
     static boolean migrateLegacyUnits(com.electronwill.nightconfig.core.Config config) {
         if (!Integer.valueOf(1).equals(config.get("configVersion"))) return false;
         for (var option : MATERIAL_AMOUNTS) {
@@ -652,7 +665,7 @@ public final class DynamicAtmosphereServerConfig {
         var fanPath = CREATE_FAN_RPM_COEFFICIENT.value().getPath();
         Object fan = config.get(fanPath);
         if (fan instanceof Number value) config.set(fanPath, value.doubleValue() * AtmosphereGridLayout.FULL_CELL / 1000);
-        config.set("configVersion", CURRENT_VERSION);
+        config.set("configVersion", 2);
         return true;
     }
 
@@ -708,7 +721,7 @@ public final class DynamicAtmosphereServerConfig {
                                 int simulationIntervalTicks, int producerIntervalTicks,
                                 int maxChunkImportsPerTick, int maxProducerChunksPerTick,
                                 int maxSmokeProducerChunksPerTick, int maxScanSectionsPerCall,
-                                int gameplayIntervalTicks, int maxSyncOperationsPerPlayerPerTick) { }
+                                int gameplayIntervalTicks, int maxSyncOperationsPerPlayerPerTick, int maxSpreadSourcesPerMaterialPerTick) { }
     public record Vapor(double producerChance,
                         int highTerrainEmission, int rainCloudEmission, int snowIceEmission,
                         int maxDarkGroundEmission, int snowRemovalPerLayer, int iceRemovalEmission,

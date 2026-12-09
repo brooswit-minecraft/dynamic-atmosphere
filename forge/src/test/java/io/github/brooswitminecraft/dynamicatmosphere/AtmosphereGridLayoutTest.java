@@ -43,15 +43,15 @@ class AtmosphereGridLayoutTest {
     @Test
     void producerAndSimulationCadencesAreIndependent() {
         assertEquals(300, AtmosphereGridLayout.PRODUCER_INTERVAL_TICKS);
-        assertEquals(200, AtmosphereGridLayout.simulationIntervalTicks());
+        assertEquals(160, AtmosphereGridLayout.simulationIntervalTicks());
     }
 
     @Test
     void simulationUsesStrictFutureTwoHundredTickBoundaries() {
-        assertEquals(200, AtmosphereGridLayout.nextSimulationTick(0));
-        assertEquals(200, AtmosphereGridLayout.nextSimulationTick(199));
-        assertEquals(400, AtmosphereGridLayout.nextSimulationTick(200));
-        assertEquals(600, AtmosphereGridLayout.nextSimulationTick(401));
+        assertEquals(160, AtmosphereGridLayout.nextSimulationTick(0));
+        assertEquals(160, AtmosphereGridLayout.nextSimulationTick(159));
+        assertEquals(320, AtmosphereGridLayout.nextSimulationTick(160));
+        assertEquals(480, AtmosphereGridLayout.nextSimulationTick(321));
     }
 
     @Test
@@ -66,10 +66,10 @@ class AtmosphereGridLayoutTest {
     @Test
     void sourceTickCheckUsesTheSameCadenceAsGridScheduling() {
         assertFalse(AtmosphereGridLayout.isSimulationTick(0));
-        assertFalse(AtmosphereGridLayout.isSimulationTick(199));
-        assertTrue(AtmosphereGridLayout.isSimulationTick(200));
-        assertFalse(AtmosphereGridLayout.isSimulationTick(201));
-        assertTrue(AtmosphereGridLayout.isSimulationTick(400));
+        assertFalse(AtmosphereGridLayout.isSimulationTick(159));
+        assertTrue(AtmosphereGridLayout.isSimulationTick(160));
+        assertFalse(AtmosphereGridLayout.isSimulationTick(161));
+        assertTrue(AtmosphereGridLayout.isSimulationTick(320));
         assertTrue(AtmosphereGridLayout.isSimulationTick(1000));
     }
 }

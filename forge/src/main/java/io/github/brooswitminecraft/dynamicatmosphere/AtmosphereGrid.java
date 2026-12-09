@@ -34,7 +34,7 @@ public final class AtmosphereGrid<D> {
     public static final int CELL_SIZE = AtmosphereGridLayout.CELL_SIZE;
     public static final int MAX_AMOUNT = AtmosphereGridLayout.FULL_CELL;
     public static final int MAX_STORED_AMOUNT = MAX_AMOUNT * 1000;
-    public static final int MAX_SOURCES_PER_SPREAD = 128;
+    public static final int MAX_SOURCES_PER_SPREAD = 160;
     public static final int MAX_OVERFLOW_VISITS = 512;
     public static final int TINY_CELL_AMOUNT = 5;
 
@@ -216,7 +216,7 @@ public final class AtmosphereGrid<D> {
     public SpreadResult<D> spread(long tick, ToIntFunction<CellKey<D>> capacityAt,
         Consumer<CellKey<D>> beforeSpread, Predicate<CellKey<D>> shouldSimulate,
         BiPredicate<CellKey<D>, CellKey<D>> canTransfer, Consumer<CellKey<D>> afterSpread) {
-        List<CellKey<D>> dueSources = pollDueSources(tick, MAX_SOURCES_PER_SPREAD);
+        List<CellKey<D>> dueSources = pollDueSources(tick, DynamicAtmosphereServerConfig.snapshot().runtime().maxSpreadSourcesPerMaterialPerTick());
         if (dueSources.isEmpty()) {
             return SpreadResult.empty(hasDueWork(tick));
         }
@@ -318,8 +318,9 @@ public final class AtmosphereGrid<D> {
         BiPredicate<CellKey<D>, CellKey<D>> canTransfer
     ) {
         List<CellKey<D>> sources = new ArrayList<>();
+        int limit = DynamicAtmosphereServerConfig.snapshot().runtime().maxSpreadSourcesPerMaterialPerTick();
         for (CellKey<D> key : sourceKeys) {
-            if (sources.size() == MAX_SOURCES_PER_SPREAD) {
+            if (sources.size() == limit) {
                 break;
             }
             if (cells.containsKey(key)) {

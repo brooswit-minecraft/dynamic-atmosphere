@@ -68,16 +68,16 @@ class AtmosphereGridTest {
         assertEquals(512, result.overflowMoved());
 
         var bounded = new AtmosphereGrid<String>();
-        for (int i = 0; i < 130; i++) bounded.set(key(i * 3, 0, 0), 100, 1, 512);
+        for (int i = 0; i < 162; i++) bounded.set(key(i * 3, 0, 0), 100, 1, 512);
         var calls = new ArrayList<AtmosphereGrid.CellKey<String>>();
         ToIntFunction<AtmosphereGrid.CellKey<String>> capacity = cell -> cell.x() % 3 == 0 ? 512 : 0;
         var first = bounded.spread(due, capacity, cell -> { }, cell -> true, (from, to) -> true, calls::add);
-        assertEquals(128, calls.size());
+        assertEquals(160, calls.size());
         assertTrue(first.workRemaining());
         bounded.spread(due, capacity, cell -> { }, cell -> true, (from, to) -> true, calls::add);
-        assertEquals(130, calls.size());
-        assertEquals(130, new HashSet<>(calls).size());
-        assertEquals(13000, total(bounded));
+        assertEquals(162, calls.size());
+        assertEquals(162, new HashSet<>(calls).size());
+        assertEquals(16200, total(bounded));
     }
 
     @Test
@@ -232,10 +232,10 @@ class AtmosphereGridTest {
     }
 
     @Test
-    void beforeSpreadCallbackSharesTheOneHundredTwentyEightSourceBudget() {
+    void beforeSpreadCallbackSharesTheOneHundredSixtySourceBudget() {
         AtmosphereGrid<String> grid = new AtmosphereGrid<>();
         Set<AtmosphereGrid.CellKey<String>> expected = new HashSet<>();
-        for (int x = 0; x < 130; x++) {
+        for (int x = 0; x < 162; x++) {
             var source = key(x * 3, 0, 0);
             expected.add(source);
             grid.set(source, 1, 1, 512);
@@ -245,16 +245,16 @@ class AtmosphereGridTest {
         ToIntFunction<AtmosphereGrid.CellKey<String>> capacityAt = cell -> cell.x() % 3 == 0 ? 512 : 0;
 
         var first = grid.spread(due, capacityAt, called::add);
-        assertEquals(128, first.sourcesProcessed());
-        assertEquals(128, called.size());
+        assertEquals(160, first.sourcesProcessed());
+        assertEquals(160, called.size());
         assertTrue(first.workRemaining());
         var second = grid.spread(due, capacityAt, called::add);
         assertEquals(2, second.sourcesProcessed());
-        assertEquals(130, called.size());
+        assertEquals(162, called.size());
         assertEquals(expected, new HashSet<>(called));
         assertFalse(second.workRemaining());
         grid.spread(due, capacityAt, called::add);
-        assertEquals(130, called.size());
+        assertEquals(162, called.size());
     }
 
     @Test
@@ -419,16 +419,16 @@ class AtmosphereGridTest {
     }
 
     @Test
-    void dueWorkIsLimitedToOneHundredTwentyEightSourcesPerCall() {
+    void dueWorkIsLimitedToOneHundredSixtySourcesPerCall() {
         AtmosphereGrid<String> grid = new AtmosphereGrid<>();
-        for (int x = 0; x < 130; x++) {
+        for (int x = 0; x < 162; x++) {
             grid.set(key(x * 3, 0, 0), 1, 1, 512);
         }
 
         AtmosphereGrid.SpreadResult<String> first = grid.spread(AtmosphereGridLayout.nextSimulationTick(1), key -> key.x() % 3 == 0 ? 512 : 0);
         AtmosphereGrid.SpreadResult<String> second = grid.spread(AtmosphereGridLayout.nextSimulationTick(1), key -> key.x() % 3 == 0 ? 512 : 0);
 
-        assertEquals(128, first.sourcesProcessed());
+        assertEquals(160, first.sourcesProcessed());
         assertTrue(first.workRemaining());
         assertEquals(2, second.sourcesProcessed());
         assertFalse(second.workRemaining());
@@ -644,21 +644,21 @@ class AtmosphereGridTest {
     void tinyCleanupOnlyExaminesTheBoundedSelectedSourceSet() {
         AtmosphereGrid<String> grid = new AtmosphereGrid<>();
         long due = AtmosphereGridLayout.nextSimulationTick(1);
-        for (int x = 0; x < 129; x++) {
+        for (int x = 0; x < 161; x++) {
             grid.set(key(x * 3, 0, 0), 5, 1, 512);
         }
-        for (int x = 0; x < 129; x++) {
+        for (int x = 0; x < 161; x++) {
             grid.set(key(x * 3 + 1, 0, 0), 20, due, 512);
         }
 
         var first = grid.spread(due, key -> grid.get(key) == null ? 0 : 512);
 
-        assertEquals(128, first.sourcesProcessed());
+        assertEquals(160, first.sourcesProcessed());
         assertEquals(1, grid.cells().stream()
             .filter(cell -> cell.amount() == 5)
             .count());
         assertTrue(first.workRemaining());
-        assertEquals(3_225, total(grid));
+        assertEquals(4_025, total(grid));
     }
 
     @Test

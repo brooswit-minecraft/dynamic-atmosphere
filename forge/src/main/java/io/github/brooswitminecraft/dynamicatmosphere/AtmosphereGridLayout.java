@@ -18,7 +18,7 @@ public final class AtmosphereGridLayout {
         return cells;
     }
 
-    public static final int SIMULATION_INTERVAL_TICKS = 200;
+    public static final int SIMULATION_INTERVAL_TICKS = 160;
     public static final int PRODUCER_INTERVAL_TICKS = 300;
     private static final int MINECRAFT_CHUNK_SIZE = 16;
     private static final int CELLS_PER_CHUNK = MINECRAFT_CHUNK_SIZE / CELL_SIZE;
