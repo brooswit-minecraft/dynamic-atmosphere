@@ -17,6 +17,28 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AtmosphereGridTest {
     @Test
+    void reusedFaceSlotSeesRemovalAndReplacementFromCapacityCallback() {
+        var grid = new AtmosphereGrid<String>(tick -> tick);
+        var source = key(15, 0, 0);
+        var acrossRegion = key(16, 0, 0);
+        grid.set(source, 400, 0, 512);
+        grid.set(acrossRegion, 32, 10, 512);
+        boolean[] replaced = {false};
+        var pass = grid.spread(0, cell -> {
+            if (!replaced[0]) {
+                replaced[0] = true;
+                grid.remove(acrossRegion);
+                grid.set(acrossRegion, 200, 10, 512);
+            }
+            return cell.equals(source) || cell.equals(acrossRegion) ? 512 : 0;
+        });
+        assertEquals(100, pass.moved());
+        assertEquals(300, amount(grid, source));
+        assertEquals(300, amount(grid, acrossRegion));
+        assertEquals(0, grid.spread(10, capacities(Map.of(source, 512, acrossRegion, 512))).moved());
+    }
+
+    @Test
     void everyFlatSlotIsDistinctAndPartialChunkUnloadPreservesOtherCells() {
         var grid = new AtmosphereGrid<String>();
         for (int y = -16; y < 0; y++)
