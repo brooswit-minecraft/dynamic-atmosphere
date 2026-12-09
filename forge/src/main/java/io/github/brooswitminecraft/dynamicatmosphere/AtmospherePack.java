@@ -57,7 +57,7 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             return true;
         }
     }
-    enum SeedPlacement { SURFACE_AIR, ABOVE_AIR, ADJACENT_AIR, AT_BLOCK, BELOW_AIR, ADJACENT_WATER, CAVE_MOUTH }
+    enum SeedPlacement { SURFACE_AIR, ABOVE_AIR, ADJACENT_AIR, AT_BLOCK, BELOW_AIR, ADJACENT_WATER, CAVE_MOUTH, CAVE_INTERIOR }
     enum NearbyFluid { WATER, LAVA }
     record WorldgenRule(String material, List<ResourceLocation> blocks, int amount, double chance,
                         SeedPlacement placement, ResourceLocation dimension, net.minecraft.tags.TagKey<net.minecraft.world.level.biome.Biome> biomeTag,
@@ -163,7 +163,7 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             default -> "cell";
         });
         boolean valid = switch(family) {
-            case BLOCK_TO_ATMOSPHERE -> Set.of("sampled","sampled_volume","fluid_flow","placed","removed","state_changed").contains(trigger);
+            case BLOCK_TO_ATMOSPHERE -> Set.of("sampled","sampled_volume","sampled_cave","fluid_flow","placed","removed","state_changed").contains(trigger);
             case LIVING_ENTITY_TO_ATMOSPHERE -> Set.of("tick","moving","sprinting","travelling").contains(trigger);
             case ENTITY_DEATH_TO_ATMOSPHERE -> trigger.equals("death");
             case WORLD_EVENT_TO_ATMOSPHERE -> trigger.equals("explosion") || trigger.equals("game_event");

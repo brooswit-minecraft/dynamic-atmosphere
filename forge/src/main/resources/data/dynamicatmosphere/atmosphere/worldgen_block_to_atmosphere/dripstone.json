@@ -4,7 +4,8 @@
     "minecraft:pointed_dripstone"
   ],
   "material": "dynamicatmosphere:cave_mist",
-  "chance_per_check": 0.055,
-  "amount": 48,
-  "placement": "adjacent_air"
+  "chance_per_check": 0.14,
+  "amount": 200,
+  "placement": "cave_interior",
+  "dimension": "minecraft:overworld"
 }

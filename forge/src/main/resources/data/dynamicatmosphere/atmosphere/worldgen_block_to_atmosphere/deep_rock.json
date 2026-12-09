@@ -6,11 +6,12 @@
     "minecraft:deepslate",
     "minecraft:cobbled_deepslate",
     "minecraft:tuff",
-    "minecraft:gravel"
+    "minecraft:gravel",
+    "minecraft:diorite"
   ],
   "material": "dynamicatmosphere:cave_mist",
-  "chance_per_check": 0.0025,
-  "amount": 30,
-  "placement": "adjacent_air",
-  "max_y": 40
+  "chance_per_check": 0.095,
+  "amount": 240,
+  "placement": "cave_interior",
+  "dimension": "minecraft:overworld"
 }
