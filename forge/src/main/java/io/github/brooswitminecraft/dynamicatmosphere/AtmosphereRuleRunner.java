@@ -96,7 +96,7 @@ final class AtmosphereRuleRunner {
         tick = now;
         for (var map : cooldowns.values()) while (!map.isEmpty() && map.firstEntry().getValue() <= now) map.pollFirstEntry();
         if (scheduled.isEmpty()) return;
-        int budget = AtmosphereGrid.MAX_SOURCES_PER_SPREAD;
+        int budget = 128; // Scheduled datapack checks share a separate budget from material spread.
         int start = Math.floorMod(first++,scheduled.size());
         for (int i=0; i<scheduled.size() && budget>0; i++) {
             var s = scheduled.get((i+start)%scheduled.size());

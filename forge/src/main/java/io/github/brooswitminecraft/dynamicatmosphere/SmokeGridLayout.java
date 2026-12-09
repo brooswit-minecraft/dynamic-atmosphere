@@ -3,7 +3,7 @@ package io.github.brooswitminecraft.dynamicatmosphere;
 /** World-aligned layout for the independent sparse smoke grid. */
 public final class SmokeGridLayout {
     public static final int CELL_SIZE = 4;
-    public static final int SIMULATION_INTERVAL_TICKS = 200;
+    public static final int SIMULATION_INTERVAL_TICKS = AtmosphereGridLayout.SIMULATION_INTERVAL_TICKS;
     public static final int PRODUCER_INTERVAL_TICKS = 300;
     private static final int CELLS_PER_CHUNK = 16 / CELL_SIZE;
 
