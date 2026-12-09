@@ -57,6 +57,7 @@ public final class AtmosphereClient {
             if (!palette.containsKey(id) && visual.ordinal() < 0) MATERIALS.remove(visual);
         });
         AtmosphereVolumeRenderer.close();
+        WaterRainRenderer.clear();
     }
     private static ClientLevel observedLevel;
     private static ClientLevel unloadedLevel;
@@ -168,6 +169,11 @@ public final class AtmosphereClient {
 
     @SubscribeEvent
     public static void render(RenderLevelStageEvent event) {
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_WEATHER) {
+            syncWorld();
+            if (observedLevel != null) WaterRainRenderer.render(event, observedLevel);
+            return;
+        }
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
             return;
         }
