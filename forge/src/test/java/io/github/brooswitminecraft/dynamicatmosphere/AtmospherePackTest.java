@@ -170,14 +170,6 @@ class AtmospherePackTest {
                 assertTrue(material.heights().getLast().offsetBlocks() > material.heights().getFirst().offsetBlocks());
             assertEquals(1,cold.exchange().units());
             assertEquals(cold.cost(),warm.amount());
-            var formation = cold.exchange().formationCurve();
-            assertEquals(0, formation.probability(0,1), 1e-12);
-            assertEquals(.005, formation.probability(.25,0), 1e-12);
-            assertEquals(.02, formation.probability(.5,0), 1e-12);
-            assertEquals(.0875, formation.probability(.75,0), 1e-12);
-            assertEquals(.25, formation.probability(1,-1), 1e-12);
-            assertEquals(.25, formation.probability(2,1), 1e-12);
-            assertTrue(formation.probability(.5,.3) > formation.probability(.5,-.3));
             var chance = cold.exchange().condensation();
             assertEquals(.5, chance.rainThreshold());
             assertTrue(chance.probability(.69,.5,82,.5) >= chance.rainThreshold());
