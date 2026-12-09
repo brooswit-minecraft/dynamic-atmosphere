@@ -301,9 +301,9 @@ final class ForgeAtmospherePrototype {
         observeMomentum(grid, AtmosphereGrid.CELL_SIZE);
         observeMomentum(smokeGrid, SmokeGridLayout.CELL_SIZE);
         materialGrids.forEach((material, target) -> observeMomentum(target, material.cellSize()));
-        grid.observeMembership((key, added) -> {
-            packRules.cell("dynamicatmosphere:vapor", key, added);
-            if (added) {
+        grid.observeMembership((key, addedCell) -> {
+            packRules.cell("dynamicatmosphere:vapor", key, addedCell);
+            if (addedCell) {
                 vaporColumns.computeIfAbsent(key.dimension(), ignored -> new VaporColumnIndex())
                     .add(key.x(), key.y(), key.z());
             } else {
