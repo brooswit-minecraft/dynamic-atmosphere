@@ -23,6 +23,8 @@ public final class DynamicAtmosphereClientConfig {
     private static final IntOption SLICES_PER_BASE_CELL;
     private static final IntOption TRANSITION_TICKS;
     private static final IntOption CACHE_SAVE_INTERVAL;
+    private static final BooleanOption MOMENTUM_PARTICLES;
+    public static boolean momentumParticles() { return ENABLED.get() && MOMENTUM_PARTICLES.get(); }
     public static int cacheSaveIntervalTicks() { return CACHE_SAVE_INTERVAL.get(); }
     private static final IntOption SELECTION_WORK;
     private static final IntOption SLICES_PER_BATCH;
@@ -65,6 +67,7 @@ public final class DynamicAtmosphereClientConfig {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
         builder.push("rendering");
         ENABLED = bool(builder, "enabled", true);
+        MOMENTUM_PARTICLES = bool(builder, "momentumParticles", true);
         SLICES_PER_BASE_CELL = integer(builder, "slicesPerBaseCell", 4, 1, 64);
         CACHE_SAVE_INTERVAL = integer(builder, "cacheSaveIntervalTicks", 200, 1, Integer.MAX_VALUE);
         TRANSITION_TICKS = integer(builder, "transitionTicks", 10, 0, 1200);

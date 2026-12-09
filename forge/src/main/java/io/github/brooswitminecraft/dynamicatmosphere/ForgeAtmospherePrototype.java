@@ -348,7 +348,9 @@ final class ForgeAtmospherePrototype {
 
     void onMomentumEntityTick(net.neoforged.neoforge.event.tick.EntityTickEvent.Post event) {
         var entity = event.getEntity();
-        if (!(entity.level() instanceof ServerLevel level) || entity.isRemoved() || entity.isSpectator() || entity.isPassenger()) return;
+        if (!(entity.level() instanceof ServerLevel level) || entity.isRemoved()) return;
+        if (entity instanceof ServerPlayer player) MomentumTracers.sample(player, level);
+        if (entity.isSpectator() || entity.isPassenger()) return;
         var pos = entity.blockPosition();
         var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
         if (chunk == null) return;

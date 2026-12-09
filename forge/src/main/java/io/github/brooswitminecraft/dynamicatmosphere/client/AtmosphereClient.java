@@ -92,6 +92,7 @@ public final class AtmosphereClient {
                     if (level == observedLevel) SESSION.cache().collectRainCandidates(cellX, cellZ, minBlockY, height, target);
                 });
                 VaporRain.clientSource((level,center,rules) -> level == observedLevel && SESSION.cache().rains(level,center,rules));
+                AtmosphereNetwork.setMomentumReceiver(MomentumParticles::receive);
                 AtmosphereNetwork.setClientReceiver(AtmosphereClient::receive);
                 AtmosphereNetwork.setSmokeClientReceiver(AtmosphereClient::receiveSmoke);
                 AtmosphereNetwork.setPaletteReceiver(AtmosphereClient::receivePalette);

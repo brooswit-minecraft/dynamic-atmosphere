@@ -26,6 +26,8 @@ public final class DynamicAtmosphereServerConfig {
     private static final IntOption SPREAD_BUDGET;
     private static final IntOption PRODUCER_INTERVAL;
     private static final IntOption MOMENTUM_HALF_LIFE;
+    private static final IntOption MOMENTUM_TRACER_INTERVAL;
+    static int momentumTracerInterval() { return MOMENTUM_TRACER_INTERVAL.get(); }
     static int momentumHalfLife() { return MOMENTUM_HALF_LIFE.get(); }
     private static final DoubleOption VAPOR_HOME_BIAS;
     private static final IntOption CHUNK_IMPORTS;
@@ -207,6 +209,7 @@ public final class DynamicAtmosphereServerConfig {
         builder.pop();
 
         builder.push("momentum");
+        MOMENTUM_TRACER_INTERVAL = integer(builder, "particleIntervalTicks", 6, 0, Integer.MAX_VALUE);
         MOMENTUM_HALF_LIFE = integer(builder, "halfLifeTicks", 24000, 1, Integer.MAX_VALUE);
         builder.pop();
         builder.push("verticalMovement");
