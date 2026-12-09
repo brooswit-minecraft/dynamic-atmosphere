@@ -3,7 +3,7 @@
   "material": "dynamicatmosphere:meadow_haze",
   "on": "state_changed",
   "chance_per_check": 0.35,
-  "amount": 8,
+  "amount": 4,
   "state": {
     "age": "7"
   }

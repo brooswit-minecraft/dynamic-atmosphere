@@ -4,7 +4,7 @@
   "block": "minecraft:gravel",
   "min_fullness": 0.6,
   "chance_per_check": 0.018,
-  "cost_on_success": 64,
+  "cost_on_success": 33,
   "check_interval_ticks": 320,
   "exposed_to": "water"
 }

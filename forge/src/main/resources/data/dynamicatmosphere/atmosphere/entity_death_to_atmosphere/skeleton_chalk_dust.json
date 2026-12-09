@@ -1,6 +1,6 @@
 {
   "entity": "minecraft:skeleton",
   "material": "dynamicatmosphere:chalk_dust",
-  "amount": 14,
+  "amount": 7,
   "chance_per_check": 0.65
 }

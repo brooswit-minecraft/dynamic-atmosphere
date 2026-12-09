@@ -3,7 +3,7 @@
   "material": "dynamicatmosphere:reef_mist",
   "on": "removed",
   "chance_per_check": 0.5,
-  "amount": 14,
+  "amount": 7,
   "state": {
     "waterlogged": "true"
   }

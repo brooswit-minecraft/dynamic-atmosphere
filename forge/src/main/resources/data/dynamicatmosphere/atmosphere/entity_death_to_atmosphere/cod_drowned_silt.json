@@ -1,7 +1,7 @@
 {
   "entity": "minecraft:cod",
   "material": "dynamicatmosphere:drowned_silt",
-  "amount": 8,
+  "amount": 4,
   "chance_per_check": 0.5,
   "in_water": true
 }

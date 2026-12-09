@@ -4,7 +4,7 @@
   "block": "minecraft:weathered_cut_copper",
   "min_fullness": 0.5950000000000001,
   "chance_per_check": 0.019,
-  "cost_on_success": 72,
+  "cost_on_success": 37,
   "check_interval_ticks": 340,
   "exposed_to": "air",
   "copy_properties": true

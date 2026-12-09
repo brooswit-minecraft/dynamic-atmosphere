@@ -25,6 +25,6 @@
   ],
   "material": "dynamicatmosphere:basement_dust",
   "chance_per_check": 0.003,
-  "amount": 24,
+  "amount": 12,
   "placement": "adjacent_air"
 }

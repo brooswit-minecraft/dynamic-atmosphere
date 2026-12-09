@@ -1,7 +1,7 @@
 {
   "entity": "minecraft:squid",
   "material": "dynamicatmosphere:drowned_silt",
-  "amount": 18,
+  "amount": 9,
   "chance_per_check": 0.8,
   "in_water": true
 }

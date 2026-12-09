@@ -4,7 +4,7 @@
   "block": "minecraft:pink_petals",
   "min_fullness": 0.42,
   "chance_per_check": 0.05,
-  "cost_on_success": 40,
+  "cost_on_success": 20,
   "check_interval_ticks": 220,
   "support_block": "minecraft:grass_block"
 }

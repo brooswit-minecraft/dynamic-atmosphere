@@ -3,5 +3,5 @@
   "block": "minecraft:kelp",
   "on": "removed",
   "chance_per_check": 0.45,
-  "amount": 16
+  "amount": 8
 }

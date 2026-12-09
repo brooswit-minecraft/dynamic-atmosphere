@@ -12,6 +12,6 @@
   ],
   "material": "dynamicatmosphere:warped_spores",
   "chance_per_check": 0.033,
-  "amount": 42,
+  "amount": 22,
   "placement": "adjacent_air"
 }

@@ -1,6 +1,6 @@
 {
   "entity": "minecraft:wither_skeleton",
   "material": "dynamicatmosphere:coal_dust",
-  "amount": 30,
+  "amount": 15,
   "chance_per_check": 0.85
 }

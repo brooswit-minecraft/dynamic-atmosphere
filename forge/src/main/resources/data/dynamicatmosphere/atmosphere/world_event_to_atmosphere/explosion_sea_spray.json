@@ -2,7 +2,7 @@
   "on": "explosion",
   "material": "dynamicatmosphere:sea_spray",
   "near_block": "minecraft:water",
-  "amount": 32,
+  "amount": 16,
   "chance_per_check": 0.9,
   "cooldown_ticks": 20
 }

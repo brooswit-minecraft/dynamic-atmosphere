@@ -3,6 +3,6 @@
   "material": "dynamicatmosphere:crystal_bloom",
   "on": "sampled_volume",
   "chance_per_check": 0.4,
-  "amount": 10,
+  "amount": 5,
   "check_interval_ticks": 400
 }

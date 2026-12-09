@@ -3,7 +3,7 @@
   "entity": "minecraft:bat",
   "chance_per_check": 0.008,
   "min_fullness": 0.55,
-  "cost_on_success": 80,
+  "cost_on_success": 41,
   "check_interval_ticks": 200,
   "spawn_site": "air",
   "sky": "covered",

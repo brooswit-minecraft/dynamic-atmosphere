@@ -2,7 +2,7 @@
   "entity": "minecraft:frog",
   "material": "dynamicatmosphere:reed_pollen",
   "on": "moving",
-  "amount": 2,
+  "amount": 1,
   "check_interval_ticks": 140,
   "chance_per_check": 0.3,
   "medium": "ground",

@@ -13,6 +13,6 @@
   ],
   "material": "dynamicatmosphere:forest_haze",
   "chance_per_check": 0.004,
-  "amount": 21,
+  "amount": 11,
   "placement": "adjacent_air"
 }

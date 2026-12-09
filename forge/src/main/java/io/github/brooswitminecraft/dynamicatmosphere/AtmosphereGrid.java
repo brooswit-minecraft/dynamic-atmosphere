@@ -32,11 +32,11 @@ import java.util.function.ToIntFunction;
  */
 public final class AtmosphereGrid<D> {
     public static final int CELL_SIZE = AtmosphereGridLayout.CELL_SIZE;
-    public static final int MAX_AMOUNT = 1_000;
-    public static final int MAX_STORED_AMOUNT = 1_000_000;
+    public static final int MAX_AMOUNT = AtmosphereGridLayout.FULL_CELL;
+    public static final int MAX_STORED_AMOUNT = MAX_AMOUNT * 1000;
     public static final int MAX_SOURCES_PER_SPREAD = 128;
     public static final int MAX_OVERFLOW_VISITS = 512;
-    public static final int TINY_CELL_AMOUNT = 10;
+    public static final int TINY_CELL_AMOUNT = 5;
 
     private static final int[][] NEIGHBOR_OFFSETS = {
         {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}

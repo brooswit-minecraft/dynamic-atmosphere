@@ -2,7 +2,7 @@
   "entity": "minecraft:warden",
   "material": "dynamicatmosphere:sculk_motes",
   "on": "moving",
-  "amount": 5,
+  "amount": 3,
   "check_interval_ticks": 100,
   "chance_per_check": 0.5,
   "medium": "ground",

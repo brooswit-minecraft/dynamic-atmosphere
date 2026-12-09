@@ -3,7 +3,7 @@
   "material": "dynamicatmosphere:vault_dust",
   "game_event": "minecraft:container_open",
   "near_block": "minecraft:barrel",
-  "amount": 6,
+  "amount": 3,
   "chance_per_check": 0.25,
   "cooldown_ticks": 300
 }

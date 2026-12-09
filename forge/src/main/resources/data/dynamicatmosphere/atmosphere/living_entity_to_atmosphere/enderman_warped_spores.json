@@ -2,7 +2,7 @@
   "entity": "minecraft:enderman",
   "material": "dynamicatmosphere:warped_spores",
   "on": "moving",
-  "amount": 3,
+  "amount": 2,
   "check_interval_ticks": 140,
   "chance_per_check": 0.3,
   "medium": "ground",

@@ -1,5 +1,5 @@
 {
   "material": "dynamicatmosphere:zombie_fog",
   "entity": "minecraft:zombie",
-  "amount": 24
+  "amount": 12
 }

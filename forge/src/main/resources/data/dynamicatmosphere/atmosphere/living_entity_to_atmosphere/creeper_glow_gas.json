@@ -2,7 +2,7 @@
   "entity": "minecraft:creeper",
   "material": "dynamicatmosphere:glow_gas",
   "on": "tick",
-  "amount": 3,
+  "amount": 2,
   "check_interval_ticks": 140,
   "chance_per_check": 0.45,
   "trait": "charged"

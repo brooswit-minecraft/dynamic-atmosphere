@@ -3,5 +3,5 @@
   "material": "dynamicatmosphere:meadow_haze",
   "on": "removed",
   "chance_per_check": 0.7,
-  "amount": 18
+  "amount": 9
 }

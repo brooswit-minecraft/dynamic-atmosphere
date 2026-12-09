@@ -22,7 +22,7 @@ record WorldgenCloud(ResourceLocation id, String material, ResourceLocation dime
             tag.isEmpty() ? null : TagKey.create(Registries.BIOME, ResourceLocation.parse(tag.substring(1))),
             AtmospherePack.integer(json,"base_y",144,-2048,2047), AtmospherePack.integer(json,"height_variation",16,0,256),
             AtmospherePack.integer(json,"scale_blocks",112,16,4096), AtmospherePack.decimal(json,"threshold",.5,0,1),
-            AtmospherePack.integer(json,"amount",600,1,AtmosphereGrid.MAX_STORED_AMOUNT),
+            AtmospherePack.integer(json,"amount",307,1,AtmosphereGrid.MAX_STORED_AMOUNT),
             AtmospherePack.integer(json,"layers",2,1,8));
     }
 

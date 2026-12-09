@@ -15,6 +15,6 @@
   ],
   "material": "dynamicatmosphere:pollen",
   "chance_per_check": 0.18,
-  "amount": 30,
+  "amount": 15,
   "placement": "adjacent_air"
 }

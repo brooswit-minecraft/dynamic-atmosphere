@@ -2,7 +2,7 @@
   "on": "game_event",
   "material": "dynamicatmosphere:sea_spray",
   "game_event": "minecraft:splash",
-  "amount": 6,
+  "amount": 3,
   "chance_per_check": 0.22,
   "cooldown_ticks": 120
 }

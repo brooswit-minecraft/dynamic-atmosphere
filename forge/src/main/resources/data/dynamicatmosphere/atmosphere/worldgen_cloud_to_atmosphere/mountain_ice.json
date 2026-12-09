@@ -5,7 +5,7 @@
   "height_variation": 20,
   "scale_blocks": 96,
   "threshold": 0.58,
-  "amount": 300,
+  "amount": 154,
   "layers": 2,
   "biome": "#minecraft:is_mountain"
 }

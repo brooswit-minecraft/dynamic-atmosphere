@@ -7,8 +7,8 @@ import java.util.List;
 
 /** Pure sparse chunk format. Capacity and simulation timestamps are deliberately absent. */
 public final class AtmosphereChunkData {
-    public static final int VERSION = 1;
-    private static final int MAX_AMOUNT = 1_000_000;
+    public static final int VERSION = 2;
+    private static final int MAX_AMOUNT = AtmosphereGrid.MAX_STORED_AMOUNT;
     private static final int INTS_PER_CELL = 4;
 
     public record Cell(int x, int y, int z, int amount) { }

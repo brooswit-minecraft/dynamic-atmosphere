@@ -3,5 +3,5 @@
   "block": "minecraft:amethyst_cluster",
   "on": "removed",
   "chance_per_check": 1,
-  "amount": 38
+  "amount": 19
 }

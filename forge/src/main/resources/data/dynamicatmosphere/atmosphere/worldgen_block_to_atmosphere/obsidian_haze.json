@@ -11,6 +11,6 @@
   ],
   "material": "dynamicatmosphere:obsidian_powder",
   "chance_per_check": 0.08,
-  "amount": 48,
+  "amount": 25,
   "placement": "adjacent_air"
 }

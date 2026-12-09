@@ -2,6 +2,6 @@
   "material": "dynamicatmosphere:cave_mist",
   "block": "minecraft:air",
   "on": "sampled_cave",
-  "amount": 180,
+  "amount": 92,
   "check_interval_ticks": 80
 }

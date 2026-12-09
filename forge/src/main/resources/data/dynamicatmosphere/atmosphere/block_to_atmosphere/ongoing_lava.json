@@ -5,6 +5,6 @@
   ],
   "material": "dynamicatmosphere:smoke",
   "placement": "above",
-  "amount": 4,
+  "amount": 2,
   "check_interval_ticks": 300
 }

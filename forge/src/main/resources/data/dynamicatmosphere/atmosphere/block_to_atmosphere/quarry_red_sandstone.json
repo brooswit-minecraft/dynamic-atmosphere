@@ -3,5 +3,5 @@
   "block": "minecraft:red_sandstone",
   "on": "removed",
   "chance_per_check": 0.55,
-  "amount": 20
+  "amount": 10
 }

@@ -5,5 +5,5 @@
   ],
   "placement": "adjacent_water",
   "chance_per_check": 0.1,
-  "amount": 48
+  "amount": 25
 }

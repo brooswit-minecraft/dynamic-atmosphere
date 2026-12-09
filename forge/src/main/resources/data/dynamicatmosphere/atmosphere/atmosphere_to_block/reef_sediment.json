@@ -4,7 +4,7 @@
   "block": "minecraft:sand",
   "min_fullness": 0.5,
   "chance_per_check": 0.03,
-  "cost_on_success": 52,
+  "cost_on_success": 27,
   "check_interval_ticks": 240,
   "exposed_to": "water"
 }

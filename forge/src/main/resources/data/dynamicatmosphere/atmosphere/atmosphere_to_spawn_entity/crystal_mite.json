@@ -3,7 +3,7 @@
   "entity": "minecraft:endermite",
   "chance_per_check": 0.002,
   "min_fullness": 0.7,
-  "cost_on_success": 120,
+  "cost_on_success": 61,
   "check_interval_ticks": 200,
   "spawn_site": "ground",
   "nearby_limit": 2,

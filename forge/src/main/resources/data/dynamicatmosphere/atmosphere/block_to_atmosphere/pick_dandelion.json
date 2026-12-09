@@ -3,5 +3,5 @@
   "block": "minecraft:dandelion",
   "on": "removed",
   "chance_per_check": 0.85,
-  "amount": 18
+  "amount": 9
 }

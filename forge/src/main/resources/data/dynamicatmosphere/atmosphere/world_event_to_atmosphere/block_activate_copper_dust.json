@@ -3,7 +3,7 @@
   "material": "dynamicatmosphere:copper_dust",
   "game_event": "minecraft:block_activate",
   "near_block": "minecraft:copper_block",
-  "amount": 10,
+  "amount": 5,
   "chance_per_check": 0.6,
   "cooldown_ticks": 100
 }

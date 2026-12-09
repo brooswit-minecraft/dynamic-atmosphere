@@ -2,7 +2,7 @@
   "entity": "minecraft:turtle",
   "material": "dynamicatmosphere:dust",
   "on": "moving",
-  "amount": 2,
+  "amount": 1,
   "check_interval_ticks": 160,
   "chance_per_check": 0.3,
   "medium": "ground",

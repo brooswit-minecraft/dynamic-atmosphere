@@ -4,7 +4,7 @@
   "spawn_site": "air",
   "min_fullness": 0.25,
   "chance_per_check": 0.025,
-  "cost_on_success": 48,
+  "cost_on_success": 25,
   "check_interval_ticks": 300,
   "nearby_limit": 3,
   "nearby_radius": 24,

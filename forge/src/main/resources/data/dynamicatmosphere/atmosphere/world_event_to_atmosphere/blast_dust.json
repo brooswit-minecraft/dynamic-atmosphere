@@ -1,5 +1,5 @@
 {
   "on": "explosion",
   "material": "dynamicatmosphere:dust",
-  "amount": 24
+  "amount": 12
 }

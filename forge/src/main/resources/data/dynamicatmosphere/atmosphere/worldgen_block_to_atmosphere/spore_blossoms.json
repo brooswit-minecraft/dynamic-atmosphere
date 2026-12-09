@@ -2,6 +2,6 @@
   "block": "minecraft:spore_blossom",
   "material": "dynamicatmosphere:lush_spores",
   "chance_per_check": 0.9,
-  "amount": 108,
+  "amount": 55,
   "placement": "adjacent_air"
 }

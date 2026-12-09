@@ -3,7 +3,7 @@
   "material": "dynamicatmosphere:cinder_haze",
   "game_event": "minecraft:lightning_strike",
   "near_block": "minecraft:netherrack",
-  "amount": 30,
+  "amount": 15,
   "chance_per_check": 0.9,
   "cooldown_ticks": 40
 }

@@ -7,7 +7,7 @@ import java.util.List;
 
 /** Pure sparse chunk format for persisted smoke material. */
 public final class SmokeChunkData {
-    public static final int VERSION = 2;
+    public static final int VERSION = 3;
     private static final int INTS_PER_CELL = 4;
     private static final int HORIZONTAL_CELLS_PER_CHUNK = 16;
 

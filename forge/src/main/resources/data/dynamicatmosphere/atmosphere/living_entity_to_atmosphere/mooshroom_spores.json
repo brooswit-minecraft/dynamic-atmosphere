@@ -2,7 +2,7 @@
   "entity": "minecraft:mooshroom",
   "material": "dynamicatmosphere:spores",
   "on": "moving",
-  "amount": 4,
+  "amount": 2,
   "check_interval_ticks": 140,
   "chance_per_check": 0.4,
   "medium": "ground",

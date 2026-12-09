@@ -4,7 +4,7 @@
   "block": "minecraft:warped_nylium",
   "min_fullness": 0.54,
   "chance_per_check": 0.035,
-  "cost_on_success": 64,
+  "cost_on_success": 33,
   "check_interval_ticks": 260,
   "exposed_to": "air"
 }

@@ -4,7 +4,7 @@
   "spawn_site": "water",
   "min_fullness": 0.32,
   "chance_per_check": 0.03,
-  "cost_on_success": 40,
+  "cost_on_success": 20,
   "check_interval_ticks": 280,
   "nearby_limit": 5,
   "nearby_radius": 24,

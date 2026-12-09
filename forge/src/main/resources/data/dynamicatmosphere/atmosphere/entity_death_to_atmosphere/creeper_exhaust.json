@@ -1,6 +1,6 @@
 {
   "entity": "minecraft:creeper",
   "material": "dynamicatmosphere:exhaust",
-  "amount": 18,
+  "amount": 9,
   "chance_per_check": 0.75
 }

@@ -4,6 +4,6 @@
   "replace": "minecraft:air",
   "min_fullness": 0.12,
   "chance_per_check": 0.08,
-  "cost_on_success": 24,
+  "cost_on_success": 12,
   "check_interval_ticks": 100
 }

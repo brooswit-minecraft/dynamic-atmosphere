@@ -3,5 +3,5 @@
   "material": "dynamicatmosphere:pollen",
   "on": "removed",
   "chance_per_check": 0.4,
-  "amount": 12
+  "amount": 6
 }

@@ -4,6 +4,20 @@ package io.github.brooswitminecraft.dynamicatmosphere;
 public final class AtmosphereGridLayout {
 
     public static final int CELL_SIZE = 4;
+    public static final int UNITS_PER_BLOCK = 8;
+    public static final int FULL_CELL = CELL_SIZE * CELL_SIZE * CELL_SIZE * UNITS_PER_BLOCK;
+
+    /** Convert the amount slot of each legacy x/y/z/amount tuple without mutating the input tag. */
+    static int[] fromThousandUnitCells(int[] encoded) {
+        int[] cells = encoded.clone();
+        for (int i = 3; i < cells.length; i += 4) {
+            int old = cells[i];
+            if (old <= 0 || old > 1_000_000) throw new IllegalArgumentException("invalid legacy cell amount");
+            cells[i] = Math.max(1, (int) (((long) old * FULL_CELL + 500) / 1000));
+        }
+        return cells;
+    }
+
     public static final int SIMULATION_INTERVAL_TICKS = 200;
     public static final int PRODUCER_INTERVAL_TICKS = 300;
     private static final int MINECRAFT_CHUNK_SIZE = 16;
@@ -22,7 +36,7 @@ public final class AtmosphereGridLayout {
 
     public static int capacityForAirBlocks(int airBlocks) {
         int volume = CELL_SIZE * CELL_SIZE * CELL_SIZE;
-        return Math.clamp(airBlocks, 0, volume) * 1000 / volume;
+        return Math.clamp(airBlocks, 0, volume) * UNITS_PER_BLOCK;
     }
 
     public static int simulationIntervalTicks() {

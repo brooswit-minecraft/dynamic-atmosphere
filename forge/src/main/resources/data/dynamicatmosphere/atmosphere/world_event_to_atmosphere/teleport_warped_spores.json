@@ -3,7 +3,7 @@
   "material": "dynamicatmosphere:warped_spores",
   "game_event": "minecraft:teleport",
   "dimension": "minecraft:the_nether",
-  "amount": 14,
+  "amount": 7,
   "chance_per_check": 0.55,
   "cooldown_ticks": 60
 }

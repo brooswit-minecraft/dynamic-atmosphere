@@ -3,6 +3,6 @@
   "material": "dynamicatmosphere:frost_hollow",
   "on": "placed",
   "chance_per_check": 0.25,
-  "amount": 10,
+  "amount": 5,
   "cooldown_ticks": 120
 }

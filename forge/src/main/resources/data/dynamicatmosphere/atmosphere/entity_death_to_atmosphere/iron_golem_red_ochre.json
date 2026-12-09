@@ -1,7 +1,7 @@
 {
   "entity": "minecraft:iron_golem",
   "material": "dynamicatmosphere:red_ochre",
-  "amount": 36,
+  "amount": 18,
   "chance_per_check": 0.85,
   "damage_type": "#minecraft:is_explosion"
 }

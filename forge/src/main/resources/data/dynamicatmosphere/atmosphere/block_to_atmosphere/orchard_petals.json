@@ -3,5 +3,5 @@
   "block": "minecraft:flowering_azalea_leaves",
   "on": "removed",
   "chance_per_check": 0.55,
-  "amount": 16
+  "amount": 8
 }

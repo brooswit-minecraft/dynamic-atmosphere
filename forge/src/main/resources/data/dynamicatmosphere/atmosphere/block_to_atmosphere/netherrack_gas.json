@@ -2,5 +2,5 @@
   "material": "dynamicatmosphere:nether_gas",
   "on": "sampled_volume",
   "block": "minecraft:netherrack",
-  "amount": 16
+  "amount": 8
 }

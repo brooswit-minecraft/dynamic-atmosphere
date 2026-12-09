@@ -8,6 +8,6 @@
   ],
   "material": "dynamicatmosphere:spores",
   "chance_per_check": 0.045,
-  "amount": 42,
+  "amount": 22,
   "placement": "adjacent_air"
 }

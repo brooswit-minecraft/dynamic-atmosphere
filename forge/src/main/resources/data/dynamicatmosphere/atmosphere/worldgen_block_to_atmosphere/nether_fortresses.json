@@ -10,6 +10,6 @@
   ],
   "material": "dynamicatmosphere:ash",
   "chance_per_check": 0.012,
-  "amount": 30,
+  "amount": 15,
   "placement": "adjacent_air"
 }

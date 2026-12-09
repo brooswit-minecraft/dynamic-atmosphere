@@ -1,7 +1,7 @@
 {
   "entity": "minecraft:spider",
   "material": "dynamicatmosphere:ash",
-  "amount": 12,
+  "amount": 6,
   "chance_per_check": 0.75,
   "damage_type": "#minecraft:is_fire"
 }

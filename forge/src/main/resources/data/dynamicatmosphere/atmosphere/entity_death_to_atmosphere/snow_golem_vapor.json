@@ -1,7 +1,7 @@
 {
   "entity": "minecraft:snow_golem",
   "material": "dynamicatmosphere:vapor",
-  "amount": 24,
+  "amount": 12,
   "chance_per_check": 1,
   "damage_type": "#minecraft:is_fire"
 }

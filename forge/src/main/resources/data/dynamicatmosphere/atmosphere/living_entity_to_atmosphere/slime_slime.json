@@ -2,7 +2,7 @@
   "entity": "minecraft:slime",
   "material": "dynamicatmosphere:slime",
   "on": "travelling",
-  "amount": 3,
+  "amount": 2,
   "check_interval_ticks": 80,
   "chance_per_check": 0.4,
   "medium": "air",

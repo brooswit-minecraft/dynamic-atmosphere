@@ -4,7 +4,7 @@
   "block": "minecraft:orange_terracotta",
   "min_fullness": 0.62,
   "chance_per_check": 0.02,
-  "cost_on_success": 64,
+  "cost_on_success": 33,
   "check_interval_ticks": 300,
   "exposed_to": "air"
 }

@@ -2,7 +2,7 @@
   "entity": "minecraft:phantom",
   "material": "dynamicatmosphere:grave_wisp",
   "on": "travelling",
-  "amount": 3,
+  "amount": 2,
   "check_interval_ticks": 180,
   "chance_per_check": 0.35,
   "medium": "air",
