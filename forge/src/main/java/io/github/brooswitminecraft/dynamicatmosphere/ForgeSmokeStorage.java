@@ -17,7 +17,13 @@ import java.util.function.Supplier;
 
 /** Independent chunk-owned smoke persistence. */
 public final class ForgeSmokeStorage {
-    private record Snapshot(List<SmokeChunkData.Cell> cells, CompoundTag unreadable, boolean migrated) { }
+    private record Snapshot(ChunkCellIndex<SmokeChunkData.Cell> index, CompoundTag unreadable, boolean migrated) {
+        Snapshot(List<SmokeChunkData.Cell> sorted, CompoundTag unreadable, boolean migrated) {
+            this(new ChunkCellIndex<>(sorted), unreadable, migrated);
+        }
+
+        List<SmokeChunkData.Cell> cells() { return index.cells(); }
+    }
 
     private static final DeferredRegister<AttachmentType<?>> TYPES =
         DeferredRegister.create(NeoForgeRegistries.ATTACHMENT_TYPES, DynamicAtmosphereMod.MODID);
@@ -76,6 +82,22 @@ public final class ForgeSmokeStorage {
             chunk.getMinBuildHeight(), chunk.getMaxBuildHeight(), cells);
         if ((previous == null && snapshot.isEmpty()) || (previous != null && previous.cells().equals(snapshot))) return;
         chunk.setData(DATA.get(), new Snapshot(snapshot, null, false));
+        chunk.setUnsaved(true);
+    }
+
+    static void applyChanges(LevelChunk chunk, List<SmokeChunkData.Cell> changes) {
+        if (changes.isEmpty()) return;
+        Snapshot snapshot = chunk.getExistingDataOrNull(DATA.get());
+        requireReadable(snapshot);
+        ChunkCellIndex.checkChanges(changes, chunk.getPos().x, chunk.getPos().z,
+            chunk.getMinBuildHeight(), chunk.getMaxBuildHeight(), SmokeGridLayout.CELL_SIZE);
+        if (snapshot == null) {
+            snapshot = new Snapshot(List.of(), null, false);
+            snapshot.index().apply(changes);
+            chunk.setData(DATA.get(), snapshot);
+        } else {
+            snapshot.index().apply(changes);
+        }
         chunk.setUnsaved(true);
     }
 

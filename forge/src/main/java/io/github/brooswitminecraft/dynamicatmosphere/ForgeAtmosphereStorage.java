@@ -17,7 +17,13 @@ import java.util.function.Supplier;
 
 /** Chunk-owned persistence; never retains unloaded chunks in a level/global map. */
 public final class ForgeAtmosphereStorage {
-    private record Snapshot(List<AtmosphereChunkData.Cell> cells, CompoundTag unreadable) { }
+    private record Snapshot(ChunkCellIndex<AtmosphereChunkData.Cell> index, CompoundTag unreadable) {
+        Snapshot(List<AtmosphereChunkData.Cell> sorted, CompoundTag unreadable) {
+            this(new ChunkCellIndex<>(sorted), unreadable);
+        }
+
+        List<AtmosphereChunkData.Cell> cells() { return index.cells(); }
+    }
 
     private static final DeferredRegister<AttachmentType<?>> TYPES =
         DeferredRegister.create(NeoForgeRegistries.ATTACHMENT_TYPES, DynamicAtmosphereMod.MODID);
@@ -96,6 +102,22 @@ public final class ForgeAtmosphereStorage {
             return;
         }
         chunk.setData(DATA.get(), new Snapshot(snapshot, null));
+        chunk.setUnsaved(true);
+    }
+
+    static void applyChanges(LevelChunk chunk, List<AtmosphereChunkData.Cell> changes) {
+        if (changes.isEmpty()) return;
+        Snapshot snapshot = chunk.getExistingDataOrNull(DATA.get());
+        requireReadable(snapshot);
+        ChunkCellIndex.checkChanges(changes, chunk.getPos().x, chunk.getPos().z,
+            chunk.getMinBuildHeight(), chunk.getMaxBuildHeight(), AtmosphereGridLayout.CELL_SIZE);
+        if (snapshot == null) {
+            snapshot = new Snapshot(List.of(), null);
+            snapshot.index().apply(changes);
+            chunk.setData(DATA.get(), snapshot);
+        } else {
+            snapshot.index().apply(changes);
+        }
         chunk.setUnsaved(true);
     }
 

@@ -11,7 +11,7 @@ public final class SmokeChunkData {
     private static final int INTS_PER_CELL = 4;
     private static final int HORIZONTAL_CELLS_PER_CHUNK = 16;
 
-    public record Cell(int x, int y, int z, int amount) { }
+    public record Cell(int x, int y, int z, int amount) implements ChunkCellIndex.Cell { }
     private record Position(int x, int y, int z) { }
 
     public static List<Cell> validate(int chunkX, int chunkZ, int minBlockY, int maxBlockY, List<Cell> cells) {
