@@ -16,7 +16,7 @@ public final class MaterialChunkData {
     public static final int VERSION = 3;
     private static final int INTS_PER_CELL = 4;
 
-    public record Cell(int x, int y, int z, int amount) { }
+    public record Cell(int x, int y, int z, int amount) implements ChunkCellIndex.Cell { }
     private record Position(int x, int y, int z) { }
 
     /** A material's decoded chunk cells, or the raw tag preserved because it is corrupt/unparseable. */

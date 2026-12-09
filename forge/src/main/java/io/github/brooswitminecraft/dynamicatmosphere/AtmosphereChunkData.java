@@ -11,7 +11,7 @@ public final class AtmosphereChunkData {
     private static final int MAX_AMOUNT = AtmosphereGrid.MAX_STORED_AMOUNT;
     private static final int INTS_PER_CELL = 4;
 
-    public record Cell(int x, int y, int z, int amount) { }
+    public record Cell(int x, int y, int z, int amount) implements ChunkCellIndex.Cell { }
     private record Position(int x, int y, int z) { }
 
     public static List<Cell> validate(int chunkX, int chunkZ, int minBlockY, int maxBlockY, List<Cell> cells) {

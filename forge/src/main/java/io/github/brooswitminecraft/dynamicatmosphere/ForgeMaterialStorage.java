@@ -19,13 +19,64 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
 
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
 /** Sparse chunk-owned persistence shared by Dust and Obsidian Powder. */
 public final class ForgeMaterialStorage {
-    private record Snapshot(Map<AtmosphereMaterial, MaterialChunkData.StoredMaterial> materials) { }
+    private record StoredCells(ChunkCellIndex<MaterialChunkData.Cell> index, CompoundTag unreadable) {
+        MaterialChunkData.StoredMaterial snapshot() {
+            return new MaterialChunkData.StoredMaterial(index.cells(), unreadable);
+        }
+    }
+
+    private static final class Snapshot {
+        private final Map<AtmosphereMaterial, StoredCells> indexed = new LinkedHashMap<>();
+
+        Snapshot(Map<AtmosphereMaterial, MaterialChunkData.StoredMaterial> decoded) {
+            decoded.forEach((material, stored) -> indexed.put(material,
+                new StoredCells(new ChunkCellIndex<>(stored.cells()), stored.unreadable())));
+        }
+
+        synchronized MaterialChunkData.StoredMaterial material(AtmosphereMaterial material) {
+            StoredCells stored = indexed.get(material);
+            return stored == null ? null : stored.snapshot();
+        }
+
+        // Capture every list under the same lock, so a save sees an entire material batch.
+        synchronized Map<AtmosphereMaterial, MaterialChunkData.StoredMaterial> materials() {
+            var result = new LinkedHashMap<AtmosphereMaterial, MaterialChunkData.StoredMaterial>();
+            indexed.forEach((material, cells) -> result.put(material, cells.snapshot()));
+            return result;
+        }
+
+        synchronized Map<AtmosphereMaterial, IllegalStateException> apply(ChunkAccess chunk,
+                Map<AtmosphereMaterial, List<MaterialChunkData.Cell>> changes) {
+            Map<AtmosphereMaterial, IllegalStateException> failures = null;
+            for (var entry : changes.entrySet()) {
+                var material = entry.getKey();
+                var old = indexed.get(material);
+                if (old != null && old.unreadable() != null) {
+                    if (failures == null) failures = new LinkedHashMap<>();
+                    failures.put(material, unreadableError(material));
+                } else {
+                    ChunkCellIndex.checkChanges(entry.getValue(), chunk.getPos().x, chunk.getPos().z,
+                        chunk.getMinBuildHeight(), chunk.getMaxBuildHeight(), material.cellSize());
+                }
+            }
+            for (var entry : changes.entrySet()) {
+                var material = entry.getKey();
+                if (failures != null && failures.containsKey(material)) continue;
+                var stored = indexed.computeIfAbsent(material,
+                    ignored -> new StoredCells(new ChunkCellIndex<>(List.of()), null));
+                stored.index().apply(entry.getValue());
+                if (stored.index().isEmpty()) indexed.remove(material);
+            }
+            return failures == null ? Map.of() : failures;
+        }
+    }
 
     private static final String ATTACHMENT_NAME = "materials";
     private static final DeferredRegister<AttachmentType<?>> TYPES =
@@ -118,25 +169,14 @@ public final class ForgeMaterialStorage {
 
     public static List<MaterialChunkData.Cell> read(ChunkAccess chunk, AtmosphereMaterial material) {
         Snapshot snapshot = chunk.getExistingDataOrNull(DATA.get());
-        MaterialChunkData.StoredMaterial stored = snapshot == null ? null : snapshot.materials().get(material);
+        MaterialChunkData.StoredMaterial stored = snapshot == null ? null : snapshot.material(material);
         requireReadable(material, stored);
         return stored == null ? List.of() : stored.cells();
     }
 
     public static void write(ChunkAccess chunk, AtmosphereMaterial material, List<MaterialChunkData.Cell> cells) {
-        Snapshot previous = chunk.getExistingDataOrNull(DATA.get());
-        MaterialChunkData.StoredMaterial oldMaterial = previous == null ? null : previous.materials().get(material);
-        requireReadable(material, oldMaterial);
-        List<MaterialChunkData.Cell> validated = MaterialChunkData.validate(material, chunk.getPos().x,
-            chunk.getPos().z, chunk.getMinBuildHeight(), chunk.getMaxBuildHeight(), cells);
-        if ((oldMaterial == null && validated.isEmpty())
-            || (oldMaterial != null && oldMaterial.cells().equals(validated))) return;
-        var materials = new java.util.LinkedHashMap<AtmosphereMaterial, MaterialChunkData.StoredMaterial>();
-        if (previous != null) materials.putAll(previous.materials());
-        if (validated.isEmpty()) materials.remove(material);
-        else materials.put(material, new MaterialChunkData.StoredMaterial(validated, null));
-        chunk.setData(DATA.get(), new Snapshot(Map.copyOf(materials)));
-        chunk.setUnsaved(true);
+        var failures = writeBatch(chunk, Map.of(material, cells));
+        if (!failures.isEmpty()) throw failures.get(material);
     }
 
     /**
@@ -167,10 +207,29 @@ public final class ForgeMaterialStorage {
         return merge.failures();
     }
 
+    /** The server publishes only net changes; zero removes a cell. */
+    static Map<AtmosphereMaterial, IllegalStateException> applyChanges(
+            ChunkAccess chunk, Map<AtmosphereMaterial, List<MaterialChunkData.Cell>> changes) {
+        if (changes.isEmpty()) return Map.of();
+        Snapshot snapshot = chunk.getExistingDataOrNull(DATA.get());
+        boolean fresh = snapshot == null;
+        if (fresh) snapshot = new Snapshot(Map.of());
+        var failures = snapshot.apply(chunk, changes);
+        if (failures.size() < changes.size()) {
+            if (fresh) chunk.setData(DATA.get(), snapshot);
+            chunk.setUnsaved(true);
+        }
+        return failures;
+    }
+
+    private static IllegalStateException unreadableError(AtmosphereMaterial material) {
+        return new IllegalStateException("Unsupported/corrupt " + material.id()
+            + " data retained; skip this chunk without overwriting it");
+    }
+
     private static void requireReadable(AtmosphereMaterial material, MaterialChunkData.StoredMaterial stored) {
         if (stored != null && stored.unreadable() != null) {
-            throw new IllegalStateException("Unsupported/corrupt " + material.id()
-                + " data retained; skip this chunk without overwriting it");
+            throw unreadableError(material);
         }
     }
 

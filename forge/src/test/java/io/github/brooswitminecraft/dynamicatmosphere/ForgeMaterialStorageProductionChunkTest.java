@@ -121,6 +121,23 @@ class ForgeMaterialStorageProductionChunkTest {
 
     /** Round trip: writeBatch, then read -- confirming exact stored amounts for every material in the batch. */
     @Test
+    void incrementalChangesRoundTripInOrderWithoutMutatingPreviousReads() {
+        var chunk = newChunk(0, 0);
+        var low = new MaterialChunkData.Cell(0, -1, 0, 10);
+        var high = new MaterialChunkData.Cell(0, 3, 0, 20);
+        var side = new MaterialChunkData.Cell(1, 0, 0, 30);
+        ForgeMaterialStorage.writeBatch(chunk, Map.of(A, List.of(side, low), B, List.of(high)));
+        var original = ForgeMaterialStorage.read(chunk, A);
+        ForgeMaterialStorage.applyChanges(chunk, Map.of(A, List.of(high, new MaterialChunkData.Cell(1, 0, 0, 0)),
+            B, List.of(new MaterialChunkData.Cell(0, 3, 0, 0))));
+        var reloaded = newChunk(0, 0);
+        reloaded.readAttachmentsFromNBT(RegistryAccess.EMPTY, chunk.writeAttachmentsToNBT(RegistryAccess.EMPTY));
+        assertEquals(List.of(low, side), original);
+        assertEquals(List.of(low, high), ForgeMaterialStorage.read(reloaded, A));
+        assertEquals(List.of(), ForgeMaterialStorage.read(reloaded, B));
+    }
+
+    @Test
     void writeBatchThenReadReturnsExactStoredAmountsForEveryMaterial() {
         ChunkAccess chunk = newChunk(0, 0);
         Map<AtmosphereMaterial, List<MaterialChunkData.Cell>> updates = Map.of(

@@ -152,18 +152,17 @@ class MaterialIncarnationSwapSeamTest {
         // ForgeAtmospherePrototype#flushMaterialDirtyChunks does per material.
         ForgeAtmospherePrototype.ChunkKey oldChunkKey = new ForgeAtmospherePrototype.ChunkKey(dimension, 7, 7);
         Map<ForgeAtmospherePrototype.ChunkKey, List<MaterialChunkData.Cell>> updates =
-            ForgeAtmospherePrototype.collectMaterialDirtyChunkUpdates(
+            ForgeAtmospherePrototype.collectChangedCells(
                 grid.drainDirtyKeys(),
                 key -> oldChunkKey,
-                candidate -> true,
+                candidate -> oldPersistedCells,
                 key -> {
                     var liveCell = grid.get(key);
-                    return liveCell == null ? null : liveCell.amount();
+                    return liveCell == null ? 0 : liveCell.amount();
                 },
-                candidate -> oldPersistedCells,
-                List::copyOf);
+                MaterialChunkData.Cell::new);
         assertEquals(1, updates.size(), "sanity: exactly the old incarnation's own chunk was touched");
-        ForgeMaterialStorage.writeBatch(oldChunk, Map.of(MATERIAL, updates.get(oldChunkKey)));
+        ForgeMaterialStorage.applyChanges(oldChunk, Map.of(MATERIAL, updates.get(oldChunkKey)));
 
         // Confirm, via a real storage read-back, that the old incarnation's dirty state was
         // actually persisted BEFORE anything about the swap happens.

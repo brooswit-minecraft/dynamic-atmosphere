@@ -36,7 +36,6 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.Comparator;
 import java.util.ArrayList;
-import java.util.Collection;
 
 
 import java.util.HashMap;
@@ -54,7 +53,6 @@ import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.IntUnaryOperator;
-import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.function.ToIntFunction;
 import org.slf4j.Logger;
@@ -2982,29 +2980,23 @@ final class ForgeAtmospherePrototype {
     }
 
     private void flushDirtyChunks() {
-        Set<ChunkKey> dirtyChunks = new LinkedHashSet<>();
-        for (var key : grid.drainDirtyKeys()) {
-            ChunkKey chunkKey = new ChunkKey(key.dimension(), AtmosphereGridLayout.chunkCoordinate(key.x()),
-                AtmosphereGridLayout.chunkCoordinate(key.z()));
-            ChunkState state = chunks.get(chunkKey);
-            if (state == null || !state.readable) {
-                continue;
-            }
-            var cell = grid.get(key);
-            if (cell == null) {
-                if (state.cells.remove(key) == null) continue;
-            } else {
-                var persisted = state.cells.get(key);
-                if (persisted != null && persisted.amount() == cell.amount()) continue;
-                state.cells.put(key, new AtmosphereChunkData.Cell(key.x(), key.y(), key.z(), cell.amount()));
-            }
-            dirtyChunks.add(chunkKey);
-        }
-        for (ChunkKey key : dirtyChunks) {
+        var updates = collectChangedCells(grid.drainDirtyKeys(),
+            key -> new ChunkKey(key.dimension(), AtmosphereGridLayout.chunkCoordinate(key.x()),
+                AtmosphereGridLayout.chunkCoordinate(key.z())),
+            key -> {
+                var state = chunks.get(key);
+                return state == null || !state.readable ? null : state.cells;
+            },
+            key -> {
+                var cell = grid.get(key);
+                return cell == null ? 0 : cell.amount();
+            }, AtmosphereChunkData.Cell::new);
+        for (var entry : updates.entrySet()) {
+            ChunkKey key = entry.getKey();
             ChunkState state = chunks.get(key);
             state.amountRevision++;
             try {
-                ForgeAtmosphereStorage.write(state.chunk, List.copyOf(state.cells.values()));
+                ForgeAtmosphereStorage.applyChanges(state.chunk, entry.getValue());
             } catch (IllegalStateException exception) {
                 state.readable = false;
                 state.cells.keySet().forEach(grid::remove);
@@ -3015,27 +3007,23 @@ final class ForgeAtmospherePrototype {
     }
 
     private void flushSmokeDirtyChunks() {
-        Set<ChunkKey> dirtyChunks = new LinkedHashSet<>();
-        for (var key : smokeGrid.drainDirtyKeys()) {
-            ChunkKey chunkKey = new ChunkKey(key.dimension(), SmokeGridLayout.chunkCoordinate(key.x()),
-                SmokeGridLayout.chunkCoordinate(key.z()));
-            ChunkState state = chunks.get(chunkKey);
-            if (state == null || !state.smokeReadable) continue;
-            var cell = smokeGrid.get(key);
-            if (cell == null) {
-                if (state.smokeCells.remove(key) == null) continue;
-            } else {
-                var persisted = state.smokeCells.get(key);
-                if (persisted != null && persisted.amount() == cell.amount()) continue;
-                state.smokeCells.put(key, new SmokeChunkData.Cell(key.x(), key.y(), key.z(), cell.amount()));
-            }
-            dirtyChunks.add(chunkKey);
-        }
-        for (ChunkKey key : dirtyChunks) {
+        var updates = collectChangedCells(smokeGrid.drainDirtyKeys(),
+            key -> new ChunkKey(key.dimension(), SmokeGridLayout.chunkCoordinate(key.x()),
+                SmokeGridLayout.chunkCoordinate(key.z())),
+            key -> {
+                var state = chunks.get(key);
+                return state == null || !state.smokeReadable ? null : state.smokeCells;
+            },
+            key -> {
+                var cell = smokeGrid.get(key);
+                return cell == null ? 0 : cell.amount();
+            }, SmokeChunkData.Cell::new);
+        for (var entry : updates.entrySet()) {
+            ChunkKey key = entry.getKey();
             ChunkState state = chunks.get(key);
             state.smokeAmountRevision++;
             try {
-                ForgeSmokeStorage.write(state.chunk, List.copyOf(state.smokeCells.values()));
+                ForgeSmokeStorage.applyChanges(state.chunk, entry.getValue());
             } catch (IllegalStateException exception) {
                 state.smokeReadable = false;
                 state.smokeCells.keySet().forEach(smokeGrid::remove);
@@ -3045,36 +3033,24 @@ final class ForgeAtmospherePrototype {
         }
     }
 
-    /**
-     * MINECRAFT-437: collects every dirty material across all materials' grids first, grouped by
-     * chunk, so a chunk with several materials dirty in the same flush gets exactly one batched
-     * {@link ForgeMaterialStorage#writeBatch} publish instead of one {@code write} per material.
-     *
-     * <p>Per material, the actual drain-and-materialize work is delegated to
-     * {@link #collectMaterialDirtyChunkUpdates}, which is the piece
-     * {@code MaterialDirtyChunkCollectorTest} pins directly: exactly one {@link List#copyOf} per
-     * (chunk, material) pair that had at least one dirty cell in this flush, not one per dirty
-     * cell -- mirroring the pre-batching behavior, which collected a per-material
-     * {@code dirtyChunks} set before copying once per changed chunk/material.
-     */
+    /** Publish changed cells together so serializers see a coherent multi-material batch. */
     private void flushMaterialDirtyChunks() {
         Map<ChunkKey, Map<AtmosphereMaterial, List<MaterialChunkData.Cell>>> perChunkUpdates = new LinkedHashMap<>();
         for (AtmosphereMaterial material : AtmosphereMaterial.values()) {
             AtmosphereGrid<ResourceKey<Level>> materialGrid = materialGrids.get(material);
-            Map<ChunkKey, List<MaterialChunkData.Cell>> updates = collectMaterialDirtyChunkUpdates(
+            Map<ChunkKey, List<MaterialChunkData.Cell>> updates = collectChangedCells(
                 materialGrid.drainDirtyKeys(),
                 key -> new ChunkKey(key.dimension(), material.chunkCoordinate(key.x()),
                     material.chunkCoordinate(key.z())),
-                chunkKey -> {
-                    ChunkState state = chunks.get(chunkKey);
-                    return state != null && state.materialReadable.contains(material);
+                key -> {
+                    var state = chunks.get(key);
+                    return state == null || !state.materialReadable.contains(material)
+                        ? null : state.materialCells.get(material);
                 },
                 key -> {
                     var cell = materialGrid.get(key);
-                    return cell == null ? null : cell.amount();
-                },
-                chunkKey -> chunks.get(chunkKey).materialCells.get(material),
-                List::copyOf);
+                    return cell == null ? 0 : cell.amount();
+                }, MaterialChunkData.Cell::new);
             // MINECRAFT-436: bump this material's per-chunk amount revision (on ChunkState
             // itself, bounded by currently-loaded chunks -- see ChunkState.amountRevision's doc)
             // for every chunk this batch actually touched.
@@ -3090,7 +3066,7 @@ final class ForgeAtmospherePrototype {
             ChunkKey key = entry.getKey();
             ChunkState state = chunks.get(key);
             Map<AtmosphereMaterial, IllegalStateException> failures =
-                ForgeMaterialStorage.writeBatch(state.chunk, entry.getValue());
+                ForgeMaterialStorage.applyChanges(state.chunk, entry.getValue());
             for (var failure : failures.entrySet()) {
                 AtmosphereMaterial material = failure.getKey();
                 state.materialReadable.remove(material);
@@ -3101,53 +3077,31 @@ final class ForgeAtmospherePrototype {
         }
     }
 
-    /**
-     * MINECRAFT-437: the per-material dirty-key drain and per-touched-chunk materialization at
-     * the heart of {@link #flushMaterialDirtyChunks()}, extracted as a standalone, dimension-type-
-     * agnostic method so {@code MaterialDirtyChunkCollectorTest} can pin its {@code materialize}
-     * (production: {@link List#copyOf}) call cardinality with plain maps -- no {@code ChunkState},
-     * {@code AtmosphereGrid}, or {@code LevelChunk} required.
-     *
-     * <p>For each key in {@code dirtyKeys}: resolves its chunk via {@code toChunkKey}, skips it if
-     * {@code isTrackedAndReadable} rejects that chunk, then updates the chunk's persisted-cells map
-     * (obtained via {@code persistedCellsFor}, which must return a stable, mutable, non-null map
-     * for any accepted chunk key) exactly as the inline loop previously did: remove the key if
-     * {@code currentAmount} returns {@code null}, skip if the stored amount is already equal to the
-     * live amount, otherwise upsert it. Only the <em>chunk key</em> of each touched dirty key is
-     * recorded while draining -- never the persisted-cells snapshot itself. Once every dirty key has
-     * been drained, each distinct touched chunk is visited exactly once to call
-     * {@code materialize} on its persisted-cells map and record the result -- so {@code materialize}
-     * runs exactly once per (chunk) that had at least one net change from this batch of dirty keys,
-     * regardless of how many of that chunk's keys were dirty.
-     */
-    static <D> Map<ChunkKey, List<MaterialChunkData.Cell>> collectMaterialDirtyChunkUpdates(
-        Iterable<AtmosphereGrid.CellKey<D>> dirtyKeys,
-        Function<AtmosphereGrid.CellKey<D>, ChunkKey> toChunkKey,
-        Predicate<ChunkKey> isTrackedAndReadable,
-        Function<AtmosphereGrid.CellKey<D>, Integer> currentAmount,
-        Function<ChunkKey, Map<AtmosphereGrid.CellKey<D>, MaterialChunkData.Cell>> persistedCellsFor,
-        Function<Collection<MaterialChunkData.Cell>, List<MaterialChunkData.Cell>> materialize
-    ) {
-        Set<ChunkKey> touchedChunks = new LinkedHashSet<>();
-        for (AtmosphereGrid.CellKey<D> key : dirtyKeys) {
-            ChunkKey chunkKey = toChunkKey.apply(key);
-            if (!isTrackedAndReadable.test(chunkKey)) continue;
-            Map<AtmosphereGrid.CellKey<D>, MaterialChunkData.Cell> persistedCells = persistedCellsFor.apply(chunkKey);
-            Integer amount = currentAmount.apply(key);
-            if (amount == null) {
-                if (persistedCells.remove(key) == null) continue;
-            } else {
-                var persisted = persistedCells.get(key);
-                if (persisted != null && persisted.amount() == amount) continue;
-                persistedCells.put(key, new MaterialChunkData.Cell(key.x(), key.y(), key.z(), amount));
-            }
-            touchedChunks.add(chunkKey);
+    @FunctionalInterface
+    interface CellFactory<C> {
+        C create(int x, int y, int z, int amount);
+    }
+
+    /** Group net changes by chunk. An absent or unreadable chunk returns no persisted map. */
+    static <D, C extends ChunkCellIndex.Cell> Map<ChunkKey, List<C>> collectChangedCells(
+            Iterable<AtmosphereGrid.CellKey<D>> dirtyKeys,
+            Function<AtmosphereGrid.CellKey<D>, ChunkKey> owner,
+            Function<ChunkKey, Map<AtmosphereGrid.CellKey<D>, C>> persistedFor,
+            ToIntFunction<AtmosphereGrid.CellKey<D>> currentAmount, CellFactory<C> factory) {
+        Map<ChunkKey, List<C>> changes = new LinkedHashMap<>();
+        for (var key : dirtyKeys) {
+            var chunk = owner.apply(key);
+            var persisted = persistedFor.apply(chunk);
+            if (persisted == null) continue;
+            int amount = currentAmount.applyAsInt(key);
+            var previous = persisted.get(key);
+            if (amount == (previous == null ? 0 : previous.amount())) continue;
+            C next = factory.create(key.x(), key.y(), key.z(), amount);
+            if (amount == 0) persisted.remove(key);
+            else persisted.put(key, next);
+            changes.computeIfAbsent(chunk, ignored -> new ArrayList<>()).add(next);
         }
-        Map<ChunkKey, List<MaterialChunkData.Cell>> result = new LinkedHashMap<>();
-        for (ChunkKey chunkKey : touchedChunks) {
-            result.put(chunkKey, materialize.apply(persistedCellsFor.apply(chunkKey).values()));
-        }
-        return result;
+        return changes;
     }
 
     private static ChunkKey chunkKey(ServerLevel level, LevelChunk chunk) {
@@ -3204,8 +3158,6 @@ final class ForgeAtmospherePrototype {
         }
     }
 
-    // Package-visible (not private) solely so MaterialDirtyChunkCollectorTest -- which pins the
-    // List.copyOf cardinality of collectMaterialDirtyChunkUpdates below -- can name this type.
     record ChunkKey(ResourceKey<Level> dimension, int x, int z) {
     }
 
