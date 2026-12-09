@@ -134,6 +134,10 @@ public class DynamicAtmosphereMod {
             DynamicAtmosphereServerConfig.FILE_NAME, DynamicAtmosphereServerConfig.CURRENT_VERSION);
     }
 
+    static void vaporRainCandidates(ServerLevel level, int x, int z, int minY, int height, java.util.BitSet target) {
+        if (prototype != null) prototype.vaporRainCandidates(level, x, z, minY, height, target);
+    }
+
     static boolean vaporRainAt(net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos pos,
                                java.util.List<VaporRain.Rule> rules) {
         return prototype != null && prototype.vaporRainAt(level,pos,rules);

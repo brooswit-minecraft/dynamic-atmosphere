@@ -107,6 +107,7 @@ final class ForgeAtmospherePrototype {
     private long smokePayloadsSent;
     private long materialPayloadsSent;
     private UUID worldId;
+    private final Map<ResourceKey<Level>, VaporColumnIndex> vaporColumns = new HashMap<>();
     private final AtmosphereGrid<ResourceKey<Level>> grid = AtmosphereGrid.staggered(AtmosphereGridLayout::nextSimulationTick, "dynamicatmosphere:vapor");
     private final Map<ChunkKey, ChunkState> chunks = new HashMap<>();
     private final Map<ChunkKey, LevelChunk> pendingLoads = new LinkedHashMap<>();
@@ -300,7 +301,19 @@ final class ForgeAtmospherePrototype {
         observeMomentum(grid, AtmosphereGrid.CELL_SIZE);
         observeMomentum(smokeGrid, SmokeGridLayout.CELL_SIZE);
         materialGrids.forEach((material, target) -> observeMomentum(target, material.cellSize()));
-        grid.observeMembership((key,addedCell) -> packRules.cell("dynamicatmosphere:vapor",key,addedCell));
+        grid.observeMembership((key, added) -> {
+            packRules.cell("dynamicatmosphere:vapor", key, added);
+            if (added) {
+                vaporColumns.computeIfAbsent(key.dimension(), ignored -> new VaporColumnIndex())
+                    .add(key.x(), key.y(), key.z());
+            } else {
+                var index = vaporColumns.get(key.dimension());
+                if (index != null) {
+                    index.remove(key.x(), key.y(), key.z());
+                    if (index.isEmpty()) vaporColumns.remove(key.dimension());
+                }
+            }
+        });
         smokeGrid.observeMembership((key,addedCell) -> packRules.cell("dynamicatmosphere:smoke",key,addedCell));
         materialGrids.forEach((m,g) -> g.observeMembership((key,addedCell) -> packRules.cell(m.key(),key,addedCell)));
     }
@@ -348,6 +361,11 @@ final class ForgeAtmospherePrototype {
         entity.setDeltaMovement(entity.getDeltaMovement().add(current.scale(Math.min(0.012, 0.35 - along))));
         entity.hasImpulse = true;
         if (entity instanceof ServerPlayer) entity.hurtMarked = true;
+    }
+
+    void vaporRainCandidates(ServerLevel level, int x, int z, int minY, int height, java.util.BitSet target) {
+        var index = vaporColumns.get(level.dimension());
+        if (index != null) index.collect(x, z, minY, height, target);
     }
 
     boolean vaporRainAt(ServerLevel level, BlockPos center, List<VaporRain.Rule> rules) {

@@ -28,15 +28,21 @@ public final class VaporRain {
             buf.readDouble(),buf.readDouble(),buf.readVarInt(),buf.readDouble()));
     }
 
+    public interface Candidates {
+        void collect(Level level, int cellX, int cellZ, int minBlockY, int height, BitSet target);
+    }
+
     public interface Source {
         boolean rains(Level level, BlockPos center, List<Rule> rules);
     }
 
     private static List<Rule> serverRules = List.of();
     private static List<Rule> clientRules = List.of();
+    static final int STEP = AtmosphereGridLayout.CELL_SIZE;
+    private static Candidates clientCandidates = (level, x, z, minY, height, bits) ->
+        bits.set(0, (height + STEP - 1) / STEP);
     private static Source clientSource = (level,center,rules) -> false;
     private static final ThreadLocal<WeakHashMap<Level,Columns>> CACHES = ThreadLocal.withInitial(WeakHashMap::new);
-    static final int STEP = AtmosphereGridLayout.CELL_SIZE;
 
     private static final class Columns {
         long tick = Long.MIN_VALUE;
@@ -53,6 +59,7 @@ public final class VaporRain {
 
     static List<Rule> rules() { return serverRules; }
     public static void clientRules(List<Rule> rules) { clientRules = List.copyOf(rules); }
+    public static void clientCandidates(Candidates candidates) { clientCandidates = candidates; }
     public static void clientSource(Source source) { clientSource = source; }
 
     /** Strongest eligible per-check water formation probability for the client-visible cell. */
@@ -91,12 +98,18 @@ public final class VaporRain {
         if (bits != null) return bits;
         bits = new BitSet();
         if (!rules.isEmpty() && !level.dimensionType().ultraWarm()) {
+            int minY = level.getMinBuildHeight();
+            if (level instanceof ServerLevel server) {
+                DynamicAtmosphereMod.vaporRainCandidates(server, cx, cz, minY, level.getHeight(), bits);
+            } else {
+                clientCandidates.collect(level, cx, cz, minY, level.getHeight(), bits);
+            }
             var pos = new BlockPos.MutableBlockPos();
-            for (int dy=0; dy<level.getHeight(); dy+=STEP) {
-                pos.set(cx*STEP+STEP/2,level.getMinBuildHeight()+dy+STEP/2,cz*STEP+STEP/2);
+            for (int layer = bits.nextSetBit(0); layer >= 0; layer = bits.nextSetBit(layer + 1)) {
+                pos.set(cx*STEP+STEP/2, minY+layer*STEP+STEP/2, cz*STEP+STEP/2);
                 boolean wet = level instanceof ServerLevel server
                     ? DynamicAtmosphereMod.vaporRainAt(server,pos,rules) : clientSource.rains(level,pos,rules);
-                if (wet) bits.set(dy/STEP);
+                if (!wet) bits.clear(layer);
             }
         }
         cache.data.put(key,bits);
