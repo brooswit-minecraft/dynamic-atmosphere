@@ -22,8 +22,8 @@ class AtmosphereCacheWriterTest {
         String second = disk.namespace("server", UUID.randomUUID(), "nether");
         var cell = new AtmosphereClientCache.Cell(0, 0, 0);
         var chunk = AtmosphereDiskCache.chunkOf(cell);
-        var old = List.of(new AtmosphereClientCache.Update(cell, 100, 1000));
-        var latest = List.of(new AtmosphereClientCache.Update(cell, 700, 1000));
+        var old = List.of(new AtmosphereClientCache.Update(cell, 100, 512));
+        var latest = List.of(new AtmosphereClientCache.Update(cell, 700, 512));
         try {
             writer.submit(first, Map.of(chunk, old));
             writer.submit(second, Map.of(chunk, old));
@@ -41,7 +41,7 @@ class AtmosphereCacheWriterTest {
         var cell = new AtmosphereClientCache.Cell(4, 0, 0);
         var chunk = AtmosphereDiskCache.chunkOf(cell);
         try {
-            writer.submit(namespace, Map.of(chunk, List.of(new AtmosphereClientCache.Update(cell, 300, 1000))));
+            writer.submit(namespace, Map.of(chunk, List.of(new AtmosphereClientCache.Update(cell, 300, 512))));
             writer.submit(namespace, Map.of(chunk, List.of()));
             assertEquals(List.of(), writer.load(namespace));
         } finally { writer.shutdown(); }
@@ -53,7 +53,7 @@ class AtmosphereCacheWriterTest {
         var writer = new AtmosphereCacheWriter(disk);
         String namespace = disk.namespace("server", UUID.randomUUID(), "overworld");
         var cell = new AtmosphereClientCache.Cell(0, 0, 0);
-        var update = new AtmosphereClientCache.Update(cell, 300, 1000);
+        var update = new AtmosphereClientCache.Update(cell, 300, 512);
         try {
             writer.submit(namespace, Map.of(AtmosphereDiskCache.chunkOf(cell), List.of(update)));
             assertEquals(List.of(update), writer.loadAsync(namespace).get());
@@ -66,8 +66,8 @@ class AtmosphereCacheWriterTest {
         String namespace = disk.namespace("server", UUID.randomUUID(), "overworld");
         var cell = new AtmosphereClientCache.Cell(0, 0, 0);
         var chunk = AtmosphereDiskCache.chunkOf(cell);
-        var first = List.of(new AtmosphereClientCache.Update(cell, 100, 1000));
-        var second = List.of(new AtmosphereClientCache.Update(cell, 900, 1000));
+        var first = List.of(new AtmosphereClientCache.Update(cell, 100, 512));
+        var second = List.of(new AtmosphereClientCache.Update(cell, 900, 512));
         var readyToRace = new CountDownLatch(1);
         var proceedWithFirstSave = new CountDownLatch(1);
         var bothAttemptsDone = new CountDownLatch(2);
@@ -98,7 +98,7 @@ class AtmosphereCacheWriterTest {
         String namespace = disk.namespace("server", UUID.randomUUID(), "overworld");
         var cell = new AtmosphereClientCache.Cell(0, 0, 0);
         var chunk = AtmosphereDiskCache.chunkOf(cell);
-        var update = new AtmosphereClientCache.Update(cell, 300, 1000);
+        var update = new AtmosphereClientCache.Update(cell, 300, 512);
         Path blocked = root.resolve(namespace);
         Files.write(blocked, new byte[0]); // A plain file sits where the cache directory must go.
         var firstAttemptDone = new CountDownLatch(1);

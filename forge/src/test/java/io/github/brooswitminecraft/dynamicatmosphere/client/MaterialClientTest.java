@@ -79,7 +79,7 @@ class MaterialClientTest {
             cache.restore(List.of(update(0, 500)));
             var volume = cache.lodSelection(0, 0, 0, 8).volumes().getFirst();
             assertEquals(500, volume.amount(0));
-            assertEquals(500, cache.storedAmount(update(0, 0).cell()));
+            assertEquals(250, cache.storedAmount(update(0, 0).cell()));
         }
     }
 
@@ -164,7 +164,7 @@ class MaterialClientTest {
     private static final UUID WORLD = new UUID(1, 2);
 
     private static AtmosphereClientCache.Update update(int x, int amount) {
-        return new AtmosphereClientCache.Update(new AtmosphereClientCache.Cell(x, 0, 0), amount, 1000);
+        return new AtmosphereClientCache.Update(new AtmosphereClientCache.Cell(x, 0, 0), amount / 2, 500);
     }
 
     @Test
@@ -178,10 +178,10 @@ class MaterialClientTest {
         ender.receive(WORLD, DIMENSION, true, true, scope, List.of(update(8, 700)));
         // x=8 is chunk 2 for both four-block grids, but their scopes remain independent.
         dust.receive(WORLD, DIMENSION, true, false, List.of(new AtmosphereClientCache.Chunk(2, 0)), List.of());
-        assertEquals(200, dust.cache().storedAmount(update(8, 0).cell()));
+        assertEquals(100, dust.cache().storedAmount(update(8, 0).cell()));
         dust.receive(WORLD, DIMENSION, false, true, List.of(), List.of());
         assertEquals(0, dust.cache().storedAmount(update(8, 0).cell()));
-        assertEquals(700, ender.cache().storedAmount(update(8, 0).cell()));
+        assertEquals(350, ender.cache().storedAmount(update(8, 0).cell()));
         ender.receive(WORLD, DIMENSION, true, true, List.of(new AtmosphereClientCache.Chunk(2, 0)), List.of());
         assertEquals(0, ender.cache().storedAmount(update(8, 0).cell()));
     }
@@ -192,7 +192,7 @@ class MaterialClientTest {
             var session = new MaterialClientSession(material);
             session.world(DIMENSION);
             session.receive(WORLD, DIMENSION, true, true, List.of(new AtmosphereClientCache.Chunk(-1, 0)), List.of(update(-1, 400)));
-            assertEquals(400, session.cache().storedAmount(update(-1, 0).cell()));
+            assertEquals(200, session.cache().storedAmount(update(-1, 0).cell()));
             session.receive(WORLD, DIMENSION, false, false, List.of(), List.of(update(-1, 0)));
             for (int i = 0; i < 10; i++) session.cache().advance();
             assertEquals(0, session.cache().size());
@@ -205,12 +205,12 @@ class MaterialClientTest {
             var session = new MaterialClientSession(material);
             session.receive(WORLD, DIMENSION, true, true, List.of(new AtmosphereClientCache.Chunk(0, 0)), List.of(update(0, 200)));
             session.world(DIMENSION);
-            assertEquals(200, session.cache().storedAmount(update(0, 0).cell()));
+            assertEquals(100, session.cache().storedAmount(update(0, 0).cell()));
             session.receive(new UUID(3, 4), DIMENSION, false, false, List.of(), List.of(update(0, 900)));
-            assertEquals(200, session.cache().storedAmount(update(0, 0).cell()));
+            assertEquals(100, session.cache().storedAmount(update(0, 0).cell()));
             session.receive(new UUID(3, 4), DIMENSION, true, true,
                 List.of(new AtmosphereClientCache.Chunk(0, 0)), List.of(update(0, 300)));
-            assertEquals(300, session.cache().storedAmount(update(0, 0).cell()));
+            assertEquals(150, session.cache().storedAmount(update(0, 0).cell()));
             session.world("minecraft:the_end");
             assertEquals(0, session.cache().size());
             session.clear();
@@ -328,7 +328,7 @@ class MaterialClientTest {
         for (var material : AtmosphereRenderMaterial.values()) {
             sessions.get(material).receive(WORLD, DIMENSION, false, false, List.of(), List.of(update(0, 0)));
             for (var other : AtmosphereRenderMaterial.values()) {
-                int expected = other.ordinal() <= material.ordinal() ? 0 : 100 + other.ordinal();
+                int expected = other.ordinal() <= material.ordinal() ? 0 : (100 + other.ordinal()) / 2;
                 assertEquals(expected, sessions.get(other).cache().storedAmount(update(0, 0).cell()));
             }
         }
@@ -380,7 +380,7 @@ class MaterialClientTest {
                 List.of(update(-cellsPerChunk, 100), update(-cellsPerChunk - 1, 200)));
             session.receive(WORLD, DIMENSION, true, true, List.of(new AtmosphereClientCache.Chunk(-1, 0)), List.of());
             assertEquals(0, session.cache().storedAmount(update(-cellsPerChunk, 0).cell()));
-            assertEquals(200, session.cache().storedAmount(update(-cellsPerChunk - 1, 0).cell()));
+            assertEquals(100, session.cache().storedAmount(update(-cellsPerChunk - 1, 0).cell()));
         }
     }
 

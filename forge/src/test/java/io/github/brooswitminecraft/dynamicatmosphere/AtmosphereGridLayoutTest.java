@@ -9,13 +9,21 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class AtmosphereGridLayoutTest {
 
     @Test
+    void migratesLegacyAmountsAndPreservesCoordinatesAndPressure() {
+        int[] old = {-1, 0, 2, 1, 1, 2, 3, 500, 1, 2, 4, 2000};
+        org.junit.jupiter.api.Assertions.assertArrayEquals(new int[]{-1, 0, 2, 1, 1, 2, 3, 256, 1, 2, 4, 1024},
+            AtmosphereGridLayout.fromThousandUnitCells(old));
+        assertEquals(2000, old[11]);
+    }
+
+    @Test
     void capacityScalesWithVacantBlockCount() {
         assertEquals(0, AtmosphereGridLayout.capacityForAirBlocks(0));
-        assertEquals(250, AtmosphereGridLayout.capacityForAirBlocks(16));
-        assertEquals(500, AtmosphereGridLayout.capacityForAirBlocks(32));
-        assertEquals(1000, AtmosphereGridLayout.capacityForAirBlocks(64));
+        assertEquals(128, AtmosphereGridLayout.capacityForAirBlocks(16));
+        assertEquals(256, AtmosphereGridLayout.capacityForAirBlocks(32));
+        assertEquals(512, AtmosphereGridLayout.capacityForAirBlocks(64));
         assertEquals(0, AtmosphereGridLayout.capacityForAirBlocks(-1));
-        assertEquals(1000, AtmosphereGridLayout.capacityForAirBlocks(65));
+        assertEquals(512, AtmosphereGridLayout.capacityForAirBlocks(65));
     }
 
     @Test

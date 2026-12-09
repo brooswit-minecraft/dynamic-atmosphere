@@ -15,7 +15,7 @@ class SmokeGridPayloadTest {
         UUID world = UUID.randomUUID();
         var payload = new SmokeGridPayload(ResourceLocation.withDefaultNamespace("overworld"), world,
             true, true, List.of(new SmokeGridPayload.Chunk(0, 0)),
-            List.of(new SmokeGridPayload.Cell(0, 8, 0, 40, 998)));
+            List.of(new SmokeGridPayload.Cell(0, 8, 0, 40, 510)));
 
         assertEquals(world, payload.worldId());
         assertEquals(40, payload.cells().getFirst().amount());
@@ -24,8 +24,8 @@ class SmokeGridPayloadTest {
     @Test
     void rejectsAmountsOutsideWireBounds() {
         assertThrows(IllegalArgumentException.class,
-            () -> new SmokeGridPayload.Cell(0, 0, 0, -1, 1000));
+            () -> new SmokeGridPayload.Cell(0, 0, 0, -1, 512));
         assertThrows(IllegalArgumentException.class,
-            () -> new SmokeGridPayload.Cell(0, 0, 0, 1, 1001));
+            () -> new SmokeGridPayload.Cell(0, 0, 0, 1, 513));
     }
 }

@@ -44,21 +44,21 @@ class AtmospherePackTest {
                 .findFirst().orElseThrow();
             assertEquals(AtmospherePack.SeedPlacement.ABOVE_AIR, sandDust.placement());
             assertEquals(0.12, sandDust.chance());
-            assertEquals(48, sandDust.amount());
+            assertEquals(25, sandDust.amount());
             assertEquals(EnumSet.allOf(AtmospherePack.Family.class), snapshot.rules().stream()
                 .map(AtmospherePack.Rule::family).collect(java.util.stream.Collectors.toSet()));
             var wear = snapshot.recurring().stream().filter(r -> r.kinetics() != null).findFirst().orElseThrow();
             assertEquals(300, wear.interval());
-            assertEquals(.25, wear.kinetics().yield(32, 0, 100));
-            assertEquals(1.125, wear.kinetics().yield(-32, 50, 100));
-            assertEquals(2, wear.kinetics().yield(32, 100, 100));
+            assertEquals(0.128, wear.kinetics().yield(32, 0, 100));
+            assertEquals(0.576, wear.kinetics().yield(-32, 50, 100));
+            assertEquals(1.024, wear.kinetics().yield(32, 100, 100));
             assertEquals(0, wear.kinetics().yield(0, 100, 100));
             var burning = snapshot.recurring().stream().filter(r -> r.blocks().contains(
                 net.minecraft.world.level.block.Blocks.FURNACE)).findFirst().orElseThrow();
             var furnace = net.minecraft.world.level.block.Blocks.FURNACE.defaultBlockState();
             assertFalse(burning.matches(furnace));
             assertTrue(burning.matches(furnace.setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.LIT, true)));
-            assertEquals(20, burning.amount());
+            assertEquals(10, burning.amount());
             var depositionRules = snapshot.rules().stream()
                 .filter(r -> r.family() == AtmospherePack.Family.ATMOSPHERE_TO_BLOCK)
                 .collect(java.util.stream.Collectors.toMap(r -> r.id().getPath(), AtmospherePack.Rule::deposition));
@@ -136,7 +136,7 @@ class AtmospherePackTest {
                 .findFirst().orElseThrow();
             assertEquals("dynamicatmosphere:ash_layer", ash.target().toString());
             assertEquals(AtmospherePack.Family.ATMOSPHERE_TO_BLOCK, ash.family());
-            assertEquals(24, ash.cost());
+            assertEquals(12, ash.cost());
             var cold = snapshot.rules().stream().filter(r -> r.id().getPath().equals("cold_water")).findFirst().orElseThrow();
             var flow = snapshot.rules().stream().filter(r -> r.trigger().equals("fluid_flow")).findFirst().orElseThrow();
             assertEquals(1, flow.exchange().units());

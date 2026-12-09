@@ -60,7 +60,7 @@ class ExhaustGameplayTest {
     void inactiveCellNeverInvokesTheTargetsSupplierOrConsume() {
         var supplierCalls = new int[1];
         var consumeCalls = new int[1];
-        int damaged = ExhaustGameplay.runTurn(Optional.of(new AtmosphereMaterialState(0, 1000)), CONFIG, SOURCE,
+        int damaged = ExhaustGameplay.runTurn(Optional.of(new AtmosphereMaterialState(0, 500)), CONFIG, SOURCE,
             () -> { supplierCalls[0]++; return List.<FakeTarget>of(); },
             t -> t.uuid, t -> t.alive, t -> t.sameLevel, t -> t.eyeBlockPos, (t, dmg) -> t.hurtResult,
             cost -> { consumeCalls[0]++; return true; });
@@ -79,7 +79,7 @@ class ExhaustGameplayTest {
     @Test
     void activeCellInvokesTheTargetsSupplierExactlyOnce() {
         var supplierCalls = new int[1];
-        ExhaustGameplay.runTurn(Optional.of(new AtmosphereMaterialState(1000, 1000)), CONFIG, SOURCE,
+        ExhaustGameplay.runTurn(Optional.of(new AtmosphereMaterialState(500, 500)), CONFIG, SOURCE,
             () -> { supplierCalls[0]++; return List.<FakeTarget>of(); },
             t -> t.uuid, t -> t.alive, t -> t.sameLevel, t -> t.eyeBlockPos, (t, dmg) -> t.hurtResult,
             cost -> true);
@@ -132,14 +132,14 @@ class ExhaustGameplayTest {
     void consumeIsCalledOnceWithTheComputedCostOnlyWhenSomethingWasDamagedAndARefusalGrantsNoDamage() {
         var target = new FakeTarget(UUID.randomUUID(), true, true, SOURCE, true);
         var consumeCalls = new ArrayList<Integer>();
-        int damaged = ExhaustGameplay.runTurn(Optional.of(new AtmosphereMaterialState(1000, 1000)), CONFIG, SOURCE,
+        int damaged = ExhaustGameplay.runTurn(Optional.of(new AtmosphereMaterialState(500, 500)), CONFIG, SOURCE,
             () -> List.of(target), t -> t.uuid, t -> t.alive, t -> t.sameLevel, t -> t.eyeBlockPos,
             (t, dmg) -> t.hurtResult, cost -> { consumeCalls.add(cost); return true; });
         assertEquals(1, damaged);
-        assertEquals(List.of(500), consumeCalls, "exactly one charge, for the computed suffocation cost");
+        assertEquals(List.of(250), consumeCalls, "exactly one charge, for the computed suffocation cost");
 
         var secondTarget = new FakeTarget(UUID.randomUUID(), true, true, SOURCE, true);
-        int refused = ExhaustGameplay.runTurn(Optional.of(new AtmosphereMaterialState(1000, 1000)), CONFIG, SOURCE,
+        int refused = ExhaustGameplay.runTurn(Optional.of(new AtmosphereMaterialState(500, 500)), CONFIG, SOURCE,
             () -> List.of(secondTarget), t -> t.uuid, t -> t.alive, t -> t.sameLevel, t -> t.eyeBlockPos,
             (t, dmg) -> t.hurtResult, cost -> false);
         assertEquals(0, refused, "a refused charge must not report any damage despite a successful hurt()");
@@ -149,7 +149,7 @@ class ExhaustGameplayTest {
     void noDamageMeansConsumeIsNeverCalled() {
         var consumeCalls = new int[1];
         var deadOnly = new FakeTarget(UUID.randomUUID(), false, true, SOURCE, true);
-        int damaged = ExhaustGameplay.runTurn(Optional.of(new AtmosphereMaterialState(1000, 1000)), CONFIG, SOURCE,
+        int damaged = ExhaustGameplay.runTurn(Optional.of(new AtmosphereMaterialState(500, 500)), CONFIG, SOURCE,
             () -> List.of(deadOnly), t -> t.uuid, t -> t.alive, t -> t.sameLevel, t -> t.eyeBlockPos,
             (t, dmg) -> t.hurtResult, cost -> { consumeCalls[0]++; return true; });
         assertEquals(0, damaged);

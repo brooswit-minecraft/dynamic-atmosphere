@@ -10,7 +10,7 @@ class SmokeClientTest {
     private static final String DIMENSION = "minecraft:overworld";
 
     private static AtmosphereClientCache.Update update(int x, int amount) {
-        return new AtmosphereClientCache.Update(new AtmosphereClientCache.Cell(x, 0, 0), amount, 1000);
+        return new AtmosphereClientCache.Update(new AtmosphereClientCache.Cell(x, 0, 0), amount / 2, 500);
     }
 
     @Test
@@ -22,7 +22,7 @@ class SmokeClientTest {
         smoke.receive(WORLD, DIMENSION, false, true, List.of(new AtmosphereClientCache.Chunk(1, 0)), List.of(update(4, 200)));
         assertEquals(2, smoke.cache().size());
         smoke.receive(WORLD, DIMENSION, true, true, List.of(new AtmosphereClientCache.Chunk(1, 0)), List.of());
-        assertEquals(100, smoke.cache().storedAmount(update(0, 0).cell()));
+        assertEquals(50, smoke.cache().storedAmount(update(0, 0).cell()));
         assertEquals(0, smoke.cache().storedAmount(update(4, 0).cell()));
     }
 
@@ -45,12 +45,12 @@ class SmokeClientTest {
         var smoke = new SmokeClientSession();
         smoke.receive(WORLD, DIMENSION, true, true, List.of(new AtmosphereClientCache.Chunk(0, 0)), List.of(update(0, 100)));
         smoke.world(DIMENSION);
-        assertEquals(100, smoke.cache().storedAmount(update(0, 0).cell()));
+        assertEquals(50, smoke.cache().storedAmount(update(0, 0).cell()));
         smoke.receive(new UUID(3, 4), DIMENSION, false, false, List.of(), List.of(update(0, 900)));
         smoke.receive(WORLD, "minecraft:the_nether", true, true, List.of(new AtmosphereClientCache.Chunk(0, 0)), List.of(update(0, 900)));
-        assertEquals(100, smoke.cache().storedAmount(update(0, 0).cell()));
+        assertEquals(50, smoke.cache().storedAmount(update(0, 0).cell()));
         smoke.receive(new UUID(3, 4), DIMENSION, true, true, List.of(new AtmosphereClientCache.Chunk(0, 0)), List.of(update(0, 200)));
-        assertEquals(200, smoke.cache().storedAmount(update(0, 0).cell()));
+        assertEquals(100, smoke.cache().storedAmount(update(0, 0).cell()));
         smoke.clear();
         smoke.world(DIMENSION);
         smoke.receive(WORLD, DIMENSION, false, false, List.of(), List.of(update(0, 900)));

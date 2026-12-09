@@ -21,19 +21,19 @@ class AtmosphereGridTest {
         var sources = List.of(key(1, 0, 0), key(-1, 0, 0), key(0, 0, 1), key(0, 0, -1));
         var forward = new AtmosphereGrid<String>();
         var reverse = new AtmosphereGrid<String>();
-        for (var source : sources) forward.set(source, 600, 1, 1000);
-        for (var source : sources.reversed()) reverse.set(source, 600, 1, 1000);
+        for (var source : sources) forward.set(source, 300, 1, 512);
+        for (var source : sources.reversed()) reverse.set(source, 300, 1, 512);
         long due = AtmosphereGridLayout.nextSimulationTick(1);
-        forward.spread(due, ignored -> 1000);
-        reverse.spread(due, ignored -> 1000);
+        forward.spread(due, ignored -> 512);
+        reverse.spread(due, ignored -> 512);
         assertEquals(amounts(forward), amounts(reverse));
         for (var cell : forward.cells()) {
             var pos = cell.key();
             assertEquals(cell.amount(), amount(forward, key(pos.z(), pos.y(), pos.x())));
             assertEquals(cell.amount(), amount(forward, key(-pos.x(), pos.y(), pos.z())));
         }
-        assertEquals(2400, total(forward));
-        assertEquals(2400, total(reverse));
+        assertEquals(1200, total(forward));
+        assertEquals(1200, total(reverse));
     }
 
     @Test
@@ -42,12 +42,12 @@ class AtmosphereGridTest {
         var center = key(0, 0, 0);
         var sources = List.of(key(1, 0, 0), key(-1, 0, 0), key(0, 1, 0), key(0, -1, 0),
             key(0, 0, 1), key(0, 0, -1));
-        for (var source : sources) grid.set(source, 1000, 1, 1000);
+        for (var source : sources) grid.set(source, 512, 1, 512);
         var result = grid.spread(AtmosphereGridLayout.nextSimulationTick(1),
-            cell -> cell.equals(center) ? 100 : sources.contains(cell) ? 1000 : 0);
+            cell -> cell.equals(center) ? 100 : sources.contains(cell) ? 512 : 0);
         assertEquals(96, amount(grid, center));
-        for (var source : sources) assertEquals(984, amount(grid, source));
-        assertEquals(6000, total(grid));
+        for (var source : sources) assertEquals(496, amount(grid, source));
+        assertEquals(3072, total(grid));
         assertEquals(0, result.overflowMoved());
         assertTrue(grid.cells().stream().allMatch(cell -> cell.amount() <= cell.capacity()));
     }
@@ -58,19 +58,19 @@ class AtmosphereGridTest {
         var source = key(0, 0, 0);
         var east = key(1, 0, 0);
         var farEast = key(2, 0, 0);
-        grid.set(source, 3000, 1, 1000);
+        grid.set(source, 1536, 1, 512);
         long due = AtmosphereGridLayout.nextSimulationTick(1);
-        var result = grid.spread(due, capacities(Map.of(source, 1000, east, 1000, farEast, 1000)),
+        var result = grid.spread(due, capacities(Map.of(source, 512, east, 512, farEast, 512)),
             cell -> { }, cell -> true, (from, to) -> true, cell -> {
-                assertEquals(1000, amount(grid, farEast));
-                assertEquals(3000, total(grid));
+                assertEquals(512, amount(grid, farEast));
+                assertEquals(1536, total(grid));
             });
-        assertEquals(1000, result.overflowMoved());
+        assertEquals(512, result.overflowMoved());
 
         var bounded = new AtmosphereGrid<String>();
-        for (int i = 0; i < 130; i++) bounded.set(key(i * 3, 0, 0), 100, 1, 1000);
+        for (int i = 0; i < 130; i++) bounded.set(key(i * 3, 0, 0), 100, 1, 512);
         var calls = new ArrayList<AtmosphereGrid.CellKey<String>>();
-        ToIntFunction<AtmosphereGrid.CellKey<String>> capacity = cell -> cell.x() % 3 == 0 ? 1000 : 0;
+        ToIntFunction<AtmosphereGrid.CellKey<String>> capacity = cell -> cell.x() % 3 == 0 ? 512 : 0;
         var first = bounded.spread(due, capacity, cell -> { }, cell -> true, (from, to) -> true, calls::add);
         assertEquals(128, calls.size());
         assertTrue(first.workRemaining());
@@ -84,17 +84,17 @@ class AtmosphereGridTest {
     void limitedSourceSpreadsSymmetricallyAcrossHorizontalAxes() {
         var grid = new AtmosphereGrid<String>();
         long due = AtmosphereGridLayout.nextSimulationTick(1);
-        grid.set(key(0, 0, 0), 600, 1, 1000);
-        grid.set(key(0, 1, 0), 600, due, 1000);
+        grid.set(key(0, 0, 0), 300, 1, 512);
+        grid.set(key(0, 1, 0), 300, due, 512);
 
-        grid.spread(due, ignored -> 1000);
+        grid.spread(due, ignored -> 512);
 
         int east = amount(grid, key(1, 0, 0));
         assertTrue(east > 0);
         assertEquals(east, amount(grid, key(-1, 0, 0)));
         assertEquals(east, amount(grid, key(0, 0, 1)));
         assertEquals(east, amount(grid, key(0, 0, -1)));
-        assertEquals(1200, total(grid));
+        assertEquals(600, total(grid));
         assertTrue(grid.cells().stream().allMatch(cell -> cell.amount() <= cell.capacity()));
     }
 
@@ -104,9 +104,9 @@ class AtmosphereGridTest {
         var source = key(0, 0, 0);
         var east = key(1, 0, 0);
         long due = AtmosphereGridLayout.nextSimulationTick(1);
-        grid.set(source, 600, 1, 1000);
+        grid.set(source, 600, 1, 512);
         var calls = new ArrayList<String>();
-        var capacity = capacities(Map.of(source, 1000, east, 1000));
+        var capacity = capacities(Map.of(source, 512, east, 512));
         var result = grid.spread(due, capacity, cell -> calls.add("before"), cell -> true,
             (from, to) -> true, cell -> {
                 calls.add("after");
@@ -127,20 +127,20 @@ class AtmosphereGridTest {
         var grid = new AtmosphereGrid<String>();
         var source = key(0, 0, 0);
         var east = key(1, 0, 0);
-        var skipped = key(10, 0, 0);
+        var skipped = key(5, 0, 0);
         long due = AtmosphereGridLayout.nextSimulationTick(1);
-        grid.set(source, 10, 1, 1000);
-        grid.set(east, 20, due, 1000);
-        grid.set(skipped, 100, 1, 1000);
+        grid.set(source, 5, 1, 512);
+        grid.set(east, 20, due, 512);
+        grid.set(skipped, 100, 1, 512);
         var calls = new ArrayList<AtmosphereGrid.CellKey<String>>();
-        grid.spread(due, capacities(Map.of(source, 1000, east, 1000, skipped, 1000)),
+        grid.spread(due, capacities(Map.of(source, 512, east, 512, skipped, 512)),
             cell -> { }, cell -> !cell.equals(skipped), (from, to) -> true, cell -> {
                 calls.add(cell);
                 assertNull(grid.get(source));
-                assertEquals(30, amount(grid, east));
+                assertEquals(25, amount(grid, east));
             });
         assertEquals(List.of(source), calls);
-        assertEquals(130, total(grid));
+        assertEquals(125, total(grid));
     }
 
     @Test
@@ -148,17 +148,17 @@ class AtmosphereGridTest {
         var grid = new AtmosphereGrid<String>();
         var source = key(0, 0, 0);
         var east = key(1, 0, 0);
-        grid.set(source, 600, 1, 1000);
-        var cap = capacities(Map.of(source, 1000, east, 1000));
+        grid.set(source, 600, 1, 512);
+        var cap = capacities(Map.of(source, 512, east, 512));
         var calls = new ArrayList<Long>();
         for (long tick : new long[] {200, 200, 399, 400}) {
             grid.spread(tick, cap, cell -> {
                     if (!cell.equals(source)) return;
                     calls.add(tick);
                     int moved = AtmosphereFanTransport.movableAmount(128, amount(grid, source),
-                        amount(grid, east), 1000, true);
-                    grid.set(east, amount(grid, east) + moved, tick, 1000);
-                    grid.set(source, amount(grid, source) - moved, tick, 1000);
+                        amount(grid, east), 512, true);
+                    grid.set(east, amount(grid, east) + moved, tick, 512);
+                    grid.set(source, amount(grid, source) - moved, tick, 512);
                 }, cell -> false, (from, to) -> true);
         }
         assertTrue(calls.isEmpty());
@@ -172,15 +172,15 @@ class AtmosphereGridTest {
         var grid = new AtmosphereGrid<String>();
         var source = key(0, 0, 0);
         var east = key(1, 0, 0);
-        grid.set(source, 600, 1, 1000);
+        grid.set(source, 600, 1, 512);
         var calls = new ArrayList<AtmosphereGrid.CellKey<String>>();
-        grid.spread(200, capacities(Map.of(source, 1000, east, 1000)), cell -> {
+        grid.spread(200, capacities(Map.of(source, 512, east, 512)), cell -> {
             calls.add(cell);
             int moved = AtmosphereFanTransport.movableAmount(128, amount(grid, source),
-                amount(grid, east), 1000, true);
+                amount(grid, east), 512, true);
             assertEquals(128, moved);
-            grid.set(source, amount(grid, source) - moved, 200, 1000);
-            grid.set(east, amount(grid, east) + moved, 200, 1000);
+            grid.set(source, amount(grid, source) - moved, 200, 512);
+            grid.set(east, amount(grid, east) + moved, 200, 512);
             assertEquals(128, amount(grid, east));
         }, cell -> true, (from, to) -> true);
         assertEquals(List.of(source), calls);
@@ -193,7 +193,7 @@ class AtmosphereGridTest {
     void skippedSourceWaitsForNextNormalTurnWithoutDoingSimulationWork() {
         AtmosphereGrid<String> grid = new AtmosphereGrid<>();
         var source = key(0, 0, 0);
-        grid.set(source, 500, 1, 1000);
+        grid.set(source, 500, 1, 512);
         long due = AtmosphereGridLayout.nextSimulationTick(1);
         var called = new ArrayList<AtmosphereGrid.CellKey<String>>();
         var result = grid.spread(due, cell -> {
@@ -203,9 +203,9 @@ class AtmosphereGridTest {
         assertEquals(500, amount(grid, source));
         assertTrue(called.isEmpty());
         assertFalse(result.workRemaining());
-        assertEquals(0, grid.spread(due, capacities(Map.of(source, 1000)), called::add).sourcesProcessed());
+        assertEquals(0, grid.spread(due, capacities(Map.of(source, 512)), called::add).sourcesProcessed());
         assertEquals(1, grid.spread(AtmosphereGridLayout.nextSimulationTick(due),
-            capacities(Map.of(source, 1000)), called::add).sourcesProcessed());
+            capacities(Map.of(source, 512)), called::add).sourcesProcessed());
         assertEquals(List.of(source), called);
     }
 
@@ -213,14 +213,14 @@ class AtmosphereGridTest {
     void beforeSpreadCallbackRunsOnlyWhenSourceIsDueAndBeforeMaterialIsRead() {
         AtmosphereGrid<String> grid = new AtmosphereGrid<>();
         var source = key(0, 0, 0);
-        grid.set(source, 500, 1, 1000);
+        grid.set(source, 500, 1, 512);
         long due = AtmosphereGridLayout.nextSimulationTick(1);
         var called = new ArrayList<AtmosphereGrid.CellKey<String>>();
         java.util.function.Consumer<AtmosphereGrid.CellKey<String>> callback = cell -> {
             called.add(cell);
-            grid.set(cell, grid.get(cell).amount() - 100, due, 1000);
+            grid.set(cell, grid.get(cell).amount() - 100, due, 512);
         };
-        var capacityAt = capacities(Map.of(source, 1000));
+        var capacityAt = capacities(Map.of(source, 512));
 
         assertEquals(0, grid.spread(due - 1, capacityAt, callback).sourcesProcessed());
         assertTrue(called.isEmpty());
@@ -238,11 +238,11 @@ class AtmosphereGridTest {
         for (int x = 0; x < 130; x++) {
             var source = key(x * 3, 0, 0);
             expected.add(source);
-            grid.set(source, 1, 1, 1000);
+            grid.set(source, 1, 1, 512);
         }
         long due = AtmosphereGridLayout.nextSimulationTick(1);
         var called = new ArrayList<AtmosphereGrid.CellKey<String>>();
-        ToIntFunction<AtmosphereGrid.CellKey<String>> capacityAt = cell -> cell.x() % 3 == 0 ? 1000 : 0;
+        ToIntFunction<AtmosphereGrid.CellKey<String>> capacityAt = cell -> cell.x() % 3 == 0 ? 512 : 0;
 
         var first = grid.spread(due, capacityAt, called::add);
         assertEquals(128, first.sourcesProcessed());
@@ -262,16 +262,16 @@ class AtmosphereGridTest {
         AtmosphereGrid<String> grid = new AtmosphereGrid<>();
         var source = key(0, 0, 0);
         var removedBeforeDue = key(10, 0, 0);
-        grid.set(source, 1, 1, 1000);
-        grid.set(removedBeforeDue, 1, 1, 1000);
+        grid.set(source, 1, 1, 512);
+        grid.set(removedBeforeDue, 1, 1, 512);
         grid.remove(removedBeforeDue);
         grid.drainDirtyKeys();
         long due = AtmosphereGridLayout.nextSimulationTick(1);
         var called = new ArrayList<AtmosphereGrid.CellKey<String>>();
 
-        var result = grid.spread(due, ignored -> 1000, cell -> {
+        var result = grid.spread(due, ignored -> 512, cell -> {
             called.add(cell);
-            grid.set(cell, 0, due, 1000);
+            grid.set(cell, 0, due, 512);
         });
         assertEquals(List.of(source), called);
         assertEquals(1, result.sourcesProcessed());
@@ -280,7 +280,7 @@ class AtmosphereGridTest {
         assertNull(grid.get(source));
         assertEquals(0, grid.size());
         assertEquals(Set.of(source), grid.drainDirtyKeys());
-        assertEquals(0, grid.spread(AtmosphereGridLayout.nextSimulationTick(due), ignored -> 1000, called::add).sourcesProcessed());
+        assertEquals(0, grid.spread(AtmosphereGridLayout.nextSimulationTick(due), ignored -> 512, called::add).sourcesProcessed());
         assertEquals(List.of(source), called);
     }
 
@@ -309,16 +309,16 @@ class AtmosphereGridTest {
         AtmosphereGrid<String> grid = new AtmosphereGrid<>();
         AtmosphereGrid.CellKey<String> full = key(0, 0, 0);
         AtmosphereGrid.CellKey<String> half = key(1, 0, 0);
-        grid.set(full, 750, 1, 1000);
+        grid.set(full, 384, 1, 512);
 
         long due = AtmosphereGridLayout.nextSimulationTick(1);
-        assertEquals(0, grid.spread(due - 1, ignored -> 1000).sourcesProcessed());
-        AtmosphereGrid.SpreadResult<String> result = grid.spread(due, capacities(Map.of(full, 1000, half, 500)));
+        assertEquals(0, grid.spread(due - 1, ignored -> 512).sourcesProcessed());
+        AtmosphereGrid.SpreadResult<String> result = grid.spread(due, capacities(Map.of(full, 512, half, 256)));
 
-        assertEquals(250, result.moved());
-        assertEquals(500, amount(grid, full));
-        assertEquals(250, amount(grid, half));
-        assertEquals(750, total(grid));
+        assertEquals(128, result.moved());
+        assertEquals(256, amount(grid, full));
+        assertEquals(128, amount(grid, half));
+        assertEquals(384, total(grid));
     }
 
     /**
@@ -340,30 +340,30 @@ class AtmosphereGridTest {
         AtmosphereGrid.CellKey<String> nestedFull = key(10, 0, 0);
         AtmosphereGrid.CellKey<String> nestedHalf = key(11, 0, 0);
         long tick = 0;
-        grid.set(outerFull, 750, tick, 1000);
+        grid.set(outerFull, 384, tick, 512);
 
         boolean[] nestedTriggered = {false};
         ToIntFunction<AtmosphereGrid.CellKey<String>> capacityAt = k -> {
             if (!nestedTriggered[0] && k.equals(outerFull)) {
                 nestedTriggered[0] = true;
-                grid.set(nestedFull, 750, tick, 1000);
-                var nestedResult = grid.spread(tick, capacities(Map.of(nestedFull, 1000, nestedHalf, 500)));
+                grid.set(nestedFull, 384, tick, 512);
+                var nestedResult = grid.spread(tick, capacities(Map.of(nestedFull, 512, nestedHalf, 256)));
                 assertEquals(1, nestedResult.sourcesProcessed(), "the nested call must process exactly its own source");
-                assertEquals(250, nestedResult.moved());
-                assertEquals(500, amount(grid, nestedFull));
-                assertEquals(250, amount(grid, nestedHalf));
+                assertEquals(128, nestedResult.moved());
+                assertEquals(256, amount(grid, nestedFull));
+                assertEquals(128, amount(grid, nestedHalf));
             }
-            return Map.of(outerFull, 1000, outerHalf, 500).getOrDefault(k, 0);
+            return Map.of(outerFull, 512, outerHalf, 256).getOrDefault(k, 0);
         };
 
         var outerResult = grid.spread(tick, capacityAt);
 
         assertTrue(nestedTriggered[0], "the nested spread must actually have run");
         assertEquals(1, outerResult.sourcesProcessed(), "the outer call must still process exactly its own source");
-        assertEquals(250, outerResult.moved());
-        assertEquals(500, amount(grid, outerFull), "the outer call's own result must not be corrupted by the nested one");
-        assertEquals(250, amount(grid, outerHalf));
-        assertEquals(1500, total(grid), "both pairs' material (750 + 750) must be fully conserved");
+        assertEquals(128, outerResult.moved());
+        assertEquals(256, amount(grid, outerFull), "the outer call's own result must not be corrupted by the nested one");
+        assertEquals(128, amount(grid, outerHalf));
+        assertEquals(768, total(grid), "both pairs' material (384 + 384) must be fully conserved");
     }
 
     @Test
@@ -371,7 +371,7 @@ class AtmosphereGridTest {
         AtmosphereGrid<String> grid = new AtmosphereGrid<>();
         long inserted = AtmosphereGridLayout.nextSimulationTick(0);
         long due = AtmosphereGridLayout.nextSimulationTick(inserted);
-        grid.set(key(0, 0, 0), 40, inserted, 1000);
+        grid.set(key(0, 0, 0), 40, inserted, 512);
 
         assertEquals(0, grid.spread(inserted, ignored -> 0).sourcesProcessed());
         assertEquals(0, grid.spread(due - 1, ignored -> 0).sourcesProcessed());
@@ -382,7 +382,7 @@ class AtmosphereGridTest {
     void separateMaterialGridCanUseItsOwnSimulationCadence() {
         AtmosphereGrid<String> independent = new AtmosphereGrid<>(tick -> tick + 7);
         AtmosphereGrid.CellKey<String> source = key(0, 0, 0);
-        independent.set(source, 40, 10, 1000);
+        independent.set(source, 40, 10, 512);
 
         assertEquals(0, independent.spread(16, ignored -> 0).sourcesProcessed());
         assertEquals(1, independent.spread(17, ignored -> 0).sourcesProcessed());
@@ -393,10 +393,10 @@ class AtmosphereGridTest {
         AtmosphereGrid<String> grid = new AtmosphereGrid<>();
         AtmosphereGrid.CellKey<String> west = key(-1, 0, 0);
         AtmosphereGrid.CellKey<String> center = key(0, 0, 0);
-        grid.set(west, 700, 1, 1000);
-        grid.set(center, 1, 1, 1000);
+        grid.set(west, 700, 1, 512);
+        grid.set(center, 1, 1, 512);
 
-        grid.spread(AtmosphereGridLayout.nextSimulationTick(1), ignored -> 1000);
+        grid.spread(AtmosphereGridLayout.nextSimulationTick(1), ignored -> 512);
 
         assertFalse(amounts(grid).containsKey(key(2, 0, 0)));
         assertEquals(701, total(grid));
@@ -408,9 +408,9 @@ class AtmosphereGridTest {
         AtmosphereGrid.CellKey<String> source = key(0, 0, 0);
         AtmosphereGrid.CellKey<String> east = key(1, 0, 0);
         AtmosphereGrid.CellKey<String> west = key(-1, 0, 0);
-        grid.set(source, 10, 1, 1000);
+        grid.set(source, 10, 1, 512);
 
-        grid.spread(AtmosphereGridLayout.nextSimulationTick(1), capacities(Map.of(source, 1000, east, 1000, west, 1000)));
+        grid.spread(AtmosphereGridLayout.nextSimulationTick(1), capacities(Map.of(source, 512, east, 512, west, 512)));
 
         assertEquals(4, amount(grid, source));
         assertEquals(3, amount(grid, east));
@@ -422,11 +422,11 @@ class AtmosphereGridTest {
     void dueWorkIsLimitedToOneHundredTwentyEightSourcesPerCall() {
         AtmosphereGrid<String> grid = new AtmosphereGrid<>();
         for (int x = 0; x < 130; x++) {
-            grid.set(key(x * 3, 0, 0), 1, 1, 1000);
+            grid.set(key(x * 3, 0, 0), 1, 1, 512);
         }
 
-        AtmosphereGrid.SpreadResult<String> first = grid.spread(AtmosphereGridLayout.nextSimulationTick(1), key -> key.x() % 3 == 0 ? 1000 : 0);
-        AtmosphereGrid.SpreadResult<String> second = grid.spread(AtmosphereGridLayout.nextSimulationTick(1), key -> key.x() % 3 == 0 ? 1000 : 0);
+        AtmosphereGrid.SpreadResult<String> first = grid.spread(AtmosphereGridLayout.nextSimulationTick(1), key -> key.x() % 3 == 0 ? 512 : 0);
+        AtmosphereGrid.SpreadResult<String> second = grid.spread(AtmosphereGridLayout.nextSimulationTick(1), key -> key.x() % 3 == 0 ? 512 : 0);
 
         assertEquals(128, first.sourcesProcessed());
         assertTrue(first.workRemaining());
@@ -439,7 +439,7 @@ class AtmosphereGridTest {
     void loadedGridHasNoFixedGlobalCellCap() {
         AtmosphereGrid<String> grid = new AtmosphereGrid<>();
         for (int x = 0; x < 1_100; x++) {
-            assertTrue(grid.set(key(x, 0, 0), 1, 1, 1000));
+            assertTrue(grid.set(key(x, 0, 0), 1, 1, 512));
         }
         assertEquals(1_100, grid.size());
     }
@@ -449,12 +449,12 @@ class AtmosphereGridTest {
         AtmosphereGrid<String> grid = new AtmosphereGrid<>();
         AtmosphereGrid.CellKey<String> source = key(0, 0, 0);
         AtmosphereGrid.CellKey<String> room = key(600, 0, 0);
-        grid.set(source, 1001, 1, 1000);
+        grid.set(source, 1001, 1, 512);
         ToIntFunction<AtmosphereGrid.CellKey<String>> corridor = key -> {
             if (key.y() != 0 || key.z() != 0 || key.x() < 0 || key.x() > 600) {
                 return 0;
             }
-            return key.equals(room) ? 1000 : 1;
+            return key.equals(room) ? 512 : 1;
         };
 
         AtmosphereGrid.SpreadResult<String> first = grid.spread(AtmosphereGridLayout.nextSimulationTick(1), corridor);
@@ -478,7 +478,7 @@ class AtmosphereGridTest {
     void knownSolidEnclosureReportsPressureEligibleOverflow() {
         AtmosphereGrid<String> grid = new AtmosphereGrid<>();
         AtmosphereGrid.CellKey<String> source = key(0, 0, 0);
-        grid.set(source, 100, 1, 1000);
+        grid.set(source, 100, 1, 512);
 
         AtmosphereGrid.SpreadResult<String> result = grid.spread(AtmosphereGridLayout.nextSimulationTick(1), ignored -> 0);
 
@@ -493,7 +493,7 @@ class AtmosphereGridTest {
         AtmosphereGrid<String> grid = new AtmosphereGrid<>();
         AtmosphereGrid.CellKey<String> source = key(0, 0, 0);
         AtmosphereGrid.CellKey<String> east = key(1, 0, 0);
-        grid.set(source, 100, 1, 1000);
+        grid.set(source, 100, 1, 512);
 
         AtmosphereGrid.SpreadResult<String> unknown = grid.spread(AtmosphereGridLayout.nextSimulationTick(1), key -> key.equals(source) ? 0 : -1);
         assertTrue(unknown.searchLimited());
@@ -510,8 +510,8 @@ class AtmosphereGridTest {
         AtmosphereGrid<String> grid = new AtmosphereGrid<>();
         AtmosphereGrid.CellKey<String> source = key(0, 0, 0);
 
-        assertTrue(grid.emit(source, 800_000, 1, 1000));
-        assertTrue(grid.emit(source, 800_000, 2, 1000));
+        assertTrue(grid.emit(source, 400_000, 1, 512));
+        assertTrue(grid.emit(source, 400_000, 2, 512));
         assertEquals(AtmosphereGrid.MAX_STORED_AMOUNT, amount(grid, source));
     }
 
@@ -519,9 +519,9 @@ class AtmosphereGridTest {
     void noPassiveDecayOccursWhenNothingCanSpread() {
         AtmosphereGrid<String> grid = new AtmosphereGrid<>();
         AtmosphereGrid.CellKey<String> source = key(0, 0, 0);
-        grid.set(source, 40, 1, 1000);
+        grid.set(source, 40, 1, 512);
 
-        grid.spread(AtmosphereGridLayout.nextSimulationTick(1), capacities(Map.of(source, 1000)));
+        grid.spread(AtmosphereGridLayout.nextSimulationTick(1), capacities(Map.of(source, 512)));
         assertEquals(40, amount(grid, source));
     }
 
@@ -532,19 +532,19 @@ class AtmosphereGridTest {
         var west = key(-1, 0, 0);
         var east = key(1, 0, 0);
         long due = AtmosphereGridLayout.nextSimulationTick(1);
-        grid.set(source, 10, 1, 1000);
-        grid.set(west, 20, due, 1000);
-        grid.set(east, 20, due, 1000);
+        grid.set(source, 5, 1, 512);
+        grid.set(west, 20, due, 512);
+        grid.set(east, 20, due, 512);
         grid.drainDirtyKeys();
 
         var result = grid.spread(due,
-            capacities(Map.of(source, 1000, west, 1000, east, 1000)));
+            capacities(Map.of(source, 512, west, 512, east, 512)));
 
-        assertEquals(10, result.moved());
+        assertEquals(5, result.moved());
         assertNull(grid.get(source));
-        assertEquals(30, amount(grid, west));
+        assertEquals(25, amount(grid, west));
         assertEquals(20, amount(grid, east));
-        assertEquals(50, total(grid));
+        assertEquals(45, total(grid));
         assertEquals(Set.of(source, west), grid.drainDirtyKeys());
     }
 
@@ -554,16 +554,16 @@ class AtmosphereGridTest {
         var source = key(0, 0, 0);
         var equal = key(1, 0, 0);
         long due = AtmosphereGridLayout.nextSimulationTick(1);
-        grid.set(source, 10, 1, 1000);
-        grid.set(equal, 10, due, 1000);
+        grid.set(source, 5, 1, 512);
+        grid.set(equal, 5, due, 512);
         grid.drainDirtyKeys();
 
         var result = grid.spread(due,
-            capacities(Map.of(source, 1000, equal, 1000)));
+            capacities(Map.of(source, 512, equal, 512)));
 
-        assertEquals(10, amount(grid, source));
-        assertEquals(10, amount(grid, equal));
-        assertEquals(20, total(grid));
+        assertEquals(5, amount(grid, source));
+        assertEquals(5, amount(grid, equal));
+        assertEquals(10, total(grid));
         assertEquals(0, result.moved());
     }
 
@@ -573,14 +573,14 @@ class AtmosphereGridTest {
         var source = key(0, 0, 0);
         var above = key(0, 1, 0);
         long due = AtmosphereGridLayout.nextSimulationTick(1);
-        grid.set(source, 10, 1, 1000);
-        grid.set(above, 20, due, 1000);
+        grid.set(source, 5, 1, 512);
+        grid.set(above, 20, due, 512);
 
-        var result = grid.spread(due, capacities(Map.of(source, 1000, above, 1000)));
+        var result = grid.spread(due, capacities(Map.of(source, 512, above, 512)));
 
-        assertEquals(10, amount(grid, source));
+        assertEquals(5, amount(grid, source));
         assertEquals(20, amount(grid, above));
-        assertEquals(30, total(grid));
+        assertEquals(25, total(grid));
         assertEquals(0, result.moved());
     }
 
@@ -592,23 +592,23 @@ class AtmosphereGridTest {
         var east = key(1, 0, 0);
         var below = key(0, -1, 0);
         long due = AtmosphereGridLayout.nextSimulationTick(1);
-        grid.set(source, 10, 1, 1000);
-        grid.set(above, 100, due, 1000);
-        grid.set(east, 20, due, 1000);
-        grid.set(below, 30, due, 1000);
+        grid.set(source, 5, 1, 512);
+        grid.set(above, 100, due, 512);
+        grid.set(east, 20, due, 512);
+        grid.set(below, 30, due, 512);
 
         grid.spread(due, capacities(Map.of(
-            source, 1000,
-            above, 1000,
-            east, 1000,
-            below, 1000
+            source, 512,
+            above, 512,
+            east, 512,
+            below, 512
         )));
 
         assertNull(grid.get(source));
         assertEquals(100, amount(grid, above));
         assertEquals(20, amount(grid, east));
-        assertEquals(40, amount(grid, below));
-        assertEquals(160, total(grid));
+        assertEquals(35, amount(grid, below));
+        assertEquals(155, total(grid));
     }
 
     @Test
@@ -619,24 +619,24 @@ class AtmosphereGridTest {
         var unknown = key(-1, 0, 0);
         var empty = key(0, 1, 0);
         long due = AtmosphereGridLayout.nextSimulationTick(1);
-        grid.set(source, 10, 1, 1000);
-        grid.set(full, 995, due, 1000);
-        grid.set(unknown, 100, due, 1000);
+        grid.set(source, 5, 1, 512);
+        grid.set(full, 510, due, 512);
+        grid.set(unknown, 100, due, 512);
         grid.drainDirtyKeys();
 
         var result = grid.spread(due, key -> {
-            if (key.equals(source)) return 1000;
-            if (key.equals(full)) return 1000;
+            if (key.equals(source)) return 512;
+            if (key.equals(full)) return 512;
             if (key.equals(unknown)) return -1;
-            if (key.equals(empty)) return 1000;
+            if (key.equals(empty)) return 512;
             return 0;
         });
 
-        assertEquals(10, amount(grid, source));
-        assertEquals(995, amount(grid, full));
+        assertEquals(5, amount(grid, source));
+        assertEquals(510, amount(grid, full));
         assertEquals(100, amount(grid, unknown));
         assertNull(grid.get(empty));
-        assertEquals(1_105, total(grid));
+        assertEquals(615, total(grid));
         assertEquals(0, result.moved());
     }
 
@@ -645,20 +645,20 @@ class AtmosphereGridTest {
         AtmosphereGrid<String> grid = new AtmosphereGrid<>();
         long due = AtmosphereGridLayout.nextSimulationTick(1);
         for (int x = 0; x < 129; x++) {
-            grid.set(key(x * 3, 0, 0), 10, 1, 1000);
+            grid.set(key(x * 3, 0, 0), 5, 1, 512);
         }
         for (int x = 0; x < 129; x++) {
-            grid.set(key(x * 3 + 1, 0, 0), 20, due, 1000);
+            grid.set(key(x * 3 + 1, 0, 0), 20, due, 512);
         }
 
-        var first = grid.spread(due, key -> grid.get(key) == null ? 0 : 1000);
+        var first = grid.spread(due, key -> grid.get(key) == null ? 0 : 512);
 
         assertEquals(128, first.sourcesProcessed());
         assertEquals(1, grid.cells().stream()
-            .filter(cell -> cell.amount() == 10)
+            .filter(cell -> cell.amount() == 5)
             .count());
         assertTrue(first.workRemaining());
-        assertEquals(3_870, total(grid));
+        assertEquals(3_225, total(grid));
     }
 
     @Test
@@ -667,10 +667,10 @@ class AtmosphereGridTest {
         var source = key(0, 0, 0);
         var below = key(0, -1, 0);
         var east = key(1, 0, 0);
-        grid.set(source, 600, 1, 1000);
+        grid.set(source, 600, 1, 512);
 
         grid.spread(AtmosphereGridLayout.nextSimulationTick(1),
-            capacities(Map.of(source, 1000, below, 1000, east, 1000)),
+            capacities(Map.of(source, 512, below, 512, east, 512)),
             ignored -> { }, ignored -> true,
             (from, to) -> to.y() >= from.y());
 
@@ -685,10 +685,10 @@ class AtmosphereGridTest {
         AtmosphereGrid<String> grid = new AtmosphereGrid<>();
         var source = key(0, 0, 0);
         var below = key(0, -1, 0);
-        grid.set(source, 1001, 1, 1000);
+        grid.set(source, 513, 1, 512);
 
         var result = grid.spread(AtmosphereGridLayout.nextSimulationTick(1), key -> {
-            if (key.equals(source)) return 1000;
+            if (key.equals(source)) return 512;
             if (key.equals(below)) return -1;
             return 0;
         }, ignored -> { }, ignored -> true, (from, to) -> to.y() >= from.y());
@@ -696,7 +696,7 @@ class AtmosphereGridTest {
         assertFalse(result.searchLimited());
         assertTrue(result.mayBreakForPressure());
         assertEquals(1, result.blockedOverflow());
-        assertEquals(1001, amount(grid, source));
+        assertEquals(513, amount(grid, source));
     }
 
     @Test
@@ -705,15 +705,15 @@ class AtmosphereGridTest {
         var source = key(0, 0, 0);
         var below = key(0, -1, 0);
         long due = AtmosphereGridLayout.nextSimulationTick(1);
-        grid.set(source, 10, 1, 1000);
-        grid.set(below, 20, due, 1000);
+        grid.set(source, 5, 1, 512);
+        grid.set(below, 20, due, 512);
 
-        grid.spread(due, capacities(Map.of(source, 1000, below, 1000)),
+        grid.spread(due, capacities(Map.of(source, 512, below, 512)),
             ignored -> { }, ignored -> true, (from, to) -> to.y() >= from.y());
 
-        assertEquals(10, amount(grid, source));
+        assertEquals(5, amount(grid, source));
         assertEquals(20, amount(grid, below));
-        assertEquals(30, total(grid));
+        assertEquals(25, total(grid));
     }
 
     @Test

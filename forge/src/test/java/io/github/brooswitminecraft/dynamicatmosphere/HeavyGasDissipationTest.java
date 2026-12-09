@@ -35,7 +35,7 @@ class HeavyGasDissipationTest {
             () -> HeavyGasDissipation.effectiveChance(SMOKE_CHANCE, Double.NaN));
         assertThrows(IllegalArgumentException.class,
             () -> HeavyGasDissipation.effectiveChance(SMOKE_CHANCE, Double.POSITIVE_INFINITY));
-        assertThrows(IllegalArgumentException.class, () -> HeavyGasDissipation.amount(40, 0, () -> 0));
+        assertThrows(IllegalArgumentException.class, () -> HeavyGasDissipation.amount(20, 0, () -> 0));
     }
 
     @Test
@@ -49,9 +49,9 @@ class HeavyGasDissipationTest {
 
     private static void assertRollBoundary() {
         double effectiveChance = SMOKE_CHANCE / DEFAULT_FACTOR;
-        assertEquals(40, HeavyGasDissipation.amount(40, DEFAULT_FACTOR, () -> Math.nextDown(effectiveChance)));
+        assertEquals(20, HeavyGasDissipation.amount(20, DEFAULT_FACTOR, () -> Math.nextDown(effectiveChance)));
         for (double roll : new double[]{effectiveChance, 0.5, 1, Double.NaN, -1}) {
-            assertEquals(0, HeavyGasDissipation.amount(40, DEFAULT_FACTOR, () -> roll));
+            assertEquals(0, HeavyGasDissipation.amount(20, DEFAULT_FACTOR, () -> roll));
         }
     }
 
@@ -125,10 +125,10 @@ class HeavyGasDissipationTest {
     void dustAndSmokeAreUntouchedBySharedHelper() {
         // Smoke and Dust keep their own chance/maxLoss, unaffected by the heavy-gas factor.
         assertEquals(10.0 / 64, SmokeDissipation.CHANCE);
-        assertEquals(40, SmokeDissipation.amount(40, () -> Math.nextDown(SMOKE_CHANCE)));
-        assertEquals(0, SmokeDissipation.amount(40, () -> SMOKE_CHANCE));
+        assertEquals(20, SmokeDissipation.amount(20, () -> Math.nextDown(SMOKE_CHANCE)));
+        assertEquals(0, SmokeDissipation.amount(20, () -> SMOKE_CHANCE));
         assertEquals(1.0 / 64, DustDissipation.CHANCE);
-        assertEquals(40, DustDissipation.amount(40, () -> Math.nextDown(1.0 / 64)));
-        assertEquals(0, DustDissipation.amount(40, () -> 1.0 / 64));
+        assertEquals(20, DustDissipation.amount(20, () -> Math.nextDown(1.0 / 64)));
+        assertEquals(0, DustDissipation.amount(20, () -> 1.0 / 64));
     }
 }

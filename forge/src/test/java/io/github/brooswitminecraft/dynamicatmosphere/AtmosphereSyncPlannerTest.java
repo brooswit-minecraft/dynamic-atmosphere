@@ -20,7 +20,7 @@ class AtmosphereSyncPlannerTest {
         var cache = new AtmosphereClientCache();
         cache.changeDimension("overworld");
         var cells = IntStream.range(0, 4609)
-            .mapToObj(i -> new AtmosphereSyncPlanner.Cell(i, 0, 0, 500, 1000)).toList();
+            .mapToObj(i -> new AtmosphereSyncPlanner.Cell(i, 0, 0, 500, 512)).toList();
         var packets = planner.plan("player", "overworld", cells);
         for (var packet : packets) {
             cache.apply(packet.dimension(), packet.reset(), packet.snapshotEnd(), packet.cells().stream()
@@ -42,7 +42,7 @@ class AtmosphereSyncPlannerTest {
     @Test
     void capacityOnlyChangeIsSentEvenWhenAmountIsUnchanged() {
         var planner = new AtmosphereSyncPlanner<String, String>(512);
-        planner.plan("player", "overworld", List.of(new AtmosphereSyncPlanner.Cell(0, 0, 0, 250, 1000)));
+        planner.plan("player", "overworld", List.of(new AtmosphereSyncPlanner.Cell(0, 0, 0, 250, 512)));
         var changed = new AtmosphereSyncPlanner.Cell(0, 0, 0, 250, 500);
         var updates = planner.plan("player", "overworld", List.of(changed));
         assertEquals(List.of(changed), updates.getFirst().cells());
@@ -53,7 +53,7 @@ class AtmosphereSyncPlannerTest {
     @Test
     void firstPlanIsSnapshotAndUnchangedPlanIsSilent() {
         AtmosphereSyncPlanner<String, String> planner = new AtmosphereSyncPlanner<>(512);
-        List<AtmosphereSyncPlanner.Cell> cells = List.of(new AtmosphereSyncPlanner.Cell(-1, 2, 3, 50, 1000));
+        List<AtmosphereSyncPlanner.Cell> cells = List.of(new AtmosphereSyncPlanner.Cell(-1, 2, 3, 50, 512));
 
         List<AtmosphereSyncPlanner.Update<String>> snapshot = planner.plan("player", "overworld", cells);
         assertEquals(1, snapshot.size());
@@ -67,13 +67,13 @@ class AtmosphereSyncPlannerTest {
     void deltaSendsRemovalsBeforeChangedAndAddedCells() {
         AtmosphereSyncPlanner<String, String> planner = new AtmosphereSyncPlanner<>(512);
         planner.plan("player", "overworld", List.of(
-            new AtmosphereSyncPlanner.Cell(0, 0, 0, 10, 1000),
-            new AtmosphereSyncPlanner.Cell(1, 0, 0, 20, 1000)
+            new AtmosphereSyncPlanner.Cell(0, 0, 0, 10, 512),
+            new AtmosphereSyncPlanner.Cell(1, 0, 0, 20, 512)
         ));
 
         List<AtmosphereSyncPlanner.Update<String>> updates = planner.plan("player", "overworld", List.of(
-            new AtmosphereSyncPlanner.Cell(1, 0, 0, 30, 1000),
-            new AtmosphereSyncPlanner.Cell(2, 0, 0, 40, 1000)
+            new AtmosphereSyncPlanner.Cell(1, 0, 0, 30, 512),
+            new AtmosphereSyncPlanner.Cell(2, 0, 0, 40, 512)
         ));
 
         assertEquals(1, updates.size());
@@ -81,18 +81,18 @@ class AtmosphereSyncPlannerTest {
         assertFalse(updates.getFirst().snapshotEnd());
         assertEquals(List.of(
             new AtmosphereSyncPlanner.Cell(0, 0, 0, 0, 0),
-            new AtmosphereSyncPlanner.Cell(1, 0, 0, 30, 1000),
-            new AtmosphereSyncPlanner.Cell(2, 0, 0, 40, 1000)
+            new AtmosphereSyncPlanner.Cell(1, 0, 0, 30, 512),
+            new AtmosphereSyncPlanner.Cell(2, 0, 0, 40, 512)
         ), updates.getFirst().cells());
     }
 
     @Test
     void dimensionChangeClearsOldDimensionAndSnapshotsNewOne() {
         AtmosphereSyncPlanner<String, String> planner = new AtmosphereSyncPlanner<>(512);
-        planner.plan("player", "overworld", List.of(new AtmosphereSyncPlanner.Cell(0, 0, 0, 10, 1000)));
+        planner.plan("player", "overworld", List.of(new AtmosphereSyncPlanner.Cell(0, 0, 0, 10, 512)));
 
         List<AtmosphereSyncPlanner.Update<String>> updates = planner.plan(
-            "player", "nether", List.of(new AtmosphereSyncPlanner.Cell(4, 5, 6, 20, 1000)));
+            "player", "nether", List.of(new AtmosphereSyncPlanner.Cell(4, 5, 6, 20, 512)));
 
         assertEquals(2, updates.size());
         assertEquals("overworld", updates.get(0).dimension());
@@ -106,7 +106,7 @@ class AtmosphereSyncPlannerTest {
     @Test
     void resetAndDisconnectBothRequireFreshSnapshots() {
         AtmosphereSyncPlanner<String, String> planner = new AtmosphereSyncPlanner<>(512);
-        List<AtmosphereSyncPlanner.Cell> cells = List.of(new AtmosphereSyncPlanner.Cell(0, 0, 0, 10, 1000));
+        List<AtmosphereSyncPlanner.Cell> cells = List.of(new AtmosphereSyncPlanner.Cell(0, 0, 0, 10, 512));
         planner.plan("player", "overworld", cells);
 
         planner.reset("player");
@@ -119,7 +119,7 @@ class AtmosphereSyncPlannerTest {
     void batchesAllTrackedCellsAndTheirRemovalsWithoutDistanceCutoff() {
         AtmosphereSyncPlanner<String, String> planner = new AtmosphereSyncPlanner<>(512);
         List<AtmosphereSyncPlanner.Cell> cells = IntStream.range(0, 4_609)
-            .mapToObj(index -> new AtmosphereSyncPlanner.Cell(index * 100, index % 32, -index * 100, 250, 1000))
+            .mapToObj(index -> new AtmosphereSyncPlanner.Cell(index * 100, index % 32, -index * 100, 250, 512))
             .toList();
 
         List<AtmosphereSyncPlanner.Update<String>> snapshot = planner.plan("player", "overworld", cells);
@@ -163,8 +163,8 @@ class AtmosphereSyncPlannerTest {
         AtmosphereSyncPlanner<String, String> planner = new AtmosphereSyncPlanner<>(512);
         var oldChunk = new AtmosphereSyncPlanner.Chunk(0, 0);
         var gainedChunk = new AtmosphereSyncPlanner.Chunk(1, 0);
-        var oldCell = new AtmosphereSyncPlanner.Cell(0, 0, 0, 250, 1000);
-        var gainedCell = new AtmosphereSyncPlanner.Cell(16, 0, 0, 400, 1000);
+        var oldCell = new AtmosphereSyncPlanner.Cell(0, 0, 0, 250, 512);
+        var gainedCell = new AtmosphereSyncPlanner.Cell(16, 0, 0, 400, 512);
         planner.plan("player", "overworld", 8, List.of(oldChunk), List.of(oldCell));
 
         List<AtmosphereSyncPlanner.Update<String>> updates = planner.plan(
@@ -181,8 +181,8 @@ class AtmosphereSyncPlannerTest {
         AtmosphereSyncPlanner<String, String> planner = new AtmosphereSyncPlanner<>(512);
         var retainedChunk = new AtmosphereSyncPlanner.Chunk(0, 0);
         var departedChunk = new AtmosphereSyncPlanner.Chunk(4, 0);
-        var retainedCell = new AtmosphereSyncPlanner.Cell(0, 0, 0, 250, 1000);
-        var departedCell = new AtmosphereSyncPlanner.Cell(16, 0, 0, 500, 1000);
+        var retainedCell = new AtmosphereSyncPlanner.Cell(0, 0, 0, 250, 512);
+        var departedCell = new AtmosphereSyncPlanner.Cell(16, 0, 0, 500, 512);
         planner.plan("player", "overworld", 8, List.of(retainedChunk, departedChunk),
             List.of(retainedCell, departedCell));
 
@@ -202,9 +202,9 @@ class AtmosphereSyncPlannerTest {
         var retainedChunk = new AtmosphereSyncPlanner.Chunk(0, 0);
         var lostChunk = new AtmosphereSyncPlanner.Chunk(-1, 0);
         var gainedChunk = new AtmosphereSyncPlanner.Chunk(1, 0);
-        var retainedCell = new AtmosphereSyncPlanner.Cell(0, 0, 0, 250, 1000);
-        var lostCell = new AtmosphereSyncPlanner.Cell(-16, 0, 0, 300, 1000);
-        var gainedCell = new AtmosphereSyncPlanner.Cell(16, 0, 0, 400, 1000);
+        var retainedCell = new AtmosphereSyncPlanner.Cell(0, 0, 0, 250, 512);
+        var lostCell = new AtmosphereSyncPlanner.Cell(-16, 0, 0, 300, 512);
+        var gainedCell = new AtmosphereSyncPlanner.Cell(16, 0, 0, 400, 512);
         planner.plan("player", "overworld", 8, List.of(retainedChunk, lostChunk),
             List.of(retainedCell, lostCell));
 
@@ -223,7 +223,7 @@ class AtmosphereSyncPlannerTest {
     void viewDistanceChangeAtSameChunkSetForcesFullResetSnapshot() {
         AtmosphereSyncPlanner<String, String> planner = new AtmosphereSyncPlanner<>(512);
         var chunk = new AtmosphereSyncPlanner.Chunk(0, 0);
-        var cell = new AtmosphereSyncPlanner.Cell(0, 0, 0, 250, 1000);
+        var cell = new AtmosphereSyncPlanner.Cell(0, 0, 0, 250, 512);
         planner.plan("player", "overworld", 8, List.of(chunk), List.of(cell));
 
         List<AtmosphereSyncPlanner.Update<String>> updates = planner.plan(
@@ -239,7 +239,7 @@ class AtmosphereSyncPlannerTest {
     @Test
     void dimensionChangeStillForcesFullResetSnapshotRegardlessOfViewRadius() {
         AtmosphereSyncPlanner<String, String> planner = new AtmosphereSyncPlanner<>(512);
-        var cell = new AtmosphereSyncPlanner.Cell(0, 0, 0, 250, 1000);
+        var cell = new AtmosphereSyncPlanner.Cell(0, 0, 0, 250, 512);
         planner.plan("player", "overworld", 8, List.of(new AtmosphereSyncPlanner.Chunk(0, 0)), List.of(cell));
 
         List<AtmosphereSyncPlanner.Update<String>> updates = planner.plan(
@@ -257,7 +257,7 @@ class AtmosphereSyncPlannerTest {
         List<AtmosphereSyncPlanner.Chunk> chunks = IntStream.range(0, 1_025)
             .mapToObj(index -> new AtmosphereSyncPlanner.Chunk(index, -index))
             .toList();
-        var cell = new AtmosphereSyncPlanner.Cell(0, 0, 0, 100, 1000);
+        var cell = new AtmosphereSyncPlanner.Cell(0, 0, 0, 100, 512);
 
         List<AtmosphereSyncPlanner.Update<String>> snapshot =
             planner.plan("player", "overworld", chunks, List.of(cell));

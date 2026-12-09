@@ -34,7 +34,7 @@ class AtmosphereRestoreCoordinatorTest {
         var writer = new AtmosphereCacheWriter(disk);
         var coordinator = new AtmosphereRestoreCoordinator(writer);
         String namespace = disk.namespace("server", UUID.randomUUID(), "overworld");
-        var update = new AtmosphereClientCache.Update(new AtmosphereClientCache.Cell(0, 0, 0), 500, 1000);
+        var update = new AtmosphereClientCache.Update(new AtmosphereClientCache.Cell(0, 0, 0), 500, 512);
         disk.save(namespace, List.of(update));
         try {
             // A packet arrives (and the namespace is adopted, starting a restore) before the client
@@ -53,7 +53,7 @@ class AtmosphereRestoreCoordinatorTest {
         var writer = new AtmosphereCacheWriter(disk);
         var coordinator = new AtmosphereRestoreCoordinator(writer);
         String namespace = disk.namespace("server", UUID.randomUUID(), "overworld");
-        var update = new AtmosphereClientCache.Update(new AtmosphereClientCache.Cell(0, 0, 0), 500, 1000);
+        var update = new AtmosphereClientCache.Update(new AtmosphereClientCache.Cell(0, 0, 0), 500, 512);
         disk.save(namespace, List.of(update));
         var levelA = new Object();
         try {
@@ -76,7 +76,7 @@ class AtmosphereRestoreCoordinatorTest {
         var writer = new AtmosphereCacheWriter(disk);
         var coordinator = new AtmosphereRestoreCoordinator(writer);
         String namespace = disk.namespace("server", UUID.randomUUID(), "overworld");
-        disk.save(namespace, List.of(new AtmosphereClientCache.Update(new AtmosphereClientCache.Cell(0, 0, 0), 500, 1000)));
+        disk.save(namespace, List.of(new AtmosphereClientCache.Update(new AtmosphereClientCache.Cell(0, 0, 0), 500, 512)));
         try {
             coordinator.beginRestore(namespace, "overworld"); // generation 1, in flight.
             coordinator.cancelRestore(); // generation 2 supersedes it before (or after) it completes.
@@ -92,7 +92,7 @@ class AtmosphereRestoreCoordinatorTest {
         var writer = new AtmosphereCacheWriter(disk);
         var coordinator = new AtmosphereRestoreCoordinator(writer);
         String namespace = disk.namespace("server", UUID.randomUUID(), "overworld");
-        var update = new AtmosphereClientCache.Update(new AtmosphereClientCache.Cell(0, 0, 0), 500, 1000);
+        var update = new AtmosphereClientCache.Update(new AtmosphereClientCache.Cell(0, 0, 0), 500, 512);
         disk.save(namespace, List.of(update));
         try {
             coordinator.beginRestore(namespace, "overworld");
