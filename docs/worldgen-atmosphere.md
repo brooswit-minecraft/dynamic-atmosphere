@@ -209,12 +209,13 @@ Loaded Overworld chunks, including older chunks, can gradually accumulate mist t
 
 ## Feeding cloud banks from surface blocks
 
-Rules in `data/<namespace>/atmosphere/block_to_cloud_atmosphere/` periodically sample the top block of a random column in a loaded chunk. The required `cloud_layer` is the namespaced file ID of a `worldgen_cloud_to_atmosphere` preset. The source feeds the same four-block column and vertical layers as worldgen, including its noise gaps, dimension, biome, terrain clearance and air checks. This works in previously generated chunks. A disabled layer suspends its feeders.
+Rules in `data/<namespace>/atmosphere/block_to_cloud_atmosphere/` periodically sample a random column in a loaded chunk. The default trigger (`sampled`) checks its top block. All three water feeders use `on: "sampled_open_water"`. This samples a height uniformly between the highest motion-blocking solid (exclusive) and the world surface (inclusive), then requires a plain water block there. An ocean can contribute from the surface down to the water immediately above its seabed. A roof excludes water below it. Each check can drain at most one block, regardless of depth. The required `cloud_layer` is the namespaced file ID of a `worldgen_cloud_to_atmosphere` preset. The source feeds the same four-block column and vertical layers as worldgen, including its noise gaps, dimension, biome, terrain clearance and air checks. This works in previously generated chunks. A disabled layer suspends its feeders.
 
 For example, the shipped ocean rule is:
 
 ```json
 {
+  "on": "sampled_open_water",
   "block": "minecraft:water",
   "material": "dynamicatmosphere:vapor",
   "cloud_layer": "dynamicatmosphere:ocean_vapor",

@@ -1,4 +1,5 @@
 {
+  "on": "sampled_open_water",
   "block": "minecraft:water",
   "material": "dynamicatmosphere:vapor",
   "cloud_layer": "dynamicatmosphere:ocean_vapor",

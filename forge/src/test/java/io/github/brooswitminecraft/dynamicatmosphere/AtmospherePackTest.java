@@ -144,7 +144,12 @@ class AtmospherePackTest {
             assertEquals(1, flow.amount());
             var feeds = snapshot.rules().stream().filter(r -> r.family() == AtmospherePack.Family.BLOCK_TO_CLOUD_ATMOSPHERE).toList();
             assertEquals(3, feeds.size());
+            // At Y 63 above a floor at -40, all 103 heights from -39 through 63 are reachable.
+            assertEquals(63, AtmosphereRuleRunner.sampleOpenWaterY(-40,63,bound -> 0));
+            assertEquals(-39, AtmosphereRuleRunner.sampleOpenWaterY(-40,63,bound -> bound-1));
+            assertEquals(63, AtmosphereRuleRunner.sampleOpenWaterY(62,63,bound -> bound-1));
             for (var feed : feeds) {
+                assertEquals("sampled_open_water", feed.trigger());
                 assertTrue(feed.exchange().drainsWholeBlock());
                 for (int stored = 1; stored <= 8; stored++) {
                     var water = net.minecraft.world.level.block.Blocks.WATER;

@@ -281,12 +281,23 @@ final class AtmosphereRuleRunner {
         }
         int y = rule.trigger().equals("sampled_volume") ? level.getMinBuildHeight()+level.random.nextInt(level.getHeight())
             : chunk.getHeight(Heightmap.Types.WORLD_SURFACE,x,z);
+        if (rule.trigger().equals("sampled_open_water")) {
+            int floor = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR,x,z);
+            if (floor >= y) return;
+            y = sampleOpenWaterY(floor,y,level.random::nextInt);
+        }
         var pos = new BlockPos(key.x()*16+x,y,key.z()*16+z);
         if (!level.isInWorldBounds(pos)) return;
         var state = chunk.getBlockState(pos);
         if (state.is(BuiltInRegistries.BLOCK.get(rule.target())) && rule.matchesState(state))
             emit(level,pos,rule,GlobalPosKey.of(level,pos));
     }
+    // Both heightmaps report the highest matching block. Sample above the highest
+    // solid floor or roof, including the surface itself. The caller verifies water.
+    static int sampleOpenWaterY(int floor, int surface, java.util.function.IntUnaryOperator draw) {
+        return surface - draw.applyAsInt(surface-floor);
+    }
+
     private record GlobalPosKey(ResourceKey<Level> dimension,BlockPos pos) {
         static GlobalPosKey of(ServerLevel level,BlockPos pos) { return new GlobalPosKey(level.dimension(),pos.immutable()); }
     }

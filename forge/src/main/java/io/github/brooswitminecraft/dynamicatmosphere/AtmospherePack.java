@@ -167,7 +167,7 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             default -> "cell";
         });
         boolean valid = switch(family) {
-            case BLOCK_TO_CLOUD_ATMOSPHERE -> trigger.equals("sampled");
+            case BLOCK_TO_CLOUD_ATMOSPHERE -> trigger.equals("sampled") || trigger.equals("sampled_open_water");
             case BLOCK_TO_ATMOSPHERE -> Set.of("sampled","sampled_volume","sampled_cave","fluid_flow","placed","removed","state_changed").contains(trigger);
             case LIVING_ENTITY_TO_ATMOSPHERE -> Set.of("tick","moving","sprinting","travelling").contains(trigger);
             case ENTITY_DEATH_TO_ATMOSPHERE -> trigger.equals("death");
@@ -182,6 +182,8 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             case WORLD_EVENT_TO_ATMOSPHERE -> null;
         };
         ResourceLocation target = field == null ? null : ResourceLocation.parse(GsonHelper.getAsString(json,field));
+        if (trigger.equals("sampled_open_water") && !ResourceLocation.withDefaultNamespace("water").equals(target))
+            throw new IllegalArgumentException("sampled_open_water requires minecraft:water");
         ResourceLocation match = family == Family.ATMOSPHERE_TO_BLOCK
             ? ResourceLocation.parse(GsonHelper.getAsString(json,"replace","minecraft:air")) : null;
         if (target != null) {
