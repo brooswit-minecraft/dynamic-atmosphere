@@ -95,6 +95,11 @@ class AtmosphereLodHierarchyTest {
         assertEquals(-96, negative.blockX());
         assertEquals(-16, negative.blockY());
         assertEquals(-16, negative.blockZ());
+        var bounds = negative.bounds();
+        assertEquals(new net.minecraft.world.phys.AABB(-96, -16, -16, -80, 0, 0), bounds);
+        seed(tree, -21, -1, -1, 500);
+        var updated = tree.select(0, 0, 0, 4, 1).volumes().getFirst();
+        assertSame(bounds, updated.bounds());
     }
 
     /** Cylindrical cull: proves both directions the definition of done requires. */

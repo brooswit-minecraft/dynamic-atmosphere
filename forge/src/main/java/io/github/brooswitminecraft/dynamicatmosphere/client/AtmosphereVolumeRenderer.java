@@ -19,7 +19,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.chunk.PalettedContainerRO;
-import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
 public final class AtmosphereVolumeRenderer extends RenderStateShard {
@@ -155,7 +154,7 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
             boolean fallback = pass == 1;
             for (var cell : fallback ? selection.unloadedFallbacks() : selection.volumes()) {
                 double distanceSquared = AtmosphereLodHierarchy.horizontalDistanceSquared(cell, camera.x(), camera.z());
-                if (distanceSquared > maxDistance * maxDistance || !event.getFrustum().isVisible(bounds(cell))) continue;
+                if (distanceSquared > maxDistance * maxDistance || !event.getFrustum().isVisible(cell.bounds())) continue;
                 if (fallback || cell.size() < 16) {
                     int cx = Math.floorDiv(cell.x, 16 / cell.baseCellSize);
                     int cz = Math.floorDiv(cell.z, 16 / cell.baseCellSize);
@@ -371,11 +370,6 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
 
     private static float[] unpack(int rgb) {
         return new float[] {((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f};
-    }
-
-    private static AABB bounds(AtmosphereLodHierarchy.Volume cell) {
-        double x = cell.blockX(), y = cell.blockY(), z = cell.blockZ();
-        return new AABB(x, y, z, x + cell.size(), y + cell.size(), z + cell.size());
     }
 
     private static void vertex(VertexConsumer vertices, int offset, int color) {
