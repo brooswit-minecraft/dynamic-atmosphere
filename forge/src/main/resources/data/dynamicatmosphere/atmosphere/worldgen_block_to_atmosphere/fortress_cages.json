@@ -1,0 +1,10 @@
+{
+  "blocks": [
+    "minecraft:spawner"
+  ],
+  "dimension": "minecraft:the_nether",
+  "material": "dynamicatmosphere:emberfall",
+  "placement": "adjacent_air",
+  "chance_per_check": 0.55,
+  "amount": 24
+}

@@ -1,0 +1,11 @@
+{
+  "blocks": [
+    "minecraft:suspicious_gravel",
+    "minecraft:decorated_pot"
+  ],
+  "dimension": "minecraft:overworld",
+  "material": "dynamicatmosphere:loess",
+  "placement": "adjacent_air",
+  "chance_per_check": 0.16,
+  "amount": 12
+}

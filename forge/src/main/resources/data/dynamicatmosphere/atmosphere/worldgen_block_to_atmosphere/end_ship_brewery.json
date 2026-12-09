@@ -1,0 +1,10 @@
+{
+  "blocks": [
+    "minecraft:brewing_stand"
+  ],
+  "dimension": "minecraft:the_end",
+  "material": "dynamicatmosphere:chorus_musk",
+  "placement": "adjacent_air",
+  "chance_per_check": 0.65,
+  "amount": 18
+}

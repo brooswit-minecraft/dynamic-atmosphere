@@ -1,0 +1,10 @@
+{
+  "blocks": [
+    "minecraft:crying_obsidian"
+  ],
+  "dimension": "minecraft:overworld",
+  "material": "dynamicatmosphere:void_gas",
+  "placement": "adjacent_air",
+  "chance_per_check": 0.15,
+  "amount": 18
+}

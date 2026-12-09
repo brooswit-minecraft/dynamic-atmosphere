@@ -1,0 +1,11 @@
+{
+  "blocks": [
+    "minecraft:loom",
+    "minecraft:fletching_table"
+  ],
+  "dimension": "minecraft:overworld",
+  "material": "dynamicatmosphere:basement_dust",
+  "placement": "adjacent_air",
+  "chance_per_check": 0.16,
+  "amount": 10
+}

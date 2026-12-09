@@ -144,3 +144,39 @@ The full preset directory also contains sand dust, ocean and marsh mist, frost m
 ### Smoke fallout
 
 Smoke at 12% fullness or above checks for ash deposition every 100 ticks. Each check has an 8% chance to try placing a layer in air within the smoke cell. The surface below must have a sturdy upper face. A successful placement spends 24 smoke units. The ash layer is one sixteenth of a block high, has no movement collision, and drops itself when broken. Edit `atmosphere/atmosphere_to_block/smoke_ash_layer.json` to tune the deposition. The block ID is `dynamicatmosphere:ash_layer`.
+
+## Landmark presets
+
+These rules match blocks during first-time chunk seeding. The names describe likely landmarks. Matching blocks in other generated features in the same dimension can also emit. Submerged brickwork and monument lamps seed a neighboring water block. The deep candle rule only runs at Y −30 or lower.
+
+| Dimension | Source blocks | Material | Chance per source | Units |
+| --- | --- | --- | ---: | ---: |
+| overworld | suspicious_gravel, decorated_pot | loess | 16% | 12 |
+| overworld | suspicious_sand | gypsum_dust | 22% | 14 |
+| overworld | decorated_pot, bricks | drowned_silt | 6% | 16 |
+| overworld | sea_lantern | glow_gas | 8% | 12 |
+| overworld | wet_sponge | drip_spray | 8% | 14 |
+| overworld | grindstone | chalk_dust | 22% | 12 |
+| overworld | hay_block | dandelion_down | 6% | 10 |
+| overworld | composter | spores | 22% | 12 |
+| overworld | loom, fletching_table | basement_dust | 16% | 10 |
+| overworld | stonecutter | gypsum_dust | 24% | 12 |
+| overworld | blast_furnace, smithing_table | coal_dust | 18% | 12 |
+| overworld | smoker | cinder_haze | 20% | 12 |
+| overworld | brewing_stand | lush_spores | 15% | 10 |
+| overworld | bookshelf | vault_dust | 1.5% | 8 |
+| overworld | dispenser, tripwire_hook | basement_dust | 14% | 10 |
+| overworld | crying_obsidian | void_gas | 15% | 18 |
+| overworld | candle, soul_lantern | grave_wisp | 7% | 12 |
+| overworld | reinforced_deepslate | sculk_motes | 3.5% | 18 |
+| overworld | waxed_copper_bulb, waxed_exposed_copper_bulb, waxed_weathered_copper_bulb, waxed_oxidized_copper_bulb | copper_dust | 5.5% | 12 |
+| overworld | waxed_copper_grate, waxed_exposed_copper_grate, waxed_weathered_copper_grate, waxed_oxidized_copper_grate | vault_dust | 2.5% | 10 |
+| the_nether | gilded_blackstone | brimstone | 12% | 16 |
+| the_nether | chain | ash | 4% | 10 |
+| the_nether | nether_wart | crimson_spores | 4.5% | 12 |
+| the_nether | spawner | emberfall | 55% | 24 |
+| the_nether | lodestone | nether_gas | 45% | 18 |
+| the_end | end_rod | crystal_bloom | 12% | 12 |
+| the_end | brewing_stand | chorus_musk | 65% | 18 |
+| the_end | dragon_head, dragon_wall_head | void_frost | 75% | 22 |
+| the_end | ender_chest | gateway_afterglow | 45% | 16 |

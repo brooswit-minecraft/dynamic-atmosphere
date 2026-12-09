@@ -1,0 +1,10 @@
+{
+  "blocks": [
+    "minecraft:brewing_stand"
+  ],
+  "dimension": "minecraft:overworld",
+  "material": "dynamicatmosphere:lush_spores",
+  "placement": "adjacent_air",
+  "chance_per_check": 0.15,
+  "amount": 10
+}

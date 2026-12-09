@@ -1,0 +1,10 @@
+{
+  "blocks": [
+    "minecraft:nether_wart"
+  ],
+  "dimension": "minecraft:the_nether",
+  "material": "dynamicatmosphere:crimson_spores",
+  "placement": "above_air",
+  "chance_per_check": 0.045,
+  "amount": 12
+}
