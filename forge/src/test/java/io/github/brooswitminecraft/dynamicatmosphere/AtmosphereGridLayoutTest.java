@@ -47,7 +47,7 @@ class AtmosphereGridLayoutTest {
     }
 
     @Test
-    void simulationUsesStrictFutureTwoHundredTickBoundaries() {
+    void simulationUsesStrictFutureCadenceBoundaries() {
         assertEquals(160, AtmosphereGridLayout.nextSimulationTick(0));
         assertEquals(160, AtmosphereGridLayout.nextSimulationTick(159));
         assertEquals(320, AtmosphereGridLayout.nextSimulationTick(160));
@@ -55,12 +55,12 @@ class AtmosphereGridLayoutTest {
     }
 
     @Test
-    void currentCellsRunFiveChecksPerThousandTicks() {
+    void currentCellsRunSixChecksPerThousandTicks() {
         int checks = 0;
         for (int tick = 1; tick <= 1000; tick++) {
             if (AtmosphereGridLayout.isSimulationTick(tick)) checks++;
         }
-        assertEquals(5, checks);
+        assertEquals(6, checks);
     }
 
     @Test
@@ -70,6 +70,7 @@ class AtmosphereGridLayoutTest {
         assertTrue(AtmosphereGridLayout.isSimulationTick(160));
         assertFalse(AtmosphereGridLayout.isSimulationTick(161));
         assertTrue(AtmosphereGridLayout.isSimulationTick(320));
-        assertTrue(AtmosphereGridLayout.isSimulationTick(1000));
+        assertTrue(AtmosphereGridLayout.isSimulationTick(960));
+        assertFalse(AtmosphereGridLayout.isSimulationTick(1000));
     }
 }
