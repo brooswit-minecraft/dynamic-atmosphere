@@ -206,7 +206,7 @@ final class AtmosphereRuleRunner {
                 target = rule.placement() == AtmospherePack.SeedPlacement.BELOW_AIR ? pos.below() : pos.above();
                 if (!level.isInWorldBounds(target) || !chunk.getBlockState(target).isAir()) return;
             }
-            case ADJACENT_AIR, ADJACENT_WATER, CAVE_MOUTH -> {
+            case ADJACENT_AIR, ADJACENT_WATER, CAVE_MOUTH, CAVE_INTERIOR -> {
                 target = null;
                 int count = 0;
                 for (var face : FACES) {
@@ -220,10 +220,24 @@ final class AtmosphereRuleRunner {
                     if (level.random.nextInt(++count) == 0) target = neighbor;
                 }
                 if (target == null) return;
+                if (rule.placement() == AtmospherePack.SeedPlacement.CAVE_INTERIOR) {
+                    int dx = target.getX()-pos.getX(), dy = target.getY()-pos.getY(), dz = target.getZ()-pos.getZ();
+                    int distance = level.random.nextInt(9);
+                    for (int i=0; i<distance; i++) {
+                        var next = target.offset(dx,dy,dz);
+                        if (!inSeedChunk(level,chunk,next) || !chunk.getBlockState(next).isAir()) break;
+                        target = next;
+                    }
+                    if (!underCaveRoof(chunk,target)) return;
+                }
             }
             case AT_BLOCK -> { }
         }
         runtime.emitPack(level, target, rule.material(), rule.amount());
+    }
+
+    private static boolean underCaveRoof(LevelChunk chunk, BlockPos pos) {
+        return pos.getY() <= chunk.getHeight(Heightmap.Types.OCEAN_FLOOR,pos.getX() & 15,pos.getZ() & 15)-8;
     }
 
     private static boolean inSeedChunk(ServerLevel level, LevelChunk chunk, BlockPos pos) {
@@ -250,6 +264,18 @@ final class AtmosphereRuleRunner {
         var chunk = level.getChunkSource().getChunkNow(key.x(),key.z());
         if (chunk == null) return;
         int x = level.random.nextInt(16), z = level.random.nextInt(16);
+        if (rule.trigger().equals("sampled_cave")) {
+            if (!level.dimension().equals(Level.OVERWORLD)) return;
+            int top = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR,x,z)-8;
+            if (top < level.getMinBuildHeight()) return;
+            int y = level.getMinBuildHeight()+level.random.nextInt(top-level.getMinBuildHeight()+1);
+            var pos = new BlockPos(key.x()*16+x,y,key.z()*16+z);
+            var state = chunk.getBlockState(pos);
+            if (state.is(BuiltInRegistries.BLOCK.get(rule.target())) && rule.matchesState(state)
+                && runtime.fullness(level,pos,rule.material()) < .25)
+                emit(level,pos,rule,GlobalPosKey.of(level,pos));
+            return;
+        }
         int y = rule.trigger().equals("sampled_volume") ? level.getMinBuildHeight()+level.random.nextInt(level.getHeight())
             : chunk.getHeight(Heightmap.Types.WORLD_SURFACE,x,z);
         var pos = new BlockPos(key.x()*16+x,y,key.z()*16+z);

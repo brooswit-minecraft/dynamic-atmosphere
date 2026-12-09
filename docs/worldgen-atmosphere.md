@@ -200,3 +200,9 @@ A file under `data/<namespace>/atmosphere/worldgen_cloud_to_atmosphere/` defines
 ## Moving water
 
 The separate `block_to_atmosphere/moving_water.json` rule rolls a 0.5% chance per completed fluid tick that increased the water volume at a receiving block. It checks at most one receiver per tick and transfers one water unit into one vapor unit if local vapor fullness is at most 40% and the transfer can complete. The normal temperature-dependent water rule still runs separately.
+
+## Cave visibility
+
+Ordinary rock and dripstone seed cave mist with `placement: "cave_interior"`. A successful roll follows an exposed face up to eight additional blocks into connected air in the same chunk. The destination must be at least eight blocks below the column’s ocean floor height. Ordinary rock rolls at 9.5% for 240 units, and dripstone rolls at 14% for 200. This also covers caves inside mountains above Y 40.
+
+Loaded Overworld chunks, including older chunks, can gradually accumulate mist through the two `sampled_cave` block-source presets for air and cave air. Each samples one underground position per scheduled check (80 ticks by default, subject to the shared scheduler budget). A matching cell below 25% mist fullness receives 180 units. Change the amount, interval or chance in the datapack to tune replenishment.
