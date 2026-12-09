@@ -22,7 +22,7 @@ class SmokeGridLayoutTest {
         assertEquals(0, SmokeGridLayout.capacityForAirBlocks(0));
         assertEquals(256, SmokeGridLayout.capacityForAirBlocks(32));
         assertEquals(512, SmokeGridLayout.capacityForAirBlocks(64));
-        assertEquals(20, SmokeGridLayout.nextSimulationTick(0));
-        assertEquals(40, SmokeGridLayout.nextSimulationTick(20));
+        assertEquals(120, SmokeGridLayout.nextSimulationTick(0));
+        assertEquals(240, SmokeGridLayout.nextSimulationTick(120));
     }
 }

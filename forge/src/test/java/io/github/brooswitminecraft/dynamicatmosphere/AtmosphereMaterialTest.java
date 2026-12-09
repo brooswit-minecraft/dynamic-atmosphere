@@ -21,9 +21,9 @@ class AtmosphereMaterialTest {
     @Test
     void allMaterialsUseSharedSimulationCadence() {
         for (var material : AtmosphereMaterial.values()) {
-            assertEquals(20, material.simulationIntervalTicks());
-            assertEquals(20, material.nextSimulationTick(1));
-            assertEquals(40, material.nextSimulationTick(20));
+            assertEquals(120, material.simulationIntervalTicks());
+            assertEquals(120, material.nextSimulationTick(1));
+            assertEquals(240, material.nextSimulationTick(120));
             assertEquals(AtmosphereGridLayout.nextSimulationTick(1), material.nextSimulationTick(1));
             assertEquals(SmokeGridLayout.nextSimulationTick(1), material.nextSimulationTick(1));
         }
