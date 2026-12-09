@@ -34,7 +34,7 @@ public final class AtmosphereGrid<D> {
     public static final int CELL_SIZE = AtmosphereGridLayout.CELL_SIZE;
     public static final int MAX_AMOUNT = AtmosphereGridLayout.FULL_CELL;
     public static final int MAX_STORED_AMOUNT = MAX_AMOUNT * 1000;
-    public static final int MAX_SOURCES_PER_SPREAD = 160;
+    public static final int MAX_SOURCES_PER_SPREAD = 2048;
     public static final int MAX_OVERFLOW_VISITS = 512;
     public static final int TINY_CELL_AMOUNT = 5;
 
@@ -54,6 +54,8 @@ public final class AtmosphereGrid<D> {
     private final Set<CellKey<D>> dirtyKeys = new LinkedHashSet<>();
     private final Map<CellKey<D>, OverflowSearch<D>> overflowSearches = new HashMap<>();
     private final LongUnaryOperator nextSimulationTick;
+    private final boolean stagger;
+    private final int phaseSalt;
     private java.util.function.BiConsumer<CellKey<D>, Boolean> membership;
     void observeMembership(java.util.function.BiConsumer<CellKey<D>, Boolean> listener) {
         membership = listener;
@@ -100,7 +102,17 @@ public final class AtmosphereGrid<D> {
     }
 
     public AtmosphereGrid(LongUnaryOperator nextSimulationTick) {
-        this.nextSimulationTick = nextSimulationTick;
+        this(nextSimulationTick, false, 0);
+    }
+
+    static <D> AtmosphereGrid<D> staggered(LongUnaryOperator cadence, String material) {
+        return new AtmosphereGrid<>(cadence, true, material.hashCode());
+    }
+
+    private AtmosphereGrid(LongUnaryOperator cadence, boolean stagger, int phaseSalt) {
+        this.nextSimulationTick = cadence;
+        this.stagger = stagger;
+        this.phaseSalt = phaseSalt;
     }
 
     public static int cellCoordinate(int blockCoordinate) {
@@ -138,7 +150,7 @@ public final class AtmosphereGrid<D> {
             return false;
         }
         putCell(key, nextAmount, boundedCapacity, tick, tick);
-        scheduleIfAbsent(key, nextSimulationTick.applyAsLong(tick));
+        scheduleIfAbsent(key, tick);
         return true;
     }
 
@@ -157,7 +169,7 @@ public final class AtmosphereGrid<D> {
         }
         int boundedAmount = Math.min(amount, MAX_STORED_AMOUNT);
         putCell(key, boundedAmount, boundedCapacity, tick, tick);
-        scheduleIfAbsent(key, nextSimulationTick.applyAsLong(tick));
+        scheduleIfAbsent(key, tick);
         return true;
     }
 
@@ -177,7 +189,7 @@ public final class AtmosphereGrid<D> {
             cell.lastEmissionTick,
             cell.lastUpdateTick
         );
-        scheduleIfAbsent(cell.key, nextSimulationTick.applyAsLong(tick));
+        scheduleIfAbsent(cell.key, tick);
         return true;
     }
 
@@ -232,7 +244,7 @@ public final class AtmosphereGrid<D> {
         for (CellKey<D> source : sources) afterSpread.accept(source);
         for (CellKey<D> source : dueSources) {
             if (cells.containsKey(source)) {
-                scheduleIfAbsent(source, nextSimulationTick.applyAsLong(tick));
+                scheduleIfAbsent(source, tick);
             }
         }
         return new SpreadResult<>(
@@ -607,7 +619,7 @@ public final class AtmosphereGrid<D> {
                 int transfer = Math.min(remaining, Math.max(0, capacity - candidateAmount));
                 if (transfer > 0) {
                     putCell(candidate, candidateAmount + transfer, capacity, tick, tick);
-                    scheduleIfAbsent(candidate, nextSimulationTick.applyAsLong(tick));
+                    scheduleIfAbsent(candidate, tick);
                     recordTransfer(sourceKey, candidate, transfer);
                     remaining -= transfer;
                     moved += transfer;
@@ -674,7 +686,7 @@ public final class AtmosphereGrid<D> {
             long emissionTick = existing == null ? tick : existing.lastEmissionTick;
             putCell(key, next, capacity, emissionTick, tick);
             if (existing == null) {
-                scheduleIfAbsent(key, nextSimulationTick.applyAsLong(tick));
+                scheduleIfAbsent(key, tick);
             }
         }
     }
@@ -712,10 +724,18 @@ public final class AtmosphereGrid<D> {
         }
     }
 
-    private void scheduleIfAbsent(CellKey<D> key, long dueTick) {
-        if (dueByKey.putIfAbsent(key, dueTick) == null) {
-            workQueue.add(new WorkItem<>(key, dueTick, nextSequence++));
+    private void scheduleIfAbsent(CellKey<D> key, long tick) {
+        if (dueByKey.containsKey(key)) return;
+        // Shift the material's cadence origin per position. Cells restored together keep
+        // independent phases, and a serviced cell returns to the same phase next cycle.
+        int phase = 0;
+        if (stagger) {
+            int hash = key.x() * 73856093 ^ key.y() * 19349663 ^ key.z() * 83492791 ^ phaseSalt;
+            phase = (hash ^ (hash >>> 16)) & Integer.MAX_VALUE;
         }
+        long dueTick = nextSimulationTick.applyAsLong(tick - phase) + phase;
+        dueByKey.put(key, dueTick);
+        workQueue.add(new WorkItem<>(key, dueTick, nextSequence++));
     }
 
     private void refreshCapacity(CellKey<D> key, int capacity, long tick) {
