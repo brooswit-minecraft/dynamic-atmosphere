@@ -51,6 +51,7 @@ import java.util.UUID;
 import java.util.Optional;
 import java.util.Objects;
 import java.util.function.BiPredicate;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.IntUnaryOperator;
 import java.util.function.Predicate;
@@ -2189,10 +2190,49 @@ final class ForgeAtmospherePrototype {
             : UNKNOWN_VIEW_RADIUS;
     }
 
+    private record TrackedSyncChunk(ChunkKey key, ChunkState state, long terrainGeneration) { }
+
+    private record PlayerSyncView(int radius, SharedChunkWalk<TrackedSyncChunk> chunks) { }
+
+    // One player's synchronous planning pass. A channel that only drains its queue does no chunk work.
+    private PlayerSyncView syncView(ServerPlayer player) {
+        ChunkTrackingView view = player.getChunkTrackingView();
+        ServerLevel level = player.serverLevel();
+        var dimension = level.dimension();
+        return new PlayerSyncView(viewRadiusOf(view), new SharedChunkWalk<>(visitor -> view.forEach(pos -> {
+            ChunkState state = ensureImported(level, pos.x, pos.z);
+            if (state != null) {
+                visitor.accept(new TrackedSyncChunk(new ChunkKey(dimension, pos.x, pos.z), state,
+                    ForgeTerrainFacts.generation(state.chunk)));
+            }
+        })));
+    }
+
+    /** The first planner visits as chunks are imported. Later planners reuse that ordered sequence. */
+    static final class SharedChunkWalk<T> {
+        private final Consumer<Consumer<T>> source;
+        private List<T> entries;
+
+        SharedChunkWalk(Consumer<Consumer<T>> source) { this.source = source; }
+
+        void forEach(Consumer<T> visitor) {
+            if (entries == null) {
+                var collected = new ArrayList<T>();
+                source.accept(entry -> {
+                    collected.add(entry);
+                    visitor.accept(entry);
+                });
+                entries = collected;
+            } else {
+                entries.forEach(visitor);
+            }
+        }
+    }
+
     @FunctionalInterface
     private interface PlayerSyncChannel {
         /** Syncs one channel for one player under at most {@code budget} operations; returns ops actually sent. */
-        int sync(ServerPlayer player, int budget);
+        int sync(ServerPlayer player, PlayerSyncView view, int budget);
     }
 
     /**
@@ -2245,13 +2285,13 @@ final class ForgeAtmospherePrototype {
 
         var capacities = new HashMap<AtmosphereGrid.CellKey<ResourceKey<Level>>, Integer>();
         var channels = new ArrayList<PlayerSyncChannel>();
-        channels.add((player, budget) -> syncPlayer(player, budget, capacities));
-        channels.add((player, budget) -> syncSmokePlayer(player, budget));
+        channels.add((player, view, budget) -> syncPlayer(player, view, budget, capacities));
+        channels.add(this::syncSmokePlayer);
         for (AtmosphereMaterial material : AtmosphereMaterial.values()) {
             SmokeSyncPlanner<UUID, ResourceKey<Level>> planner = materialSyncPlanners.get(material);
             PacedSyncQueue<UUID, SmokeSyncPlanner.Update<ResourceKey<Level>>> queue = materialSyncQueues.get(material);
             Set<UUID> pending = pendingMaterialFullSnapshot.get(material);
-            channels.add((player, budget) -> syncMaterialPlayer(player, material, planner, queue, pending, budget));
+            channels.add((player, view, budget) -> syncMaterialPlayer(player, view, material, planner, queue, pending, budget));
         }
 
         int channelCount = channels.size();
@@ -2272,8 +2312,9 @@ final class ForgeAtmospherePrototype {
                 pendingSmokeFullSnapshot.add(id);
                 for (Set<UUID> pending : pendingMaterialFullSnapshot.values()) pending.add(id);
             }
+            PlayerSyncView view = syncView(player);
             List<BudgetedChannel> bound = channels.stream()
-                .<BudgetedChannel>map(channel -> budget -> channel.sync(player, budget))
+                .<BudgetedChannel>map(channel -> budget -> channel.sync(player, view, budget))
                 .toList();
             distributeBudget(bound, totalBudget, rotation);
         }
@@ -2308,7 +2349,7 @@ final class ForgeAtmospherePrototype {
     private static final int DEMO_SYNC_BUDGET = 1 << 20;
 
     private void syncPlayer(ServerPlayer player) {
-        syncPlayer(player, DEMO_SYNC_BUDGET, new HashMap<>());
+        syncPlayer(player, syncView(player), DEMO_SYNC_BUDGET, new HashMap<>());
     }
 
     /**
@@ -2401,12 +2442,11 @@ final class ForgeAtmospherePrototype {
      * at most one generation's worth of batches at a time, regardless of elapsed ticks or arrival
      * rate ("bound or coalesce pending deltas").
      */
-    private int syncPlayer(ServerPlayer player, int budget,
+    private int syncPlayer(ServerPlayer player, PlayerSyncView view, int budget,
         Map<AtmosphereGrid.CellKey<ResourceKey<Level>>, Integer> capacities) {
         UUID id = player.getUUID();
         ResourceKey<Level> dimension = player.serverLevel().dimension();
-        var trackingView = player.getChunkTrackingView();
-        int viewRadius = viewRadiusOf(trackingView);
+        int viewRadius = view.radius();
         boolean idle = !syncQueue.hasPending(id);
         boolean genuineChange = !idle && syncPlanner.wouldForceResetChunked(id, dimension, viewRadius);
         if (idle || genuineChange) {
@@ -2420,17 +2460,17 @@ final class ForgeAtmospherePrototype {
             // and recomputing capacity for the same cells on every tick. The per-chunk revision
             // and terrain generation are also fed into planChunks itself, so the planner can skip
             // an unchanged chunk entirely instead of re-diffing the player's whole visible map.
-            trackingView.forEach(chunk -> {
-                ChunkState state = ensureImported(player.serverLevel(), chunk.x, chunk.z);
-                if (state == null || !state.readable) {
+            view.chunks().forEach(chunk -> {
+                ChunkState state = chunk.state();
+                if (!state.readable) {
                     return;
                 }
-                ChunkKey key = new ChunkKey(dimension, chunk.x, chunk.z);
-                long terrainGeneration = ForgeTerrainFacts.generation(state.chunk);
+                ChunkKey key = chunk.key();
+                long terrainGeneration = chunk.terrainGeneration();
                 List<AtmosphereSyncPlanner.Cell> cells = cachedChunkCells(chunkCellCache, key,
                     state.incarnation, state.amountRevision, terrainGeneration,
                     () -> atmosphereCellsForChunk(player.serverLevel(), state, capacities));
-                chunkCells.add(new AtmosphereSyncPlanner.ChunkCells(new AtmosphereSyncPlanner.Chunk(chunk.x, chunk.z),
+                chunkCells.add(new AtmosphereSyncPlanner.ChunkCells(new AtmosphereSyncPlanner.Chunk(key.x(), key.z()),
                     state.incarnation, state.amountRevision, terrainGeneration, cells));
             });
             syncQueue.enqueue(id, syncPlanner.planChunks(id, dimension, viewRadius, chunkCells));
@@ -2453,27 +2493,26 @@ final class ForgeAtmospherePrototype {
         return consumed;
     }
 
-    /** See {@link #syncPlayer(ServerPlayer, int, Map)}'s doc for the idle/genuine-change/pending-due gate. */
-    private int syncSmokePlayer(ServerPlayer player, int budget) {
+    /** See {@link #syncPlayer(ServerPlayer, PlayerSyncView, int, Map)}'s doc for the idle/genuine-change/pending-due gate. */
+    private int syncSmokePlayer(ServerPlayer player, PlayerSyncView view, int budget) {
         UUID id = player.getUUID();
         ResourceKey<Level> dimension = player.serverLevel().dimension();
-        var trackingView = player.getChunkTrackingView();
-        int viewRadius = viewRadiusOf(trackingView);
+        int viewRadius = view.radius();
         boolean idle = !smokeSyncQueue.hasPending(id);
         boolean genuineChange = !idle && smokeSyncPlanner.wouldForceResetChunked(id, dimension, viewRadius);
         if (idle || genuineChange) {
             if (idle && pendingSmokeFullSnapshot.remove(id)) smokeSyncPlanner.reset(id);
             var chunkCells = new ArrayList<SmokeSyncPlanner.ChunkCells>();
             // MINECRAFT-436: cross-tick shared chunk cell cache; see #cachedChunkCells's doc.
-            trackingView.forEach(chunk -> {
-                ChunkState state = ensureImported(player.serverLevel(), chunk.x, chunk.z);
-                if (state == null || !state.smokeReadable) return;
-                ChunkKey key = new ChunkKey(dimension, chunk.x, chunk.z);
-                long terrainGeneration = ForgeTerrainFacts.generation(state.chunk);
+            view.chunks().forEach(chunk -> {
+                ChunkState state = chunk.state();
+                if (!state.smokeReadable) return;
+                ChunkKey key = chunk.key();
+                long terrainGeneration = chunk.terrainGeneration();
                 List<SmokeSyncPlanner.Cell> cells = cachedChunkCells(smokeChunkCellCache, key,
                     state.incarnation, state.smokeAmountRevision, terrainGeneration,
                     () -> smokeCellsForChunk(player.serverLevel(), state));
-                chunkCells.add(new SmokeSyncPlanner.ChunkCells(new SmokeSyncPlanner.Chunk(chunk.x, chunk.z),
+                chunkCells.add(new SmokeSyncPlanner.ChunkCells(new SmokeSyncPlanner.Chunk(key.x(), key.z()),
                     state.incarnation, state.smokeAmountRevision, terrainGeneration, cells));
             });
             smokeSyncQueue.enqueue(id, smokeSyncPlanner.planChunks(id, dimension, viewRadius, chunkCells));
@@ -2495,9 +2534,10 @@ final class ForgeAtmospherePrototype {
         return consumed;
     }
 
-    /** See {@link #syncPlayer(ServerPlayer, int, Map, Map)}'s doc for the idle/genuine-change/pending-due gate. */
+    /** See {@link #syncPlayer(ServerPlayer, PlayerSyncView, int, Map)}'s doc for the idle/genuine-change/pending-due gate. */
     private int syncMaterialPlayer(
         ServerPlayer player,
+        PlayerSyncView view,
         AtmosphereMaterial material,
         SmokeSyncPlanner<UUID, ResourceKey<Level>> planner,
         PacedSyncQueue<UUID, SmokeSyncPlanner.Update<ResourceKey<Level>>> queue,
@@ -2506,8 +2546,7 @@ final class ForgeAtmospherePrototype {
     ) {
         UUID id = player.getUUID();
         ResourceKey<Level> dimension = player.serverLevel().dimension();
-        var trackingView = player.getChunkTrackingView();
-        int viewRadius = viewRadiusOf(trackingView);
+        int viewRadius = view.radius();
         boolean idle = !queue.hasPending(id);
         boolean genuineChange = !idle && planner.wouldForceResetChunked(id, dimension, viewRadius);
         if (idle || genuineChange) {
@@ -2516,16 +2555,16 @@ final class ForgeAtmospherePrototype {
             Map<ChunkKey, CachedChunkCells<SmokeSyncPlanner.Cell>> materialChunkCellCache =
                 materialChunkCellCaches.get(material);
             // MINECRAFT-436: cross-tick shared chunk cell cache; see #cachedChunkCells's doc.
-            trackingView.forEach(chunk -> {
-                ChunkState state = ensureImported(player.serverLevel(), chunk.x, chunk.z);
-                if (state == null || !state.materialReadable.contains(material)) return;
-                ChunkKey key = new ChunkKey(dimension, chunk.x, chunk.z);
+            view.chunks().forEach(chunk -> {
+                ChunkState state = chunk.state();
+                if (!state.materialReadable.contains(material)) return;
+                ChunkKey key = chunk.key();
                 long materialRevision = state.materialAmountRevision(material);
-                long terrainGeneration = ForgeTerrainFacts.generation(state.chunk);
+                long terrainGeneration = chunk.terrainGeneration();
                 List<SmokeSyncPlanner.Cell> cells = cachedChunkCells(materialChunkCellCache, key,
                     state.incarnation, materialRevision, terrainGeneration,
                     () -> materialCellsForChunk(player.serverLevel(), material, state));
-                chunkCells.add(new SmokeSyncPlanner.ChunkCells(new SmokeSyncPlanner.Chunk(chunk.x, chunk.z),
+                chunkCells.add(new SmokeSyncPlanner.ChunkCells(new SmokeSyncPlanner.Chunk(key.x(), key.z()),
                     state.incarnation, materialRevision, terrainGeneration, cells));
             });
             queue.enqueue(id, planner.planChunks(id, dimension, viewRadius, chunkCells));
