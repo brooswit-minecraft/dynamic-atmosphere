@@ -1,0 +1,11 @@
+{
+  "entity": "minecraft:phantom",
+  "material": "dynamicatmosphere:grave_wisp",
+  "on": "travelling",
+  "amount": 3,
+  "check_interval_ticks": 180,
+  "chance_per_check": 0.35,
+  "medium": "air",
+  "min_speed": 0.1,
+  "emission_position": "eyes"
+}

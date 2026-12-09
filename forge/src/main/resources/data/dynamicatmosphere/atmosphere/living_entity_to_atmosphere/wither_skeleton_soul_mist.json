@@ -1,0 +1,11 @@
+{
+  "entity": "minecraft:wither_skeleton",
+  "material": "dynamicatmosphere:soul_mist",
+  "on": "moving",
+  "amount": 4,
+  "check_interval_ticks": 120,
+  "chance_per_check": 0.4,
+  "medium": "ground",
+  "standing_on": "minecraft:soul_sand",
+  "min_speed": 0.02
+}

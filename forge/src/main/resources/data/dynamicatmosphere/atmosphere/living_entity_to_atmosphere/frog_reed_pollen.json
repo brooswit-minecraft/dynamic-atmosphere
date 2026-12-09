@@ -1,0 +1,11 @@
+{
+  "entity": "minecraft:frog",
+  "material": "dynamicatmosphere:reed_pollen",
+  "on": "moving",
+  "amount": 2,
+  "check_interval_ticks": 140,
+  "chance_per_check": 0.3,
+  "medium": "ground",
+  "standing_on": "minecraft:mud",
+  "min_speed": 0.02
+}

@@ -1,0 +1,10 @@
+{
+  "entity": "minecraft:guardian",
+  "material": "dynamicatmosphere:reef_mist",
+  "on": "travelling",
+  "amount": 4,
+  "check_interval_ticks": 140,
+  "chance_per_check": 0.4,
+  "medium": "water",
+  "min_speed": 0.04
+}

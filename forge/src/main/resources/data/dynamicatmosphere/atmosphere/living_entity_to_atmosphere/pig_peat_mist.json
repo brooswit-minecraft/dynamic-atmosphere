@@ -1,0 +1,11 @@
+{
+  "entity": "minecraft:pig",
+  "material": "dynamicatmosphere:peat_mist",
+  "on": "moving",
+  "amount": 3,
+  "check_interval_ticks": 120,
+  "chance_per_check": 0.4,
+  "medium": "ground",
+  "standing_on": "minecraft:mud",
+  "min_speed": 0.03
+}

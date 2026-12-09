@@ -1,0 +1,11 @@
+{
+  "entity": "minecraft:enderman",
+  "material": "dynamicatmosphere:warped_spores",
+  "on": "moving",
+  "amount": 3,
+  "check_interval_ticks": 140,
+  "chance_per_check": 0.3,
+  "medium": "ground",
+  "standing_on": "minecraft:warped_nylium",
+  "min_speed": 0.03
+}

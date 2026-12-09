@@ -1,0 +1,12 @@
+{
+  "entity": "minecraft:bee",
+  "material": "dynamicatmosphere:orchard_bloom",
+  "on": "travelling",
+  "amount": 3,
+  "check_interval_ticks": 120,
+  "chance_per_check": 0.35,
+  "medium": "air",
+  "trait": "carrying_nectar",
+  "min_speed": 0.01,
+  "emission_position": "eyes"
+}

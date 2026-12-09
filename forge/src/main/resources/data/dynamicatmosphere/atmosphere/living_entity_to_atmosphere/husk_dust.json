@@ -1,0 +1,11 @@
+{
+  "entity": "minecraft:husk",
+  "material": "dynamicatmosphere:dust",
+  "on": "moving",
+  "amount": 3,
+  "check_interval_ticks": 100,
+  "chance_per_check": 0.45,
+  "medium": "ground",
+  "standing_on": "minecraft:sand",
+  "min_speed": 0.02
+}

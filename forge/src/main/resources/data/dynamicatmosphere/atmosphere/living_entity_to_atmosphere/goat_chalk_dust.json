@@ -1,0 +1,11 @@
+{
+  "entity": "minecraft:goat",
+  "material": "dynamicatmosphere:chalk_dust",
+  "on": "moving",
+  "amount": 4,
+  "check_interval_ticks": 100,
+  "chance_per_check": 0.5,
+  "medium": "ground",
+  "standing_on": "minecraft:calcite",
+  "min_speed": 0.05
+}

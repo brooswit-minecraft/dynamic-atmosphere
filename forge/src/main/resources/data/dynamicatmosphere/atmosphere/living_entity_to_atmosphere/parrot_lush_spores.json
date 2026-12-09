@@ -1,0 +1,10 @@
+{
+  "entity": "minecraft:parrot",
+  "material": "dynamicatmosphere:lush_spores",
+  "on": "travelling",
+  "amount": 2,
+  "check_interval_ticks": 160,
+  "chance_per_check": 0.25,
+  "medium": "air",
+  "min_speed": 0.05
+}
