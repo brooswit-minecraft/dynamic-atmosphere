@@ -170,8 +170,16 @@ class AtmospherePackTest {
                 assertTrue(material.heights().getLast().offsetBlocks() > material.heights().getFirst().offsetBlocks());
             assertEquals(1,cold.exchange().units());
             assertEquals(cold.cost(),warm.amount());
-            assertTrue(cold.threshold() > warm.exchange().maxFullness());
-            assertTrue(cold.exchange().maxTemperature() < warm.exchange().minTemperature());
+            var chance = cold.exchange().condensation();
+            double baseline = chance.probability(.5,.5,0,.5);
+            assertEquals(.22,baseline,1e-9);
+            assertTrue(chance.probability(.2,1.0,0,.1) > 0);
+            assertTrue(chance.probability(.3,.5,0,.5) < baseline);
+            assertTrue(chance.probability(.5,.7,0,.5) < baseline);
+            assertTrue(chance.probability(.5,.5,64,.5) > baseline);
+            assertTrue(chance.probability(.5,.5,0,.8) > baseline);
+            assertTrue(chance.probability(.9,.1,150,.8) < 1);
+            assertNull(warm.exchange().condensation());
             assertEquals(0.95,warm.exchange().temperature(0.70,6000),1e-9);
             assertEquals(0.45,cold.exchange().temperature(0.70,18000),1e-9);
             assertEquals(1.75,cold.exchange().temperature(2.0,18000),1e-9);
