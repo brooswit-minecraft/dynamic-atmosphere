@@ -321,7 +321,7 @@ final class ForgeAtmospherePrototype {
         };
     }
 
-    boolean evaporate(ServerLevel level, BlockPos pos, AtmospherePack.Rule rule, long dayTime) {
+    boolean evaporate(ServerLevel level, BlockPos pos, BlockPos destination, AtmospherePack.Rule rule, long dayTime) {
         var exchange = rule.exchange();
         boolean waterToVapor = rule.material().equals("dynamicatmosphere:vapor") && rule.target().toString().equals("minecraft:water");
         if (waterToVapor) evaporationSamples++;
@@ -333,16 +333,21 @@ final class ForgeAtmospherePrototype {
         var liquid = net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(rule.target());
         var next = FluidExchange.change(level.getBlockState(pos),liquid,-exchange.units());
         if (next == null) return false;
-        var key = cellKey(level,pos);
+        var key = switch (rule.material()) {
+            case "dynamicatmosphere:vapor" -> cellKey(level,destination);
+            case "dynamicatmosphere:smoke" -> smokeCellKey(level,destination);
+            default -> materialCellKey(level,AtmosphereMaterial.fromId(rule.material()),destination);
+        };
         var target = packGrid(rule.material());
         var cell = target.get(key);
         int amount = cell == null ? 0 : cell.amount();
         int capacity = packCapacity(level,key,rule.material(),target);
+        if (rule.cloudLayer() != null && (long)amount + rule.amount() > capacity) return false;
         if (capacity <= 0 || !hasExactHeadroom(amount,rule.amount())) return false;
         double fullness = (double)amount/capacity;
         if (fullness < rule.threshold() || fullness > exchange.maxFullness()) return false;
         // Reserve the exact credit before notifying block listeners. Undo only our credit on failure.
-        if (!emitPack(level,pos,rule.material(),rule.amount())) return false;
+        if (!emitPack(level,destination,rule.material(),rule.amount())) return false;
         if (FluidExchange.write(level,pos,next)) {
             if (waterToVapor) evaporationTransfers++;
             return true;
