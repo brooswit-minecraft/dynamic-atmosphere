@@ -96,7 +96,7 @@ A cold avalanche cloud can build up a snow layer that is already on the ground. 
 
 The shipped `cold_water.json` rolls once per scheduled check. A successful placement converts one vapor unit into one finite water unit. Condensation samples the center of the cell before spending vapor. Temperature follows the biome and time of day. Humidity uses the biome's downfall value. Altitude is relative to the dimension's sea level.
 
-At half fullness, temperature 0.5, sea level, and biome downfall 0.5 the probability is `base_chance`. Each factor shifts the log odds, so density and height can compensate for warmth, and thin or warm air can still condense.
+At half fullness, temperature 0.5, sea level, and biome downfall 0.5 the environmental score is `base_chance`. Each factor shifts the log odds, so density and height can compensate for warmth, and thin or warm air can still condense.
 
 ```text
 score = log(base_chance / (1 - base_chance))
@@ -104,11 +104,24 @@ score = log(base_chance / (1 - base_chance))
       + cooling_weight  * (0.5 - local_temperature)
       + altitude_weight * (blocks_above_sea_level / 64)
       + humidity_weight * (biome_downfall - 0.5)
-probability = chance_per_check / (1 + exp(-score))
+environmental_score = 1 / (1 + exp(-score))
 ```
 
 Set a weight to zero to disregard that factor. The optional outer `chance_per_check` multiplier defaults to 1. Packs can continue using fixed temperature and fullness limits on fluid rules without a `condensation_chance` object. The 10-tick interval is the earliest opportunity, subject to the scheduler's work budget.
 
+### Water formation by density
+
+The shipped `formation_curve` gives the following probability of forming one unit of water per scheduled check at local temperature 0.5, sea level and biome downfall 0.5:
+
+| Vapor fullness | Water formation chance |
+| ---: | ---: |
+| 25% | 0.5% |
+| 50% | 2% |
+| 75% | 8.75% |
+| 100% or more | 25% |
+
+Two quadratic segments meet smoothly at half fullness. `at_half_full` and `at_full` set the reference chances. `climate_weight` nudges the effective fullness using the difference between the local environmental score and its reference at the same density. The adjustment tapers to zero at empty and full, so the full-density rate is also the ceiling. The outer `chance_per_check` multiplies the result. Packs omitting `formation_curve` use the environmental score directly for water formation.
+
 ### Rain beneath vapor
 
-The bundled vapor-to-water rule sets `condensation_chance.rain_threshold` to 0.50. A vapor cell rains from its lower face when its current per-check condensation probability (including `chance_per_check`) reaches that value and the cell can pay the rule's vapor cost. The rain occupies the four-by-four footprint beneath the cell and each column stops at its first obstruction. Water blocks above air continue to make rain independently. Local rain is a visual and positional weather effect; the normal scheduled condensation roll still controls actual water placement and vapor consumption. Omit `rain_threshold` to disable vapor rain for an individual condensation rule.
+The bundled vapor-to-water rule sets `condensation_chance.rain_threshold` to 0.50. A vapor cell rains from its lower face when its environmental score (including `chance_per_check`) reaches that value and the cell can pay the rule's vapor cost. The rain occupies the four-by-four footprint beneath the cell and each column stops at its first obstruction. Water blocks above air continue to make rain independently. Local rain is a visual and positional weather effect; the normal scheduled condensation roll still controls actual water placement and vapor consumption. Omit `rain_threshold` to disable vapor rain for an individual condensation rule.
