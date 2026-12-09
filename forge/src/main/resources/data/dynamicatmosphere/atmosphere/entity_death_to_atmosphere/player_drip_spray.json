@@ -1,0 +1,8 @@
+{
+  "entity": "minecraft:player",
+  "material": "dynamicatmosphere:drip_spray",
+  "amount": 20,
+  "chance_per_check": 1,
+  "damage_type": "#minecraft:is_drowning",
+  "in_water": true
+}

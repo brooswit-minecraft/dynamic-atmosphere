@@ -1,0 +1,6 @@
+{
+  "entity": "minecraft:cave_spider",
+  "material": "dynamicatmosphere:cave_mist",
+  "amount": 18,
+  "chance_per_check": 0.65
+}

@@ -1,0 +1,7 @@
+{
+  "entity": "minecraft:axolotl",
+  "material": "dynamicatmosphere:lush_spores",
+  "amount": 14,
+  "chance_per_check": 0.7,
+  "in_water": true
+}

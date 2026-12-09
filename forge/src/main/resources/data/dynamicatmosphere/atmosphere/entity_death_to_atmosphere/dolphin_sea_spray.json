@@ -1,0 +1,7 @@
+{
+  "entity": "minecraft:dolphin",
+  "material": "dynamicatmosphere:sea_spray",
+  "amount": 24,
+  "chance_per_check": 0.85,
+  "in_water": true
+}

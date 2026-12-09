@@ -1,0 +1,6 @@
+{
+  "entity": "minecraft:witch",
+  "material": "dynamicatmosphere:bog_gas",
+  "amount": 18,
+  "chance_per_check": 0.65
+}

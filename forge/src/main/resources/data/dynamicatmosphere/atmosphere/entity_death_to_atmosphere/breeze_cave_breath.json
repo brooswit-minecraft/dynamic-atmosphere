@@ -1,0 +1,6 @@
+{
+  "entity": "minecraft:breeze",
+  "material": "dynamicatmosphere:cave_breath",
+  "amount": 36,
+  "chance_per_check": 1
+}
