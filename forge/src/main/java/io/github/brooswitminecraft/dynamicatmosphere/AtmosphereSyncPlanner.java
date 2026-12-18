@@ -7,6 +7,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 
 final class AtmosphereSyncPlanner<P, D> {
 
@@ -86,6 +87,54 @@ final class AtmosphereSyncPlanner<P, D> {
     boolean wouldForceResetChunked(P player, D dimension, int viewRadius) {
         ChunkedPlayerView<D> previous = chunkedViews.get(player);
         return previous == null || !previous.dimension().equals(dimension) || previous.viewRadius() != viewRadius;
+    }
+
+    /** One vapor turn: finish old work first, then plan at most once from a fresh,
+     * mutable list of readable chunks. A genuine view reset still supersedes immediately. */
+    List<Update<D>> pacedTurn(P player, D dimension, int radius, int budget,
+                             PacedSyncQueue<P, Update<D>> queue, Set<P> periodic,
+                             int centerX, int centerZ, Supplier<ArrayList<ChunkCells>> gather) {
+        boolean idle = !queue.hasPending(player);
+        boolean resetView = wouldForceResetChunked(player, dimension, radius);
+        List<Update<D>> older = List.of();
+        if (!idle && !resetView) {
+            older = queue.drain(player, budget);
+            // Leave a periodic snapshot latched for the next idle turn, not behind new deltas.
+            if (queue.hasPending(player) || periodic.contains(player)) return older;
+            for (var update : older) budget -= update.authoritativeChunks().size() + update.cells().size();
+            if (budget <= 0) return older;
+        }
+        if (idle && periodic.remove(player)) {
+            reset(player);
+            resetView = true;
+        }
+        var loaded = gather.get();
+        if (!resetView) {
+            // Unique readable chunks: at most nine nearby. Keep both groups stable.
+            var near = new ArrayList<ChunkCells>(9);
+            int far = 0;
+            for (int i = 0; i < loaded.size(); i++) {
+                var entry = loaded.get(i);
+                if (Math.abs((long) entry.chunk().x() - centerX) <= 1 &&
+                    Math.abs((long) entry.chunk().z() - centerZ) <= 1) {
+                    near.add(entry);
+                } else {
+                    if (far != i) loaded.set(far, entry);
+                    far++;
+                }
+            }
+            if (!near.isEmpty()) {
+                loaded.subList(far, loaded.size()).clear();
+                loaded.addAll(0, near);
+            }
+        }
+        queue.enqueue(player, planChunks(player, dimension, radius, loaded));
+        var fresh = queue.drain(player, budget);
+        if (older.isEmpty()) return fresh;
+        if (fresh.isEmpty()) return older;
+        var result = new ArrayList<>(older);
+        result.addAll(fresh);
+        return result;
     }
 
     /**

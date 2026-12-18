@@ -115,9 +115,19 @@ final class AtmosphereRuleRunner {
     }
     void trackGeneration(ForgeAtmospherePrototype.ChunkKey key, LevelChunk chunk,
                          boolean newlyGenerated) {
-        if (newlyGenerated && ForgeAtmosphereStorage.seedCursor(chunk) == null)
-            ForgeAtmosphereStorage.seedCursor(chunk, 0);
-        if (ForgeAtmosphereStorage.seedCursor(chunk) != null) seedQueue.put(key, chunk);
+        trackGeneration(seedQueue, key, chunk, ForgeAtmosphereStorage.seedCursor(chunk), newlyGenerated,
+            fresh -> ForgeAtmosphereStorage.seedCursor(fresh, 0));
+    }
+
+    static <K, C> void trackGeneration(Map<K, C> queue, K key, C chunk, Integer cursor,
+                                       boolean newlyGenerated, java.util.function.Consumer<C> start) {
+        // A replacement may arrive without an unload. Never rotate its predecessor forever.
+        if (cursor == null && !newlyGenerated) {
+            queue.remove(key);
+            return;
+        }
+        if (cursor == null) start.accept(chunk);
+        queue.put(key, chunk);
     }
 
     void untrackGeneration(ForgeAtmospherePrototype.ChunkKey key, LevelChunk chunk) {

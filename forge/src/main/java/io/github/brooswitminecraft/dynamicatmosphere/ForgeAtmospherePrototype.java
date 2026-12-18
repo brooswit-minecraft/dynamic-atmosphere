@@ -2456,19 +2456,16 @@ final class ForgeAtmospherePrototype {
      * due-ness must never be silently lost to busy/skipped alignment), so a periodic refresh can
      * never interrupt -- and thereby discard -- its own still-in-flight predecessor, yet is also
      * never simply forgotten if this channel is busy or starved right on its one due tick.
-     * Skipping planning while idle-but-not-due, or busy-but-unchanged, also bounds the queue to
-     * at most one generation's worth of batches at a time, regardless of elapsed ticks or arrival
-     * rate ("bound or coalesce pending deltas").
+     * Vapor may use leftover operations after finishing a generation for one fresh plan.
+     * The queue still holds at most one generation; smoke and material timing is unchanged.
      */
     private int syncPlayer(ServerPlayer player, PlayerSyncView view, int budget,
         Map<AtmosphereGrid.CellKey<ResourceKey<Level>>, Integer> capacities) {
         UUID id = player.getUUID();
         ResourceKey<Level> dimension = player.serverLevel().dimension();
-        int viewRadius = view.radius();
-        boolean idle = !syncQueue.hasPending(id);
-        boolean genuineChange = !idle && syncPlanner.wouldForceResetChunked(id, dimension, viewRadius);
-        if (idle || genuineChange) {
-            if (idle && pendingFullSnapshot.remove(id)) syncPlanner.reset(id);
+        ChunkPos center = player.chunkPosition();
+        var updates = syncPlanner.pacedTurn(id, dimension, view.radius(), budget,
+            syncQueue, pendingFullSnapshot, center.x, center.z, () -> {
             var chunkCells = new ArrayList<AtmosphereSyncPlanner.ChunkCells>();
             // Use Minecraft's subscription, including changes to client/server view distance.
             // ensureImported only reads already loaded chunks and retains its per-tick budget.
@@ -2491,11 +2488,11 @@ final class ForgeAtmospherePrototype {
                 chunkCells.add(new AtmosphereSyncPlanner.ChunkCells(new AtmosphereSyncPlanner.Chunk(key.x(), key.z()),
                     state.incarnation, state.amountRevision, terrainGeneration, cells));
             });
-            syncQueue.enqueue(id, syncPlanner.planChunks(id, dimension, viewRadius, chunkCells));
-        }
+            return chunkCells;
+        });
 
         int consumed = 0;
-        for (AtmosphereSyncPlanner.Update<ResourceKey<Level>> update : syncQueue.drain(id, budget)) {
+        for (AtmosphereSyncPlanner.Update<ResourceKey<Level>> update : updates) {
             List<AtmosphereGridPayload.Chunk> chunks = update.authoritativeChunks().stream()
                 .map(chunk -> new AtmosphereGridPayload.Chunk(chunk.x(), chunk.z()))
                 .toList();
