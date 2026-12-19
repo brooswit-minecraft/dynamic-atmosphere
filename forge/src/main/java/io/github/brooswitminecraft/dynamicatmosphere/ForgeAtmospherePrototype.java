@@ -2567,6 +2567,8 @@ final class ForgeAtmospherePrototype {
                 chunkCells.add(new AtmosphereSyncPlanner.ChunkCells(new AtmosphereSyncPlanner.Chunk(key.x(), key.z()),
                     state.incarnation, state.amountRevision, terrainGeneration, cells));
             });
+            ChunkPos center = player.chunkPosition();
+            syncPlanner.nearbyFirst(id, dimension, viewRadius, chunkCells, center.x, center.z);
             syncQueue.enqueue(id, syncPlanner.planChunks(id, dimension, viewRadius, chunkCells));
         }
 
