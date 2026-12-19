@@ -16,8 +16,9 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * A vapor change in a chunk next to the player must reach the client in the first paced drain
- * at the production budget, not behind every far chunk's delta. Drives the real planner, paced
+ * Within a new ordinary delta plan, a vapor change in a chunk next to the player must reach the
+ * client in that plan's first paced drain at the production budget, not behind every far chunk's
+ * delta. A plan already queued is not preempted. Drives the real planner, paced
  * queue and packet splitter through the same idle/genuine-change gate as
  * {@code ForgeAtmospherePrototype.syncPlayer}.
  */
@@ -99,10 +100,46 @@ class NearbyVaporSyncOrderTest {
     }
 
     @Test
-    void nearbyVaporChangeArrivesInTheFirstTurnUnderTheExistingBudget() {
+    void nearbyVaporChangeLeadsANewDeltaPlanUnderTheExistingBudget() {
         int before = targetTurn(false);
         assertTrue(before > 1, "fixture must reproduce the delay, arrived on turn " + before);
         assertEquals(1, targetTurn(true));
+    }
+
+    /**
+     * Boundary: the reorder applies only when a new plan is made. A nearby change that appears
+     * while a far backlog is still draining does not preempt it; it waits for the queue to go
+     * idle and then leads the next plan.
+     */
+    @Test
+    void nearbyChangeDuringBusyBacklogWaitsForTheNextPlanThenLeadsIt() {
+        var planner = new AtmosphereSyncPlanner<String, String>(512);
+        var queue = newQueue();
+        syncOnce(planner, queue, 30_000, view(true), true);
+
+        var farOnly = view(false);
+        int targetIndex = (TARGET.x() + RADIUS) * (2 * RADIUS + 1) + (TARGET.z() + RADIUS);
+        var target = farOnly.get(targetIndex);
+        assertEquals(TARGET, target.chunk());
+        farOnly.set(targetIndex, new ChunkCells(TARGET, 1, 2, 1, List.of()));
+        // The nearby change lands after the far plan is queued: a newer revision of the target chunk.
+        var withNearby = new ArrayList<>(farOnly);
+        withNearby.set(targetIndex, new ChunkCells(TARGET, 1, 3, 1, target.cells()));
+
+        int nextPlanTurn = -1;
+        int arrived = -1;
+        for (int turn = 1; turn <= 40 && arrived < 0; turn++) {
+            boolean idle = !queue.hasPending("p");
+            if (turn > 1 && idle && nextPlanTurn < 0) nextPlanTurn = turn;
+            int used = 0;
+            for (var update : syncOnce(planner, queue, BUDGET, turn == 1 ? farOnly : withNearby, true)) {
+                used += weight(update);
+                for (var cell : update.cells()) if (cell.amount() == 33) arrived = turn;
+            }
+            assertTrue(used <= BUDGET, "turn " + turn + " used " + used);
+        }
+        assertTrue(nextPlanTurn > 2, "the far backlog must still be draining when the nearby change appears");
+        assertEquals(nextPlanTurn, arrived, "the nearby change leads the next plan, not the queued one");
     }
 
     @Test

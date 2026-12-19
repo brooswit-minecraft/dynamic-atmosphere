@@ -92,10 +92,12 @@ final class AtmosphereSyncPlanner<P, D> {
      * Nearby vapor first: on an ordinary delta plan, moves the readable chunks within one chunk
      * of the player's own chunk (at most nine) to the front of {@code chunks}, keeping the
      * relative order of both groups. {@link #planChunks} emits changed cells in input order, so
-     * a change next to the player lands in the first paced drain instead of waiting behind the
-     * rest of the view (previously up to nine turns at 1024 operations). A full snapshot (first
-     * plan, dimension or view-distance change, or a cleared view) keeps the subscription's own
-     * order. Reorders in place; no budget, cadence or batching change.
+     * within a NEW ordinary delta plan a change next to the player goes out in that plan's first
+     * paced drain instead of behind the rest of the view (previously up to nine turns at 1024
+     * operations). It does not preempt a plan already queued: a nearby change made while an
+     * earlier backlog is still draining waits until the caller plans again. A full snapshot
+     * (first plan, dimension or view-distance change, or a cleared view) keeps the
+     * subscription's own order. Reorders in place; no budget, cadence or batching change.
      */
     List<ChunkCells> nearbyFirst(P player, D dimension, int viewRadius, List<ChunkCells> chunks,
                                  int centerX, int centerZ) {
