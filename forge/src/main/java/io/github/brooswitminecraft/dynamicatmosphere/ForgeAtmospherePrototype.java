@@ -1487,9 +1487,9 @@ final class ForgeAtmospherePrototype {
 
     /**
      * Lava rain source: a few random checks per chunk, only in sections that hold netherrack and
-     * stand in an ultraWarm dimension or a Nether biome. Exposed netherrack gives off fog into the
-     * open block above it (or below it, for a ceiling) until that cell reaches the configured
-     * fullness. Nothing is removed from the world; Overworld builds outside Nether biomes stay quiet.
+     * stand in an ultraWarm dimension or a Nether biome. Exposed netherrack, full or Layered Blocks'
+     * layered netherrack, gives off fog into the open block above it (or below it, for a ceiling)
+     * until that cell reaches the configured fullness. Nothing is removed from the world; Overworld builds outside Nether biomes stay quiet.
      */
     private void sampleNetherrackFog(ServerLevel level, LevelChunk chunk, DynamicAtmosphereServerConfig.NetherFog config) {
         if (config.netherrackEmission() <= 0 || config.netherrackSamplesPerChunk() <= 0) return;
@@ -1499,8 +1499,9 @@ final class ForgeAtmospherePrototype {
         int count = 0;
         for (int i = 0; i < sections.length; i++) {
             LevelChunkSection section = sections[i];
-            if (section.maybeHas(state -> state.is(Blocks.NETHERRACK))
-                && (ultraWarm || section.getBiomes().maybeHas(biome -> biome.is(net.minecraft.tags.BiomeTags.IS_NETHER))))
+            if (NetherLavaRain.sectionMayEmit(ultraWarm,
+                    test -> section.maybeHas(state -> test.test(blockId(state))),
+                    () -> section.getBiomes().maybeHas(biome -> biome.is(net.minecraft.tags.BiomeTags.IS_NETHER))))
                 eligible[count++] = i;
         }
         if (count == 0) return;
@@ -1509,7 +1510,7 @@ final class ForgeAtmospherePrototype {
             int baseY = net.minecraft.core.SectionPos.sectionToBlockCoord(chunk.getSectionYFromSectionIndex(sectionIndex));
             BlockPos pos = new BlockPos(chunk.getPos().getMinBlockX() + level.random.nextInt(16),
                 baseY + level.random.nextInt(16), chunk.getPos().getMinBlockZ() + level.random.nextInt(16));
-            if (!chunk.getBlockState(pos).is(Blocks.NETHERRACK)) continue;
+            if (!NetherLavaRain.isNetherrackSource(blockId(chunk.getBlockState(pos)))) continue;
             BlockPos target = level.isInWorldBounds(pos.above()) && chunk.getBlockState(pos.above()).isAir() ? pos.above()
                 : level.isInWorldBounds(pos.below()) && chunk.getBlockState(pos.below()).isAir() ? pos.below() : null;
             if (target == null) continue;
@@ -1517,6 +1518,10 @@ final class ForgeAtmospherePrototype {
             if (fullness(level, target, AtmosphereMaterial.NETHER_FOG.key()) >= config.netherrackMaxFullness()) continue;
             emitMaterial(level, AtmosphereMaterial.NETHER_FOG, target, config.netherrackEmission());
         }
+    }
+
+    private static net.minecraft.resources.ResourceLocation blockId(BlockState state) {
+        return net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(state.getBlock());
     }
 
     /**
