@@ -289,7 +289,9 @@ sea rather than reaching the bedrock beneath it -- accepted, not a bug.
 
 Nether Fog lava rain (`netherFog.lavaRain`, on by default) replaces that cycle.
 While it is on, no lava block is ever harvested into fog and fog never places a
-lava source. Instead, exposed netherrack in an ultraWarm dimension or in any
+lava source. Instead, exposed netherrack (full, or Layered Blocks'
+`dynamicterrain:layered_netherrack` that Layered Block Generation puts in its
+place, matched by exact id) in an ultraWarm dimension or in any
 Nether biome (so the Nether Depths overlay counts, and an Overworld build of
 netherrack does not) gives off fog through a few random checks per chunk, up to
 `netherrackMaxFullness` in the receiving cell. A fog cell at least

@@ -2,6 +2,9 @@ package io.github.brooswitminecraft.dynamicatmosphere;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
+import net.minecraft.resources.ResourceLocation;
 
 /**
  * Pure policy for Nether Fog lava rain: where it may fall, when a fog cell is ready, how far a
@@ -28,7 +31,33 @@ final class NetherLavaRain {
         boolean at(int y);
     }
 
+    /** Full netherrack. */
+    static final ResourceLocation NETHERRACK = ResourceLocation.withDefaultNamespace("netherrack");
+    /**
+     * Layered Blocks' netherrack, which Layered Block Generation puts in place of natural netherrack.
+     * Matched by exact id so this mod needs no Layered Blocks dependency to recognise it.
+     */
+    static final ResourceLocation LAYERED_NETHERRACK = ResourceLocation.fromNamespaceAndPath("dynamicterrain", "layered_netherrack");
+
     private NetherLavaRain() { }
+
+    /**
+     * The one netherrack source match, shared by the section prefilter and the per-block check:
+     * full netherrack and that exact layered material, nothing else (no basalt, no other layered block).
+     */
+    static boolean isNetherrackSource(ResourceLocation block) {
+        return NETHERRACK.equals(block) || LAYERED_NETHERRACK.equals(block);
+    }
+
+    /**
+     * Whether a chunk section is worth sampling for netherrack fog. {@code blocksMayHave} asks the
+     * section's block palette whether any block id may satisfy a test; {@code biomesMayHaveNether}
+     * asks its biome palette for a Nether biome, and is only consulted outside ultraWarm dimensions.
+     */
+    static boolean sectionMayEmit(boolean ultraWarm, Predicate<Predicate<ResourceLocation>> blocksMayHave,
+                                  BooleanSupplier biomesMayHaveNether) {
+        return blocksMayHave.test(NetherLavaRain::isNetherrackSource) && (ultraWarm || biomesMayHaveNether.getAsBoolean());
+    }
 
     /**
      * Where one rain column lands, or {@link #NO_LANDING}. In an ultraWarm dimension this is just

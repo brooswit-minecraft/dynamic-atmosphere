@@ -1,5 +1,7 @@
 package io.github.brooswitminecraft.dynamicatmosphere;
 
+import java.util.Set;
+import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 
 import static io.github.brooswitminecraft.dynamicatmosphere.NetherLavaRain.Column.AIR;
@@ -113,5 +115,41 @@ class NetherLavaRainTest {
         int burst = 0;
         while (budget.tryTake("nether", 1_000_000, 12)) burst++;
         assertEquals(12, burst);
+    }
+
+    private static ResourceLocation id(String id) {
+        return ResourceLocation.parse(id);
+    }
+
+    /** A section whose block palette holds exactly these ids. */
+    private static java.util.function.Predicate<java.util.function.Predicate<ResourceLocation>> palette(String... ids) {
+        Set<ResourceLocation> blocks = java.util.Arrays.stream(ids).map(NetherLavaRainTest::id)
+            .collect(java.util.stream.Collectors.toSet());
+        return test -> blocks.stream().anyMatch(test);
+    }
+
+    @Test
+    void netherrackSourceIsFullOrLayeredNetherrackOnly() {
+        assertTrue(NetherLavaRain.isNetherrackSource(id("minecraft:netherrack")));
+        assertTrue(NetherLavaRain.isNetherrackSource(id("dynamicterrain:layered_netherrack")));
+        for (String other : new String[] {"minecraft:basalt", "minecraft:polished_basalt", "minecraft:smooth_basalt",
+                "dynamicterrain:layered_basalt", "dynamicterrain:layered_smooth_basalt", "minecraft:blackstone",
+                "dynamicterrain:layered_blackstone", "dynamicterrain:layered_soul_soil", "minecraft:netherrack_slab",
+                "othermod:layered_netherrack"})
+            assertFalse(NetherLavaRain.isNetherrackSource(id(other)), other);
+    }
+
+    @Test
+    void sectionPrefilterAcceptsLayeredOnlyAndFullOnlyNetherSections() {
+        assertTrue(NetherLavaRain.sectionMayEmit(false, palette("minecraft:air", "dynamicterrain:layered_netherrack"), () -> true),
+            "a Nether section holding only layered netherrack is still sampled");
+        assertTrue(NetherLavaRain.sectionMayEmit(false, palette("minecraft:air", "minecraft:netherrack"), () -> true));
+        assertTrue(NetherLavaRain.sectionMayEmit(true, palette("dynamicterrain:layered_netherrack"), () -> false),
+            "ultraWarm dimensions need no Nether biome");
+        assertFalse(NetherLavaRain.sectionMayEmit(false, palette("dynamicterrain:layered_netherrack"), () -> false),
+            "layered netherrack outside Nether biomes stays quiet");
+        assertFalse(NetherLavaRain.sectionMayEmit(true,
+            palette("minecraft:air", "minecraft:basalt", "dynamicterrain:layered_basalt"), () -> true),
+            "basalt, full or layered, is never a source");
     }
 }
