@@ -294,19 +294,19 @@ While it is on, no lava block is ever harvested into fog and fog never places a
 lava source. Instead, exposed netherrack in an ultraWarm dimension or in any
 Nether biome (so the Nether Depths overlay counts, and an Overworld build of
 netherrack does not) gives off fog through a few random checks per chunk, up to
-`netherrackMaxFullness` in the receiving cell. Hot-climate Nether Fog now rests
-64 blocks above the dimension floor (Y64 in the Nether, about Y0 under the
-Nether Depths ceiling), so it gathers under cavern roofs instead of on the lava
-sea. A fog cell at least `lavaRainMinFullness` full, over a Nether dimension or
-Nether biome, picks one column and falls through air from its bottom layer.
+`netherrackMaxFullness` in the receiving cell. A fog cell at least
+`lavaRainMinFullness` full picks one column and falls through air from its
+bottom layer. Outside an ultraWarm dimension, every block of that column from
+the start down to the landing must be in a Nether biome, so a fog cell that
+straddles the Nether Depths border never rains or leaves lava on its
+non-Nether side or in a non-Nether pocket below.
 Only a sturdy, non-fluid floor 2 to `lavaRainMaxFall` blocks down catches it;
 walls, ledges and fluid stop it. Each shower spends `lavaRainCost` fog and shows
 falling lava particles to nearby players. With `lavaDepositChance`, and at most
 `maxLavaDepositsPerMinute` per dimension, a shower also writes one flowing lava
 block (never a source) into the air on that floor; it dries up on its next fluid
 tick without spreading. No other block is ever replaced. Turning `lavaRain` off
-restores the previous cycle exactly; the fog height change is datapack data and
-stays either way.
+restores the previous cycle exactly. Nether Fog's resting height is unchanged.
 
 Ender Gas (Obsidian Powder) gains a third, End-only production path
 (MINECRAFT-1 B4): near the dimension's build-height ceiling, a 10%-by-default

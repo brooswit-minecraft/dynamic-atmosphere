@@ -1521,8 +1521,9 @@ final class ForgeAtmospherePrototype {
 
     /**
      * Lava rain sink, replacing the lava-source placement above while {@code netherFog.lavaRain} is
-     * on. A ready fog cell over a Nether dimension or Nether biome picks one column in its footprint
-     * and falls from its bottom layer through air to the first floor. Only a sturdy, non-fluid floor
+     * on. A ready fog cell picks one column in its footprint and falls from its bottom layer through
+     * air to the first floor; outside ultraWarm dimensions that whole column, start to landing,
+     * must be in Nether biomes. Only a sturdy, non-fluid floor
      * at least {@link NetherLavaRain#MIN_DROP} blocks down catches it; walls, ledges, fluid and long
      * drops stop the shower. Every shower spends fog and shows falling lava to nearby players. A
      * rarer, per-dimension-budgeted shower also writes one flowing (never source) lava block into
@@ -1543,20 +1544,20 @@ final class ForgeAtmospherePrototype {
         int size = AtmosphereMaterial.NETHER_FOG.cellSize();
         BlockPos origin = materialCellOrigin(AtmosphereMaterial.NETHER_FOG, key);
         if (!level.hasChunkAt(origin)) return false;
-        BlockPos center = origin.offset(size / 2, size / 2, size / 2);
-        if (!NetherLavaRain.eligible(level.dimensionType().ultraWarm(),
-            level.getBiome(center).is(net.minecraft.tags.BiomeTags.IS_NETHER))) return false;
         int x = origin.getX() + level.random.nextInt(size);
         int z = origin.getZ() + level.random.nextInt(size);
         BlockPos.MutableBlockPos probe = new BlockPos.MutableBlockPos();
-        int landing = NetherLavaRain.landing(origin.getY(), level.getMinBuildHeight(), config.lavaRainMaxFall(), y -> {
-            probe.set(x, y, z);
-            if (!level.hasChunkAt(probe)) return NetherLavaRain.Column.BLOCKED;
-            BlockState state = level.getBlockState(probe);
-            if (state.isAir()) return NetherLavaRain.Column.AIR;
-            return state.getFluidState().isEmpty() && state.isFaceSturdy(level, probe, Direction.UP)
-                ? NetherLavaRain.Column.FLOOR : NetherLavaRain.Column.BLOCKED;
-        });
+        // Biome is checked on the chosen column itself, from the rain's start to its landing,
+        // not on the fog cell: a cell across the overlay's border must not rain on its other side.
+        int landing = NetherLavaRain.rainLanding(level.dimensionType().ultraWarm(), origin.getY(),
+            level.getMinBuildHeight(), config.lavaRainMaxFall(), y -> {
+                probe.set(x, y, z);
+                if (!level.hasChunkAt(probe)) return NetherLavaRain.Column.BLOCKED;
+                BlockState state = level.getBlockState(probe);
+                if (state.isAir()) return NetherLavaRain.Column.AIR;
+                return state.getFluidState().isEmpty() && state.isFaceSturdy(level, probe, Direction.UP)
+                    ? NetherLavaRain.Column.FLOOR : NetherLavaRain.Column.BLOCKED;
+            }, y -> level.getBiome(probe.set(x, y, z)).is(net.minecraft.tags.BiomeTags.IS_NETHER));
         if (landing == NetherLavaRain.NO_LANDING) return false;
         materialGrid.set(key, cell.amount() - config.lavaRainCost(), serverTicks, capacity);
         level.sendParticles(ParticleTypes.FALLING_LAVA, x + 0.5, origin.getY() + 0.2, z + 0.5, 3, 0.3, 0.1, 0.3, 0);
