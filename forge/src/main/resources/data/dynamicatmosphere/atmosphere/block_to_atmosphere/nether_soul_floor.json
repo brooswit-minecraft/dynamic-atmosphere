@@ -1,0 +1,15 @@
+{
+  "on": "ongoing",
+  "blocks": [
+    "minecraft:soul_sand",
+    "minecraft:soul_soil"
+  ],
+  "material": "dynamicatmosphere:soul_mist",
+  "placement": "above",
+  "exposed_above": true,
+  "biome": "#minecraft:is_nether",
+  "chance_per_check": 0.02,
+  "amount": 3,
+  "max_fullness": 0.3,
+  "check_interval_ticks": 300
+}
