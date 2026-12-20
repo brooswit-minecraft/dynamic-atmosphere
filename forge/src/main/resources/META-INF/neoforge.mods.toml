@@ -13,6 +13,9 @@ description='''A persistent, chunk-owned 4-block fog grid with fullness-based sp
 [[mixins]]
     config="dynamicatmosphere.mixins.json"
 
+[[mixins]]
+    config="dynamicatmosphere.client.mixins.json"
+
 [[dependencies.dynamicatmosphere]]
     modId="neoforge"
     type="required"

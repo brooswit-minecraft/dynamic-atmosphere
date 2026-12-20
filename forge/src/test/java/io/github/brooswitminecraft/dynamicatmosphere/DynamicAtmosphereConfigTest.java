@@ -229,6 +229,19 @@ class DynamicAtmosphereConfigTest {
     }
 
     @Test
+    void pitchBlackDarknessIsADocumentedClientToggleThatDefaultsOn() {
+        var names = flattenConfigKeys(DynamicAtmosphereClientConfig.SPEC.getValues(), "");
+        for (String key : List.of("darkness.pitchblack", "darkness.darkenfog", "darkness.yieldtomods")) {
+            assertTrue(names.contains(key), key + " must be defined");
+        }
+        assertTrue(DynamicAtmosphereClientConfig.pitchBlackDarkness());
+        assertTrue(DynamicAtmosphereClientConfig.pitchBlackFog());
+        assertEquals(DynamicAtmosphereClientConfig.DEFAULT_YIELD_TO_MODS,
+            DynamicAtmosphereClientConfig.pitchBlackYieldToMods());
+        assertTrue(DynamicAtmosphereClientConfig.DEFAULT_YIELD_TO_MODS.contains("darkaroundme"));
+    }
+
+    @Test
     void neoForgeSpecCorrectionNeverInventsOrOverwritesTheVersionMarker() throws java.io.IOException {
         // Regression for the exact sequence PR review asked for: existing versionless override
         // -> framework load/correction -> our migration -> active spec. Simulates NeoForge's own

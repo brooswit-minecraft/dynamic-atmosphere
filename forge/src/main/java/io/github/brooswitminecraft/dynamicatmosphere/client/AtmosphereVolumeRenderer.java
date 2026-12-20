@@ -60,6 +60,49 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
         return VaporShadeColor.apply(rgb,shade.chance());
     }
 
+    private record VolumeLight(long period, int light) {}
+    private static final java.util.WeakHashMap<AtmosphereLodHierarchy.Volume,VolumeLight> volumeLights = new java.util.WeakHashMap<>();
+
+    /**
+     * Built-in pitch-black darkness for atmosphere volumes: a volume whose sampled light is block
+     * 0 with no skylight renders black, so vapor, cave fog and coloured gases never paint a grey
+     * or coloured haze over a pitch-black cave, while volumes near torches, lava or open sky keep
+     * their colour (see {@link PitchDarkness#lightFactor}). Opacity is unchanged; only colour is
+     * scaled. Light is re-sampled every 8 ticks per volume, staggered like the vapor shade.
+     */
+    private static int darken(int rgb, ClientLevel level, AtmosphereLodHierarchy.Volume cell, float strength) {
+        long period = Math.floorDiv(level.getGameTime() + ((cell.x*31L+cell.y*17L+cell.z)&7),8);
+        var cached = volumeLights.get(cell);
+        if (cached == null || cached.period() != period) {
+            cached = new VolumeLight(period, sampleVolumeLight(level, cell));
+            volumeLights.put(cell, cached);
+        }
+        int light = cached.light();
+        if (light < 0) return rgb;
+        return PitchDarkness.scaleRgb(rgb, PitchDarkness.lightFactor(light >> 4, light & 15, strength));
+    }
+
+    private static final double[][] CENTER_POINT = {{.5, .5, .5}};
+    private static final double[][] COARSE_POINTS = {{.5, .5, .5},
+        {.25, .25, .25}, {.75, .25, .25}, {.25, .75, .25}, {.75, .75, .25},
+        {.25, .25, .75}, {.75, .25, .75}, {.25, .75, .75}, {.75, .75, .75}};
+
+    /** Brightest block and sky level (packed block << 4 | sky) at the centre, plus octant centres of coarse volumes; -1 if unloaded. */
+    private static int sampleVolumeLight(ClientLevel level, AtmosphereLodHierarchy.Volume cell) {
+        double size = cell.size();
+        int block = -1, sky = -1;
+        var pos = new BlockPos.MutableBlockPos();
+        for (double[] point : size > 4 ? COARSE_POINTS : CENTER_POINT) {
+            pos.set((int)Math.floor(cell.blockX()+size*point[0]), (int)Math.floor(cell.blockY()+size*point[1]),
+                (int)Math.floor(cell.blockZ()+size*point[2]));
+            int light = PitchDarknessClient.sample(level, pos);
+            if (light < 0) continue;
+            block = Math.max(block, light >> 4);
+            sky = Math.max(sky, light & 15);
+        }
+        return block < 0 ? -1 : block << 4 | sky;
+    }
+
     private static final BiomeFogCache<PalettedContainerRO<Holder<Biome>>> biomeFog = new BiomeFogCache<>(2048);
 
     static void clearBiomeFog() {
@@ -192,6 +235,10 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
                 if (geometry.size > first) {
                     int rgb = batch.color(level,cell,material,ambient);
                     if (material == AtmosphereRenderMaterial.VAPOR) rgb = shadeVapor(rgb,level,cache,cell);
+                    // Glow Gas is drawn as self-lit haze (README), so darkness leaves it alone.
+                    if (batch.darkness > 0 && material != AtmosphereRenderMaterial.GLOW_GAS) {
+                        rgb = darken(rgb, level, cell, batch.darkness);
+                    }
                     java.util.Arrays.fill(geometry.rgb, first, geometry.size, rgb);
                     if (cell.level > 0) renderedCoarseCount++;
                     else renderedCellCount++;
@@ -214,6 +261,8 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
         private final float rain;
         private final float thunder;
         private final CelestialFrame celestial;
+        /** Pitch-black darkness strength for this frame (0 = off); see PitchDarknessClient#strength. */
+        final float darkness;
         private final io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereClientConfig.Snapshot config;
         private final Map<AtmosphereRenderMaterial, int[]> palettes = new java.util.HashMap<>();
         private VertexConsumer vertices;
@@ -232,6 +281,7 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
             this.thunder = level.getThunderLevel(partialTick);
             this.celestial = celestial;
             this.config = config;
+            this.darkness = PitchDarknessClient.strength(partialTick);
         }
 
         Ambient ambient(ClientLevel level, AtmosphereLodHierarchy.Volume cell) {
@@ -378,6 +428,7 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
 
     static void close() {
         vaporShades.clear();
+        volumeLights.clear();
         clearBiomeFog();
         ordered = new AtmosphereSliceOrder();
         geometry = new AtmosphereSliceBuffer();
