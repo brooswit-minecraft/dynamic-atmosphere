@@ -1,0 +1,16 @@
+{
+  "on": "ongoing",
+  "blocks": [
+    "minecraft:nether_quartz_ore",
+    "minecraft:nether_gold_ore",
+    "minecraft:ancient_debris"
+  ],
+  "material": "dynamicatmosphere:brimstone",
+  "placement": "above",
+  "exposed_above": true,
+  "biome": "#minecraft:is_nether",
+  "chance_per_check": 0.02,
+  "amount": 3,
+  "max_fullness": 0.3,
+  "check_interval_ticks": 300
+}

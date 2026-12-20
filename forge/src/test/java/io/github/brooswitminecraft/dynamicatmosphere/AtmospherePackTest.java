@@ -21,7 +21,7 @@ class AtmospherePackTest {
         try (var manager = new net.minecraft.server.packs.resources.MultiPackResourceManager(
                 net.minecraft.server.packs.PackType.SERVER_DATA, List.of(pack))) {
             var snapshot = new AtmospherePack(null).prepare(manager,net.minecraft.util.profiling.InactiveProfiler.INSTANCE);
-            assertEquals(65, snapshot.materials().size());
+            assertEquals(66, snapshot.materials().size());
             assertEquals(130, snapshot.worldgen().size());
             var caveWater = net.minecraft.resources.ResourceLocation.withDefaultNamespace("water");
             var caveVapor = snapshot.worldgen().stream().filter(r -> r.material().equals("dynamicatmosphere:vapor")
@@ -66,6 +66,7 @@ class AtmospherePackTest {
             assertEquals(0.576, wear.kinetics().yield(-32, 50, 100));
             assertEquals(1.024, wear.kinetics().yield(32, 100, 100));
             assertEquals(0, wear.kinetics().yield(0, 100, 100));
+            assertNetherCoverage(snapshot);
             var burning = snapshot.recurring().stream().filter(r -> r.blocks().contains(
                 net.minecraft.world.level.block.Blocks.FURNACE)).findFirst().orElseThrow();
             var furnace = net.minecraft.world.level.block.Blocks.FURNACE.defaultBlockState();
@@ -279,5 +280,50 @@ class AtmospherePackTest {
     private static AtmospherePack.WorldgenRule silt(AtmospherePack.Snapshot snapshot) {
         return snapshot.worldgen().stream().filter(r -> r.material().equals("dynamicatmosphere:drowned_silt") && r.blocks().contains(net.minecraft.resources.ResourceLocation.withDefaultNamespace("mossy_stone_bricks")))
             .findFirst().orElseThrow();
+    }
+
+    /**
+     * Every natural Nether ground and organic block has an explicit ambient source, Nether-only by
+     * biome tag so the Nether Depths overlay counts, and every basalt variant stays inert.
+     */
+    private static void assertNetherCoverage(AtmospherePack.Snapshot snapshot) {
+        var nether = net.minecraft.tags.BiomeTags.IS_NETHER;
+        var expected = new LinkedHashMap<String, String>();
+        for (var b : List.of("crimson_fungus","crimson_roots","weeping_vines","weeping_vines_plant","nether_wart",
+                "crimson_nylium","crimson_stem","crimson_hyphae","nether_wart_block")) expected.put(b, "crimson_spores");
+        for (var b : List.of("warped_fungus","warped_roots","warped_nylium","warped_stem","warped_hyphae","warped_wart_block"))
+            expected.put(b, "warped_spores");
+        for (var b : List.of("twisting_vines","twisting_vines_plant","nether_sprouts")) expected.put(b, "twisting_spores");
+        for (var b : List.of("soul_sand","soul_soil")) expected.put(b, "soul_mist");
+        for (var b : List.of("blackstone","gilded_blackstone","gravel")) expected.put(b, "basalt_fume");
+        for (var b : List.of("nether_quartz_ore","nether_gold_ore","ancient_debris")) expected.put(b, "brimstone");
+        expected.put("magma_block", "emberfall");
+        expected.put("shroomlight", "glow_gas");
+        expected.put("bone_block", "chalk_dust");
+        expected.forEach((id, material) -> {
+            var state = net.minecraft.core.registries.BuiltInRegistries.BLOCK
+                .get(net.minecraft.resources.ResourceLocation.withDefaultNamespace(id)).defaultBlockState();
+            var rules = snapshot.recurring().stream().filter(r -> r.matches(state)).toList();
+            assertEquals(1, rules.size(), id);
+            var rule = rules.getFirst();
+            assertEquals("dynamicatmosphere:" + material, rule.material(), id);
+            assertEquals(nether, rule.biome(), id);
+            assertTrue(rule.maxFullness() < .4, id);
+            assertTrue(rule.belowFullness(0), id);
+            assertFalse(rule.belowFullness(rule.maxFullness()), id);
+            assertEquals(300, rule.interval(), id);
+        });
+        var floor = snapshot.recurring().stream()
+            .filter(r -> r.matches(net.minecraft.world.level.block.Blocks.CRIMSON_NYLIUM.defaultBlockState())).findFirst().orElseThrow();
+        assertTrue(floor.exposedAbove());
+        assertTrue(floor.above());
+        for (var basalt : List.of(net.minecraft.world.level.block.Blocks.BASALT,
+                net.minecraft.world.level.block.Blocks.POLISHED_BASALT, net.minecraft.world.level.block.Blocks.SMOOTH_BASALT))
+            assertTrue(snapshot.recurring().stream().noneMatch(r -> r.matches(basalt.defaultBlockState())), basalt.toString());
+        assertTrue(snapshot.recurring().stream().filter(r -> r.biome() == null)
+            .noneMatch(r -> r.material().equals("dynamicatmosphere:twisting_spores")));
+        var removed = snapshot.rules().stream().filter(r -> r.id().getPath().equals("twisting_vines_removed_twisting_spores"))
+            .findFirst().orElseThrow();
+        assertEquals("dynamicatmosphere:twisting_spores", removed.material());
     }
 }
