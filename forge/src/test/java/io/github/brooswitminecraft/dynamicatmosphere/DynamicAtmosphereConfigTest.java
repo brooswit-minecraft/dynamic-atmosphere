@@ -230,12 +230,14 @@ class DynamicAtmosphereConfigTest {
 
     @Test
     void pitchBlackDarknessIsADocumentedClientToggleThatDefaultsOn() {
+        // Camera-wide fog darkening is opt-in: it follows the camera's light, so it could fade a
+        // lit landmark inside the fog range (distant lava seen from an unlit spot) into black.
         var names = flattenConfigKeys(DynamicAtmosphereClientConfig.SPEC.getValues(), "");
         for (String key : List.of("darkness.pitchblack", "darkness.darkenfog", "darkness.yieldtomods")) {
             assertTrue(names.contains(key), key + " must be defined");
         }
         assertTrue(DynamicAtmosphereClientConfig.pitchBlackDarkness());
-        assertTrue(DynamicAtmosphereClientConfig.pitchBlackFog());
+        assertFalse(DynamicAtmosphereClientConfig.pitchBlackFog());
         assertEquals(DynamicAtmosphereClientConfig.DEFAULT_YIELD_TO_MODS,
             DynamicAtmosphereClientConfig.pitchBlackYieldToMods());
         assertTrue(DynamicAtmosphereClientConfig.DEFAULT_YIELD_TO_MODS.contains("darkaroundme"));

@@ -603,9 +603,8 @@ skylight and fades out as skylight rises. The lightmap is not replaced. Atmosphe
 same curve on the light sampled at the volume (centre, plus octant centres for coarse volumes,
 re-sampled every 8 ticks), so vapor, cave fog and coloured gases render black in pitch darkness
 instead of painting a grey or coloured haze over it, while volumes near a torch, lava or open sky
-keep their colour; opacity is unchanged. Glow Gas stays self-lit. While the camera itself stands in
-pitch darkness the fog and clear colour also fade toward black, so gaps and distant fog do not glow
-grey. Everything is client-side: server lighting, mob spawning and world data are unchanged, and no
+keep their colour; opacity is unchanged. Glow Gas stays self-lit. Vanilla fog is left alone by
+default. Everything is client-side: server lighting, mob spawning and world data are unchanged, and no
 world scan is added.
 
 Client config, `config/dynamicatmosphere-client.toml`, section `[darkness]` (changes apply within a
@@ -614,7 +613,7 @@ tick, no restart):
 | Key | Default | Effect |
 | --- | --- | --- |
 | `pitchBlack` | `true` | Set `false` to return to the vanilla lightmap and volume colours. |
-| `darkenFog` | `true` | Fade fog/clear colour toward black while the camera is in pitch darkness. |
+| `darkenFog` | `false` | Opt-in. Fade the whole fog/clear colour toward black while the camera stands in pitch darkness, so unrendered gaps and distant fog do not glow grey. It follows the camera's light, not what is being looked at, so a lit landmark inside the fog range (a distant lava lake seen from an unlit Nether ledge) can fade into black. |
 | `yieldToMods` | `darkaroundme,dark,darkness,true_darkness,truedarkness` | If any listed mod id is loaded, built-in darkness stays off and the log says which mod caused it, so two lightmap edits never stack. Remove an id to force built-in darkness on. |
 
 DarkAroundMe is not required and is not loaded by Dynamic Atmosphere.

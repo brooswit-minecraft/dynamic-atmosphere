@@ -69,7 +69,7 @@ public final class DynamicAtmosphereClientConfig {
     private static final StringOption PITCH_BLACK_YIELD_TO_MODS;
     /** Built-in pitch-black darkness: light level 0 with no skylight renders black. Client only, applies live. */
     public static boolean pitchBlackDarkness() { return PITCH_BLACK.get(); }
-    /** Fades the fog/clear colour toward black while the camera itself stands in pitch darkness. */
+    /** Opt-in: fades the fog/clear colour toward black while the camera itself stands in pitch darkness. */
     public static boolean pitchBlackFog() { return PITCH_BLACK_FOG.get(); }
     /** Comma-separated mod ids; when any is loaded, built-in darkness stays off so lightmap edits never stack. */
     public static String pitchBlackYieldToMods() { return PITCH_BLACK_YIELD_TO_MODS.get(); }
@@ -180,9 +180,11 @@ public final class DynamicAtmosphereClientConfig {
             "lightmap is untouched. Client-side only; server lighting and spawning are unchanged. Set false to",
             "return to the vanilla lightmap; the change applies within a tick, no restart needed.");
         PITCH_BLACK = bool(builder, "pitchBlack", true);
-        builder.comment("While the camera itself is in pitch darkness, fade the sky/fog clear colour toward black so",
-            "unrendered gaps and distant fog do not glow grey. Only used while pitchBlack is active.");
-        PITCH_BLACK_FOG = bool(builder, "darkenFog", true);
+        builder.comment("Optional. While the camera itself is in pitch darkness, fade the whole fog/clear colour toward",
+            "black so unrendered gaps and distant fog do not glow grey. Off by default: it follows the camera's",
+            "light, not what is being looked at, so lit landmarks inside the fog range (a distant lava lake seen",
+            "from an unlit Nether ledge) can fade into black. Only used while pitchBlack is active.");
+        PITCH_BLACK_FOG = bool(builder, "darkenFog", false);
         builder.comment("Comma-separated mod ids. If any of these is loaded, built-in darkness stays off (a log line",
             "says which) so two lightmap mods never stack. Remove an id here to force built-in darkness on.");
         PITCH_BLACK_YIELD_TO_MODS = string(builder, "yieldToMods", DEFAULT_YIELD_TO_MODS);
