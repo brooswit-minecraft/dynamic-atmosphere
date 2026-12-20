@@ -1,0 +1,4 @@
+bump: patch
+
+### Fixed
+- Air currents no longer make player movement jerky or rubber-band. The server used to rewrite a player's velocity and force it back to their game on every tick the current applied, replacing their own movement. Now each player's own game adds a small, smoothed push once per movement step, and the server never corrects player movement for wind. The push blends across cell edges instead of stepping, adds at most 0.004 blocks/tick per tick and tops out at 0.1 blocks/tick along a full-strength current, acts only horizontally, and fades in and out over half a second. Creative flight, Spectator and riders get no push. New server settings momentum.playerPush (default true) and momentum.playerPushStrength (0 to 1, default 1) turn off or scale only the player push and reload without a restart. Currents, spreading, particles and other entities are unchanged. Network protocol bumped to 20, so clients and servers must both update.

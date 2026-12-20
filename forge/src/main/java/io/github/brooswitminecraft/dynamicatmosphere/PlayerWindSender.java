@@ -1,0 +1,64 @@
+package io.github.brooswitminecraft.dynamicatmosphere;
+
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.neoforge.network.PacketDistributor;
+
+import java.util.EnumMap;
+import java.util.Map;
+import java.util.WeakHashMap;
+
+/**
+ * Server half of {@link PlayerWind}: samples each player's local current on a staggered
+ * cadence and sends it only when it changes. It never writes player velocity and never
+ * sets {@code hurtMarked}, so wind causes no server motion corrections.
+ */
+final class PlayerWindSender {
+    private record Sent(double x, double z, long tick) {}
+
+    private final Map<ServerPlayer, Sent> lastSent = new WeakHashMap<>();
+    private final EnumMap<PlayerWind.Mode, long[]> samples = new EnumMap<>(PlayerWind.Mode.class);
+    private long updatesSent;
+
+    void tick(ServerPlayer player, ServerLevel level) {
+        long now = level.getGameTime();
+        if (!PlayerWind.due(now, player.getId())) return;
+        var mode = PlayerWind.mode(player.isSpectator(), player.isPassenger(),
+            player.getAbilities().flying, player.onGround());
+        samples.computeIfAbsent(mode, ignored -> new long[1])[0]++;
+        double scale = DynamicAtmosphereServerConfig.playerPush()
+            ? DynamicAtmosphereServerConfig.playerPushStrength() : 0;
+        double[] wind = scale > 0 && PlayerWind.pushes(mode)
+            ? sample(player, level) : new double[] {0, 0};
+        double x = wind[0] * scale, z = wind[1] * scale;
+        var previous = lastSent.get(player);
+        if (!PlayerWind.shouldSend(previous == null ? null : new double[] {previous.x, previous.z},
+                previous == null ? 0 : previous.tick, x, z, now)) return;
+        lastSent.put(player, new Sent(x, z, now));
+        updatesSent++;
+        PacketDistributor.sendToPlayer(player, new PlayerWindPayload((float) x, (float) z));
+    }
+
+    private static double[] sample(ServerPlayer player, ServerLevel level) {
+        var box = player.getBoundingBox();
+        return PlayerWind.sampleHorizontal((cellX, cellY, cellZ) -> {
+            int x = cellX * 4, y = cellY * 4, z = cellZ * 4;
+            if (level.isOutsideBuildHeight(y)) return null;
+            var chunk = level.getChunkSource().getChunkNow(x >> 4, z >> 4);
+            if (chunk == null) return null;
+            var v = AtmosphereMomentum.current(chunk, AtmosphereMomentum.index(x, y, z));
+            return new double[] {v.x, v.y, v.z};
+        }, (box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2, (box.minZ + box.maxZ) / 2);
+    }
+
+    /** One status fragment: updates sent, and how often each movement mode was sampled. */
+    String status() {
+        var text = new StringBuilder("playerWindUpdates=").append(updatesSent).append(" (samples:");
+        for (var mode : PlayerWind.Mode.values()) {
+            var count = samples.get(mode);
+            text.append(' ').append(mode.name().toLowerCase(java.util.Locale.ROOT)).append('=')
+                .append(count == null ? 0 : count[0]);
+        }
+        return text.append(')').toString();
+    }
+}

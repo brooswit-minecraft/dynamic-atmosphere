@@ -25,6 +25,11 @@ public final class AtmosphereNetwork {
         momentumReceiver = Objects.requireNonNull(receiver);
     }
 
+    private static volatile BiConsumer<PlayerWindPayload, Connection> playerWindReceiver = (payload, connection) -> {};
+    public static void setPlayerWindReceiver(BiConsumer<PlayerWindPayload, Connection> receiver) {
+        playerWindReceiver = Objects.requireNonNull(receiver);
+    }
+
     private AtmosphereNetwork() {
     }
 
@@ -37,7 +42,10 @@ public final class AtmosphereNetwork {
         // landed, so a naive merge would have silently under-counted this ordinal too. Bumped
         // to 14 for the combined 11-material layout (AtmosphereMaterial adds an ordinal; a
         // client/server running different protocol versions must not connect).
-        var registrar = event.registrar("19");
+        // 20: adds the player_wind payload (client-applied player push).
+        var registrar = event.registrar("20");
+        registrar.playToClient(PlayerWindPayload.TYPE, PlayerWindPayload.CODEC,
+            (payload, context) -> playerWindReceiver.accept(payload, context.connection()));
         registrar.playToClient(MomentumTracers.TYPE, MomentumTracers.CODEC,
             (payload, context) -> momentumReceiver.accept(payload, context.connection()));
         registrar.playToClient(MaterialPalettePayload.TYPE, MaterialPalettePayload.CODEC,

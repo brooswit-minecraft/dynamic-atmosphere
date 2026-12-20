@@ -76,6 +76,7 @@ final class ForgeAtmospherePrototype {
     };
 
     private long serverTicks;
+    private final PlayerWindSender playerWind = new PlayerWindSender();
     private long producerCycles;
     private long producerChecks;
     private long producerSamples;
@@ -349,7 +350,14 @@ final class ForgeAtmospherePrototype {
     void onMomentumEntityTick(net.neoforged.neoforge.event.tick.EntityTickEvent.Post event) {
         var entity = event.getEntity();
         if (!(entity.level() instanceof ServerLevel level) || entity.isRemoved()) return;
-        if (entity instanceof ServerPlayer player) MomentumTracers.sample(player, level);
+        if (entity instanceof ServerPlayer player) {
+            MomentumTracers.sample(player, level);
+            // Players move themselves on their own client; writing their velocity here and
+            // forcing it back with hurtMarked overwrote input and flight every tick. Their
+            // push is applied client-side from a sampled current instead (PlayerWind).
+            playerWind.tick(player, level);
+            return;
+        }
         if (entity.isSpectator() || entity.isPassenger()) return;
         var pos = entity.blockPosition();
         var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
@@ -361,7 +369,6 @@ final class ForgeAtmospherePrototype {
         if (along >= 0.35) return;
         entity.setDeltaMovement(entity.getDeltaMovement().add(current.scale(Math.min(0.012, 0.35 - along))));
         entity.hasImpulse = true;
-        if (entity instanceof ServerPlayer) entity.hurtMarked = true;
     }
 
     void vaporRainCandidates(ServerLevel level, int x, int z, int minY, int height, java.util.BitSet target) {
@@ -1004,6 +1011,7 @@ final class ForgeAtmospherePrototype {
                 + ", pressureSearchLimits=" + pressureSearchLimits
                 + ", payloads=" + payloadsSent
                 + ", particles=" + particlesSent
+                + ", " + playerWind.status()
                 + ". Server authoritative; no passive decay; six-neighbor spreading with air-space capacity."), false);
         return 1;
     }
