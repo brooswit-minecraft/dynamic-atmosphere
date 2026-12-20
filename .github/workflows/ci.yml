@@ -71,9 +71,15 @@ jobs:
           name: dynamic-atmosphere
           path: artifact
 
-      - name: Boot with and without Layered Blocks
+      - name: Boot with and without Layered Blocks, and deposit Dust for real
         run: |
           jar=$(ls artifact/dynamicatmosphere-*.jar | grep -v -- '-sources' | head -n1)
           echo "Booting $jar"
           sha256sum "$jar"
           python3 scripts/boot-layered-blocks.py "$jar"
+
+      # The same boot the release runs before publishing, so a PR shows it still passes.
+      - name: Release startup check with every required mod
+        run: |
+          jar=$(ls artifact/dynamicatmosphere-*.jar | grep -v -- '-sources' | head -n1)
+          python3 scripts/smoke-server.py "$jar" --verify-smoke

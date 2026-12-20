@@ -618,6 +618,9 @@ history belonging to another scope.
 
 Operators can run `/dynamicatmosphere status` to inspect runtime counters and
 `/dynamicatmosphere demo` as a player to add material nearby for visual testing.
+`/dynamicatmosphere dust status <pos>` reads one Dust cell's amount and capacity, and
+`/dynamicatmosphere dust emit <pos> <amount>` adds Dust to that cell through the normal
+Dust producer path, for testing deposition.
 `/dynamicatmosphere delete-material-data` is a temporary permission-level-2
 administrative/console command. It only prints a warning until the operator runs
 the literal `/dynamicatmosphere delete-material-data confirm`; confirmation

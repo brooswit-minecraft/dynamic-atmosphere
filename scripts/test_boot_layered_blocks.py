@@ -1,0 +1,48 @@
+"""Pure helpers of the disposable Layered Blocks boot check; no server is started."""
+import importlib.util
+from pathlib import Path
+import tempfile
+import unittest
+
+_SPEC = importlib.util.spec_from_file_location(
+    "boot_layered_blocks", Path(__file__).with_name("boot-layered-blocks.py"))
+boot = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(boot)
+
+
+class BootLayeredBlocksTest(unittest.TestCase):
+    def test_deposit_cost_matches_the_mod(self):
+        self.assertEqual(boot.deposit_cost(614), 153)
+        self.assertEqual(boot.deposit_cost(3), 1)
+
+    def test_target_is_overfull_and_one_deposit_ends_it(self):
+        for capacity in (8, 64, 512):
+            target = boot.overfull_target(capacity)
+            self.assertGreater(target, capacity)
+            self.assertLessEqual(target - boot.deposit_cost(target), capacity)
+
+    def test_config_overrides_only_touch_their_own_sections(self):
+        text = (
+            "configVersion = 6\n[runtime]\n\tsimulationIntervalTicks = 200\n\tgameplayIntervalTicks = 800\n"
+            "[smoke]\n\tdissipationChance = 0.15625\n"
+            "[dust]\n\t#comment\n\tgravelChance = 0.0625\n\tdissipationChance = 0.015625\n"
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "server.toml"
+            path.write_text(text)
+            boot.apply_config_overrides(path, boot.CONFIG_OVERRIDES)
+            result = path.read_text()
+        self.assertIn("[smoke]\n\tdissipationChance = 0.15625\n", result)
+        self.assertIn("\tgravelChance = 1.0\n\tdissipationChance = 0.0\n", result)
+        self.assertIn("\tsimulationIntervalTicks = 20\n\tgameplayIntervalTicks = 20\n", result)
+
+    def test_missing_config_key_fails_loudly(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "server.toml"
+            path.write_text("[dust]\n\tgravelChance = 0.0625\n")
+            with self.assertRaises(RuntimeError):
+                boot.apply_config_overrides(path, boot.CONFIG_OVERRIDES)
+
+
+if __name__ == "__main__":
+    unittest.main()

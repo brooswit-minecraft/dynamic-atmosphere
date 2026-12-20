@@ -54,6 +54,15 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.value }}
         run: python3 scripts/changelog.py validate --changelog release-changelog.md --version-file release-version.txt >> "$GITHUB_OUTPUT"
+      # Also before the build and any publication: every required mod dependency must have a
+      # Modrinth project, or the Modrinth listing would install this mod without a jar NeoForge
+      # needs to start. Layered Blocks needs vars.LAYERED_BLOCKS_MODRINTH_PROJECT_ID until it is
+      # on Modrinth and its ID is fixed in scripts/modrinth_dependencies.py.
+      - name: Check required dependencies are on Modrinth
+        if: steps.version.outputs.new == 'true'
+        env:
+          LAYERED_BLOCKS_MODRINTH_PROJECT_ID: ${{ vars.LAYERED_BLOCKS_MODRINTH_PROJECT_ID }}
+        run: python3 scripts/modrinth_dependencies.py forge/src/main/resources/META-INF/neoforge.mods.toml
       - name: Build and test
         if: steps.version.outputs.new == 'true'
         env:
@@ -66,7 +75,7 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.value }}
         run: python3 scripts/changelog.py notes --changelog release-changelog.md --version-file release-version.txt --out release-notes.md
-      - name: Verify production server boots with and without Flowing Fluids
+      - name: Verify production server boots with its required mods
         if: steps.version.outputs.new == 'true'
         env:
           VERSION: ${{ steps.version.outputs.value }}
@@ -119,11 +128,16 @@ jobs:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
           PROJECT_ID: ${{ vars.MODRINTH_PROJECT_ID }}
           VERSION: ${{ steps.version.outputs.value }}
+          LAYERED_BLOCKS_MODRINTH_PROJECT_ID: ${{ vars.LAYERED_BLOCKS_MODRINTH_PROJECT_ID }}
         run: |
+          jar="forge/build/libs/dynamicatmosphere-$VERSION.jar"
+          # The listing's dependencies come from the jar being published, never a fixed list.
+          dependency_lines=$(python3 scripts/modrinth_dependencies.py "$jar")
+          mapfile -t dependencies <<< "$dependency_lines"
           bunx --bun github:brooswit-minecraft/rinth#v0.10.0 publish "$PROJECT_ID" \
-            --file "forge/build/libs/dynamicatmosphere-$VERSION.jar" \
+            --file "$jar" \
             --version "$VERSION" --changelog-file release-changelog.md \
-            --game-version 1.21.1 --loader neoforge --channel alpha --dependency s1I3BT95:required
+            --game-version 1.21.1 --loader neoforge --channel alpha "${dependencies[@]}"
       - name: Sync current Modrinth environment and review state
         if: steps.version.outputs.value && env.MOD_ONLY != 'true'
         env:

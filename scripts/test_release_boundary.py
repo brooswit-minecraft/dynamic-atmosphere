@@ -26,10 +26,21 @@ class ReleaseBoundaryTest(unittest.TestCase):
 
     def test_mod_only_keeps_artifact_verification(self):
         workflow = (Path(__file__).parents[1] / ".github/workflows/release.yml").read_text()
-        for name in ("Build and test", "Verify production server boots with and without Flowing Fluids",
+        for name in ("Build and test", "Verify production server boots with its required mods",
                      "Publish immutable GitHub release", "Verify Modrinth publish (authenticated read-back)"):
             step = workflow.split("- name: " + name + "\n", 1)[1].split("\n      - ", 1)[0]
             self.assertNotIn("MOD_ONLY", step)
+
+    def test_modrinth_dependencies_come_from_the_published_jar(self):
+        workflow = (Path(__file__).parents[1] / ".github/workflows/release.yml").read_text()
+        publish = workflow.split("- name: Publish Modrinth version\n", 1)[1].split("\n      - ", 1)[0]
+        self.assertIn('scripts/modrinth_dependencies.py "$jar"', publish)
+        self.assertNotIn("--dependency s1I3BT95", publish)
+        steps = workflow.split("\n      - ")
+        names = [step.split("\n", 1)[0] for step in steps]
+        self.assertLess(names.index("name: Check required dependencies are on Modrinth"),
+                        names.index("name: Build and test"),
+                        "the dependency check must stop a release before anything is built or published")
 
 
 if __name__ == "__main__":

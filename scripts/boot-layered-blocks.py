@@ -5,7 +5,11 @@ and its required mods, then:
 
 1. Boots with Flowing Fluids and Layered Blocks (mod ID ``layeredslopes``) and checks that the
    exact layered-dirt states Dust deposits exist, floor and ceiling anchored.
-2. Removes Layered Blocks, boots again, and requires NeoForge to refuse to start with a
+2. Turns on a test-only server config (deposit chance 1, no Dust dissipation, short simulation
+   and gameplay intervals), boots again, makes one sealed Dust cell overfull through the normal
+   Dust producer boundary, and lets the real simulation deposit: exactly one floor dirt layer,
+   Dust debited by exactly the deposit cost, and no gravel.
+3. Removes Layered Blocks, boots again, and requires NeoForge to refuse to start with a
    missing-dependency error that names ``layeredslopes``.
 
 Usage: python3 scripts/boot-layered-blocks.py <dynamicatmosphere jar>
@@ -47,6 +51,51 @@ STATE_CHECKS = [
     ("setblock 0 -54 0 minecraft:stone", "Changed the block at 0, -54, 0"),
     ("setblock 0 -55 0 dynamicterrain:layered_dirt[layers=1,anchor=ceiling]", "Changed the block at 0, -55, 0"),
 ]
+
+
+# One Dust cell (4x4x4, origin 8,-60,8) sealed in bedrock, so no Dust can leave it and pressure
+# cannot break its walls. Its floor is the bedrock at Y=-61.
+CELL = (8, -60, 8)
+SEAL = "fill 4 -64 4 15 -53 15 minecraft:bedrock"
+HOLLOW = "fill 8 -60 8 11 -57 11 minecraft:air"
+CONFIG_OVERRIDES = {
+    "runtime": {"simulationIntervalTicks": "20", "gameplayIntervalTicks": "20"},
+    "dust": {"gravelChance": "1.0", "dissipationChance": "0.0"},
+}
+DUST_STATUS = re.compile(r"Dust cell at -?\d+,-?\d+,-?\d+: amount=(\d+), capacity=(\d+)")
+FILLED = re.compile(r"Successfully filled (\d+) block|No blocks were filled")
+
+
+def deposit_cost(amount):
+    """Mirrors AtmosphereCondensation.consumedAmount: a quarter of the current Dust, at least 1."""
+    return max(1, amount // 4)
+
+
+def overfull_target(capacity):
+    """An amount above capacity that one deposit brings back to capacity or below."""
+    target = capacity + max(1, capacity // 5)
+    if target - deposit_cost(target) > capacity:
+        raise RuntimeError(f"no single-deposit target for capacity {capacity}")
+    return target
+
+
+def apply_config_overrides(path, overrides):
+    lines = path.read_text().splitlines()
+    section = None
+    pending = {name: set(keys) for name, keys in overrides.items()}
+    for index, line in enumerate(lines):
+        header = re.match(r"\s*\[([^\]]+)\]\s*$", line)
+        if header:
+            section = header.group(1).strip().split(".")[-1]
+            continue
+        entry = re.match(r"(\s*)([A-Za-z0-9_]+)\s*=", line)
+        if entry and section in overrides and entry.group(2) in overrides[section]:
+            lines[index] = f"{entry.group(1)}{entry.group(2)} = {overrides[section][entry.group(2)]}"
+            pending[section].discard(entry.group(2))
+    missing = [f"{name}.{key}" for name, keys in pending.items() for key in keys]
+    if missing:
+        raise RuntimeError(f"server config is missing {missing}")
+    path.write_text("\n".join(lines) + "\n")
 
 
 def layered_blocks_pin(repo_root):
@@ -91,6 +140,32 @@ class Server:
         self.process.stdin.write(command + "\n")
         self.process.stdin.flush()
 
+    def run(self, command, pattern, timeout=30):
+        """Sends a console command and returns the first later output line matching pattern."""
+        self.send(command)
+        deadline = time.monotonic() + timeout
+        while True:
+            line = self.next_line(deadline)
+            if line is None:
+                raise RuntimeError(f"Server exited while running: {command}")
+            match = re.search(pattern, line)
+            if match:
+                return match
+
+    def wait_ready(self, what):
+        deadline = time.monotonic() + 240
+        while True:
+            line = self.next_line(deadline)
+            if line is None:
+                raise RuntimeError(f"Server exited before reaching ready {what}")
+            if READY.search(line):
+                return
+
+    def shutdown(self):
+        self.send("stop")
+        if self.process.wait(timeout=60) != 0:
+            raise RuntimeError("Server did not shut down cleanly")
+
     def stop(self):
         if self.process.poll() is None:
             os.killpg(self.process.pid, signal.SIGTERM)
@@ -130,6 +205,70 @@ def boot_with_layered_blocks(root):
     finally:
         server.stop()
     print("Booted with Layered Blocks and confirmed the layered-dirt states Dust writes", flush=True)
+
+
+def dust_status(server):
+    match = server.run(f"dynamicatmosphere dust status {CELL[0]} {CELL[1]} {CELL[2]}", DUST_STATUS)
+    return int(match.group(1)), int(match.group(2))
+
+
+def block_test(server, block):
+    x, y, z = CELL
+    match = server.run(f"execute if block {x} {y} {z} {block}", r"Test (passed|failed)")
+    return match.group(1) == "passed"
+
+
+def boot_deposits_dirt_layer(root):
+    """Real deposition: overfull Dust in a sealed cell, processed by the running simulation."""
+    apply_config_overrides(root / "world" / "serverconfig" / "dynamicatmosphere-server.toml", CONFIG_OVERRIDES)
+    server = Server(root)
+    x, y, z = CELL
+    try:
+        server.wait_ready("for the Dust deposition check")
+        server.send("forceload add 0 0")
+        for command in (SEAL, HOLLOW):
+            if not server.run(command, FILLED).group(1):
+                raise RuntimeError(f"Nothing changed for: {command}")
+        start, capacity = dust_status(server)
+        if capacity <= 0:
+            raise RuntimeError(f"The sealed Dust cell has no capacity ({capacity})")
+        target = overfull_target(capacity)
+        # The producer boundary adds exactly the emitted amount to the cell.
+        server.run(f"dynamicatmosphere dust emit {x} {y} {z} {target - start}", r"Dust emitted")
+        before = target
+        print(f"Dust before deposition: amount={before}, capacity={capacity}", flush=True)
+        deadline = time.monotonic() + 90
+        while not block_test(server, "dynamicterrain:layered_dirt"):
+            if time.monotonic() > deadline:
+                raise RuntimeError("Overfull Dust did not deposit a dirt layer within 90 seconds")
+            time.sleep(1)
+        if not block_test(server, "dynamicterrain:layered_dirt[anchor=floor,layers=1]"):
+            raise RuntimeError("The deposit is not a single floor-anchored dirt layer")
+        after, _ = dust_status(server)
+        expected = before - deposit_cost(before)
+        print(f"Dust after deposition: amount={after} (expected {expected})", flush=True)
+        if after != expected:
+            raise RuntimeError(f"Dust was debited to {after}, expected exactly {expected}")
+        # Several more gameplay turns: no longer overfull, so nothing further is deposited.
+        time.sleep(5)
+        if not block_test(server, "dynamicterrain:layered_dirt[anchor=floor,layers=1]"):
+            raise RuntimeError("More than one dirt layer was deposited")
+        if dust_status(server)[0] != expected:
+            raise RuntimeError("Dust changed after the single deposit")
+        gravel = server.run(f"fill {x} {y} {z} {x + 3} {y + 3} {z + 3} minecraft:air replace minecraft:gravel", FILLED)
+        if gravel.group(1):
+            raise RuntimeError(f"Dust placed {gravel.group(1)} gravel block(s)")
+        layers = server.run(
+            f"fill {x} {y} {z} {x + 3} {y + 3} {z + 3} minecraft:air replace dynamicterrain:layered_dirt", FILLED)
+        if layers.group(1) != "1":
+            raise RuntimeError(f"Expected exactly one dirt-layer block in the cell, found {layers.group(1)}")
+        server.shutdown()
+    except queue.Empty:
+        raise RuntimeError("Timed out during the Dust deposition check") from None
+    finally:
+        server.stop()
+    print(f"Overfull Dust deposited exactly one floor dirt layer at {x},{y},{z}, debited "
+          f"{before - after} Dust ({before} -> {after}), and placed no gravel", flush=True)
 
 
 def boot_without_layered_blocks(root):
@@ -182,10 +321,12 @@ def main():
         (mods / f"layeredslopes-{version}.jar").write_bytes(layered_blocks)
         print(f"Booting with Flowing Fluids 1.0.6 and Layered Blocks {version}", flush=True)
         boot_with_layered_blocks(root)
+        print("Booting again to run one real Dust deposition", flush=True)
+        boot_deposits_dirt_layer(root)
         (mods / f"layeredslopes-{version}.jar").unlink()
         print("Booting again without Layered Blocks", flush=True)
         boot_without_layered_blocks(root)
-    print("Both Layered Blocks dependency boot checks passed", flush=True)
+    print("All Layered Blocks dependency and deposition boot checks passed", flush=True)
 
 
 if __name__ == "__main__":
