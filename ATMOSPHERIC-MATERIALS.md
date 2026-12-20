@@ -115,8 +115,8 @@ material, and villager conversion preserves the existing entity.
 
 Walking, running, jumping, landing, fall damage, block breaking/placement, and
 falling-block landings produce Dust. Water or snow/ice movement routes the movement
-emission to Vapor instead. Processed Dust can turn plain water into mud, create
-gravel when overfull, and independently dissipate. Waterlogged hosts are preserved.
+emission to Vapor instead. Processed Dust can turn plain water into mud, deposit
+one Layered Blocks dirt layer when overfull, and independently dissipate. Waterlogged hosts are preserved.
 
 ### Void Gas
 

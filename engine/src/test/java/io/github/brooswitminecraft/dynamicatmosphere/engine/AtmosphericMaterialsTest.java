@@ -64,7 +64,7 @@ class AtmosphericMaterialsTest {
         var identities = new HashSet<MaterialDefinition.Producer>();
         AtmosphericMaterials.ALL.forEach(m -> identities.addAll(m.producers()));
         assertEquals(Set.of(MaterialDefinition.Producer.values()), identities);
-        assertEquals(Set.of(MaterialDefinition.Transformation.GRAVEL), AtmosphericMaterials.DUST.transformations());
+        assertEquals(Set.of(MaterialDefinition.Transformation.DIRT_LAYER), AtmosphericMaterials.DUST.transformations());
         assertEquals(Set.of(MaterialDefinition.Transformation.ZOMBIE), AtmosphericMaterials.VOID_GAS.transformations());
         assertEquals(Set.of(MaterialDefinition.Transformation.SLIME), AtmosphericMaterials.SLIME.transformations());
         assertEquals(Set.of(MaterialDefinition.Transformation.WATER), AtmosphericMaterials.VAPOR.transformations());

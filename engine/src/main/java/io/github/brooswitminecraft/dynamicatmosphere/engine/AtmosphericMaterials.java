@@ -26,7 +26,7 @@ public final class AtmosphericMaterials {
     public static final MaterialDefinition DUST = new MaterialDefinition("dust", BROWN,
         settings(CELL_SIZE, DUST_LOD, 1, OptionalDouble.of(1)),
         Set.of(PLAYER_WALKING, MOB_WALKING, BLOCK_BREAKING, BLOCK_PLACEMENT,
-            PLAYER_FALL_DAMAGE, MOB_FALL_DAMAGE), Set.of(MaterialDefinition.Transformation.GRAVEL));
+            PLAYER_FALL_DAMAGE, MOB_FALL_DAMAGE), Set.of(MaterialDefinition.Transformation.DIRT_LAYER));
     public static final MaterialDefinition SMOKE = new MaterialDefinition("smoke", DARK_WARM_GREY,
         // MINECRAFT-21: smokeOpticalDensity 2 -> 4.
         new MaterialSettings(CELL_SIZE, VAPOR_LOD, 1, OptionalDouble.of(1), 4),

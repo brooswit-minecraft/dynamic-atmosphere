@@ -338,8 +338,14 @@ and migrated chunks are saved in the new format.
   A processed cell can turn plain water into mud: chance rises linearly from zero
   at 50% fullness to 100% at full capacity, costing half the current amount rounded
   up on success. Waterlogged hosts are not replaced. Above capacity, a 1/16 roll
-  can place gravel in air, consuming 25% of current Dust on successful placement,
-  rounded down with a minimum of 1 unit.
+  deposits one Layered Blocks dirt layer (`dynamicterrain:layered_dirt`): a new
+  one-layer stack on a supported floor or hanging from a supported ceiling, or one
+  more layer on an existing dirt layer stack with room. It never writes over other
+  blocks or fluids, never adds to a full stack, and consumes 25% of current Dust,
+  rounded down with a minimum of 1 unit, only on successful placement. The config
+  key keeps its old name, `dust.gravelChance`. Gravel placed by earlier versions
+  stays as it is. Requires Layered Blocks 0.7.0 or newer (mod ID `layeredslopes`)
+  on both sides.
   Independently, a 1/64 processed-turn roll dissipates up to 40 Dust units.
 - **Obsidian Powder:** Endermen, endermites, the Ender Dragon, witches, shulkers, ender
   chests, portals/portal occupants, soul torches/fire/sand, Crying Obsidian, and ender-pearl use and

@@ -33,3 +33,11 @@ description='''A persistent, chunk-owned 4-block fog grid with fullness-based sp
     versionRange="[1.0.6,)"
     ordering="AFTER"
     side="BOTH"
+
+# Layered Blocks (formerly Layered Slopes; stable mod ID layeredslopes). Dust deposits its layered dirt.
+[[dependencies.dynamicatmosphere]]
+    modId="layeredslopes"
+    type="required"
+    versionRange="[${layeredslopes_version},)"
+    ordering="AFTER"
+    side="BOTH"

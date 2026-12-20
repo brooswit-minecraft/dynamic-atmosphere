@@ -21,9 +21,17 @@ chunk to load.
   can become mud with chance 0% at 50% fullness, rising linearly to 100% at full
   capacity. Success consumes half the current Dust, rounded up. Failed placement
   or debit restores the water and consumes nothing. Waterlogged hosts are ignored.
-- Overfull Dust has a 1/16 chance per processed turn to place gravel in air.
-  Successful placement consumes 25% of current Dust, rounded down with a minimum
-  of one; failure consumes nothing.
+- Overfull Dust has a 1/16 chance per processed turn (config key
+  `dust.gravelChance`, name unchanged) to deposit exactly one Layered Blocks dirt
+  layer. Scanning the cell in its usual order, the first eligible position wins:
+  air with support below gets a new floor layer, air with support only above gets
+  a new ceiling layer, and an existing dirt layer stack below 16 layers gets one
+  more layer with its anchor unchanged. Support follows Layered Blocks' own rule
+  (any non-air neighbour), except that fluids and waterlogged blocks never count.
+  Other blocks, fluids and full stacks are never written, and nothing spills into
+  the next cell. Successful placement consumes 25% of current Dust, rounded down
+  with a minimum of one; failure consumes nothing. Gravel placed by earlier
+  versions is left alone.
 - An independent 1/64 processed-turn roll dissipates up to 40 Dust.
 
 ## Obsidian Powder
