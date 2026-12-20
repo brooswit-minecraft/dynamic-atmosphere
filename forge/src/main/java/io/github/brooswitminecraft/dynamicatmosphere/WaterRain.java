@@ -2,11 +2,10 @@ package io.github.brooswitminecraft.dynamicatmosphere;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.Heightmap;
 
-/** Local rain occupies the uninterrupted column of air beneath water or a rain-producing vapor cell. */
+/** Local rain occupies the uninterrupted column of air beneath a rain-producing vapor cell. */
 public final class WaterRain {
     private WaterRain() {}
 
@@ -26,18 +25,22 @@ public final class WaterRain {
         int min = chunk.getMinBuildHeight();
         var layers = VaporRain.layers(chunk.getLevel(),x,z);
         int next = layers.nextSetBit((pos.getY()-min)/VaporRain.STEP+1);
-        int cloud = next < 0 ? Integer.MAX_VALUE : min+next*VaporRain.STEP;
-        int top = chunk.getHeight(Heightmap.Types.WORLD_SURFACE,x & 15,z & 15);
-        top = Math.min(top,cloud);
-        for (int y=pos.getY()+1; y<=top; y++) {
-            var section = chunk.getSection(chunk.getSectionIndex(y));
-            if (section.hasOnlyAir()) {
-                y |= 15;
-                continue;
+        if (next < 0) return false;
+        int cloud = min+next*VaporRain.STEP;
+        int top = Math.min(chunk.getHeight(Heightmap.Types.WORLD_SURFACE,x & 15,z & 15),cloud);
+        return RainColumn.reaches(column(chunk,x,z),pos.getY(),top,true);
+    }
+
+    /** Section-aware reads of one column of a loaded chunk. */
+    public static RainColumn.Column column(LevelChunk chunk, int x, int z) {
+        return new RainColumn.Column() {
+            @Override public net.minecraft.world.level.block.state.BlockState stateAt(int y) {
+                return chunk.getSection(chunk.getSectionIndex(y)).getBlockState(x & 15,y & 15,z & 15);
             }
-            var state = section.getBlockState(x & 15,y & 15,z & 15);
-            if (!state.isAir()) return state.is(Blocks.WATER);
-        }
-        return next >= 0;
+
+            @Override public boolean emptySectionAt(int y) {
+                return chunk.getSection(chunk.getSectionIndex(y)).hasOnlyAir();
+            }
+        };
     }
 }

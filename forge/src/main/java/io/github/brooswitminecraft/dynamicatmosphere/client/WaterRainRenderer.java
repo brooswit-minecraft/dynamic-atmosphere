@@ -3,6 +3,7 @@ package io.github.brooswitminecraft.dynamicatmosphere.client;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import io.github.brooswitminecraft.dynamicatmosphere.RainColumn;
 import io.github.brooswitminecraft.dynamicatmosphere.WaterRain;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -10,7 +11,6 @@ import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import java.util.ArrayList;
@@ -45,23 +45,10 @@ final class WaterRainRenderer extends RenderStateShard {
                 int top = Math.min(high,Math.max(highestCloud,chunk.getHeight(Heightmap.Types.WORLD_SURFACE,x & 15,z & 15)));
                 if (top < low) continue;
                 boolean wet = WaterRain.at(chunk,probe.set(x,top,z));
-                int ceiling = top+1;
-                for (int y=top; y>=low; y--) {
-                    var section = chunk.getSection(chunk.getSectionIndex(y));
-                    boolean cloudBase = (y & 3) == 0 && layers.get((y-level.getMinBuildHeight()) >> 2);
-                    var state = section.getBlockState(x & 15,y & 15,z & 15);
-                    if (state.isAir()) {
-                        if (cloudBase && !wet) {
-                            wet = true;
-                            ceiling = y;
-                        }
-                        continue;
-                    }
-                    if (wet && ceiling > y+1) spans.add(new Span(x,z,y+1,ceiling));
-                    wet = state.is(Blocks.WATER);
-                    ceiling = y;
-                }
-                if (wet && ceiling > low) spans.add(new Span(x,z,low,ceiling));
+                int columnX = x, columnZ = z;
+                RainColumn.spans(WaterRain.column(chunk,x,z),
+                    y -> (y & 3) == 0 && layers.get((y-level.getMinBuildHeight()) >> 2),
+                    low,top,wet,(bottom,ceiling) -> spans.add(new Span(columnX,columnZ,bottom,ceiling)));
             }
         }
     }
