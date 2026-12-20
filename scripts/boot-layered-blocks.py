@@ -98,6 +98,32 @@ def apply_config_overrides(path, overrides):
     path.write_text("\n".join(lines) + "\n")
 
 
+def override_server_config(root, overrides):
+    """Applies overrides to the server config NeoForge will load.
+
+    The full file may be the global config/ copy, with the per-world serverconfig/ copy present
+    but holding only the version marker, so the full copy is edited and written to every
+    location that exists.
+    """
+    name = "dynamicatmosphere-server.toml"
+    candidates = [root / "world" / "serverconfig" / name, root / "config" / name]
+    present = [path for path in candidates if path.exists()]
+    full = [path for path in present if "gravelChance" in path.read_text()]
+    if not full:
+        for path in present:
+            print(f"--- {path.relative_to(root)}\n{path.read_text()}", flush=True)
+        raise RuntimeError("No server config file holds the Dust settings")
+    try:
+        apply_config_overrides(full[0], overrides)
+    except RuntimeError:
+        print(f"--- {full[0].relative_to(root)}\n{full[0].read_text()}", flush=True)
+        raise
+    text = full[0].read_text()
+    for path in present:
+        path.write_text(text)
+        print(f"Applied test-only config overrides to {path.relative_to(root)}", flush=True)
+
+
 def layered_blocks_pin(repo_root):
     properties = {}
     for line in (repo_root / "gradle.properties").read_text().splitlines():
@@ -220,7 +246,7 @@ def block_test(server, block):
 
 def boot_deposits_dirt_layer(root):
     """Real deposition: overfull Dust in a sealed cell, processed by the running simulation."""
-    apply_config_overrides(root / "world" / "serverconfig" / "dynamicatmosphere-server.toml", CONFIG_OVERRIDES)
+    override_server_config(root, CONFIG_OVERRIDES)
     server = Server(root)
     x, y, z = CELL
     try:

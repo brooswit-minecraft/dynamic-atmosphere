@@ -43,6 +43,21 @@ class BootLayeredBlocksTest(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 boot.apply_config_overrides(path, boot.CONFIG_OVERRIDES)
 
+    def test_full_config_is_edited_and_copied_over_a_marker_only_world_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            world = root / "world" / "serverconfig" / "dynamicatmosphere-server.toml"
+            world.parent.mkdir(parents=True)
+            world.write_text("configVersion = 6\n")
+            global_file = root / "config" / "dynamicatmosphere-server.toml"
+            global_file.parent.mkdir()
+            global_file.write_text("configVersion = 6\n[runtime]\n\tsimulationIntervalTicks = 200\n"
+                                   "\tgameplayIntervalTicks = 800\n[dust]\n\tgravelChance = 0.0625\n"
+                                   "\tdissipationChance = 0.015625\n")
+            boot.override_server_config(root, boot.CONFIG_OVERRIDES)
+            self.assertEqual(world.read_text(), global_file.read_text())
+            self.assertIn("gravelChance = 1.0", world.read_text())
+
 
 if __name__ == "__main__":
     unittest.main()
