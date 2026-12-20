@@ -324,8 +324,60 @@ class AtmospherePackTest {
             assertTrue(snapshot.recurring().stream().noneMatch(r -> r.matches(basalt.defaultBlockState())), basalt.toString());
         assertTrue(snapshot.recurring().stream().filter(r -> r.biome() == null)
             .noneMatch(r -> r.material().equals("dynamicatmosphere:twisting_spores")));
+        assertLayeredNetherFloors(snapshot);
         var removed = snapshot.rules().stream().filter(r -> r.id().getPath().equals("twisting_vines_removed_twisting_spores"))
             .findFirst().orElseThrow();
         assertEquals("dynamicatmosphere:twisting_spores", removed.material());
+    }
+    /**
+     * Layered Block Generation swaps natural Nether floors for Layered Blocks variants. Each colored
+     * floor family gets one matching rule over its own optional tag, only for floor-anchored layers,
+     * with the same Nether biome gate, exposure and cap as the full-block rule. The tags list exact
+     * ids (never a registry-wide match), all optional so the pack loads without Layered Blocks, and
+     * never name basalt.
+     */
+    private static void assertLayeredNetherFloors(AtmospherePack.Snapshot snapshot) {
+        var expected = new LinkedHashMap<String, List<String>>();
+        expected.put("soul", List.of("dynamicterrain:layered_soul_sand", "dynamicterrain:layered_soul_soil"));
+        expected.put("ashen", List.of("dynamicterrain:layered_blackstone", "dynamicterrain:layered_gravel"));
+        expected.put("magma", List.of("dynamicterrain:layered_magma_block"));
+        var full = Map.of("soul", net.minecraft.world.level.block.Blocks.SOUL_SAND,
+            "ashen", net.minecraft.world.level.block.Blocks.BLACKSTONE,
+            "magma", net.minecraft.world.level.block.Blocks.MAGMA_BLOCK);
+        expected.forEach((family, ids) -> {
+            var tag = net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.BLOCK,
+                net.minecraft.resources.ResourceLocation.parse("dynamicatmosphere:layered_nether_" + family + "_floor"));
+            var rules = snapshot.recurring().stream().filter(r -> r.tags().contains(tag)).toList();
+            assertEquals(1, rules.size(), family);
+            var layered = rules.getFirst();
+            var vanilla = snapshot.recurring().stream()
+                .filter(r -> r.matches(full.get(family).defaultBlockState())).findFirst().orElseThrow();
+            assertEquals(List.of(tag), layered.tags(), family);
+            assertTrue(layered.blocks().isEmpty(), family);
+            assertEquals(Map.of("anchor", Set.of("floor")), layered.state(), family);
+            assertEquals(vanilla.material(), layered.material(), family);
+            assertEquals(net.minecraft.tags.BiomeTags.IS_NETHER, layered.biome(), family);
+            assertTrue(layered.above() && layered.exposedAbove(), family);
+            assertEquals(vanilla.maxFullness(), layered.maxFullness(), family);
+            assertEquals(vanilla.chance(), layered.chance(), family);
+            assertEquals(vanilla.amount(), layered.amount(), family);
+            assertEquals(300, layered.interval(), family);
+            var path = "/data/dynamicatmosphere/tags/block/layered_nether_" + family + "_floor.json";
+            try (var in = AtmospherePackTest.class.getResourceAsStream(path)) {
+                assertNotNull(in, path);
+                var json = com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(in,
+                    java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+                var ids2 = new java.util.ArrayList<String>();
+                for (var v : json.getAsJsonArray("values")) {
+                    var entry = v.getAsJsonObject();
+                    assertFalse(entry.get("required").getAsBoolean(), path);
+                    ids2.add(entry.get("id").getAsString());
+                }
+                assertEquals(ids, ids2, path);
+                assertTrue(ids2.stream().noneMatch(id -> id.contains("basalt")), path);
+            } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        });
     }
 }
