@@ -219,7 +219,9 @@ public final class DynamicAtmosphereServerConfig {
             "this off stops only the player push (currents, spreading, particles and other entities",
             "are unchanged). Reloads live when the file is saved; no restart needed.");
         PLAYER_PUSH = bool(builder, "playerPush", true);
-        builder.comment("Scale for the player push, 0 to 1. Reloads live.");
+        builder.comment("Scale for the current that pushes players, 0 to 1. 1 gives a noticeable drift (about",
+            "half a block a second standing still in a full current, about two in the air); 0.25",
+            "gives half that push. Hard limits on push and drift speed hold at any value. Reloads live.");
         PLAYER_PUSH_STRENGTH = decimal(builder, "playerPushStrength", 1.0, 0, 1);
         builder.pop();
         builder.push("verticalMovement");

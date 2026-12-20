@@ -1,6 +1,8 @@
 package io.github.brooswitminecraft.dynamicatmosphere;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.DoubleArgumentType;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.logging.LogUtils;
 import net.minecraft.commands.CommandSourceStack;
@@ -865,7 +867,41 @@ final class ForgeAtmospherePrototype {
                 .then(Commands.literal(AtmosphericDumpSafety.CONFIRM_LITERAL)
                     .executes(context -> deleteLoadedMaterialData(context.getSource()))))
             .then(Commands.literal("smoke")
-                .then(Commands.literal("status").executes(context -> smokeStatus(context.getSource())))));
+                .then(Commands.literal("status").executes(context -> smokeStatus(context.getSource()))))
+            // QA tools for the player wind push: a steady in-memory crosswind seen only by the
+            // player push (never saved, never touches the simulated currents), a probe of the
+            // local sample, and a timed displacement measurement.
+            .then(Commands.literal("wind")
+                .then(Commands.literal("probe").executes(context -> {
+                    var player = context.getSource().getPlayerOrException();
+                    return windFeedback(context.getSource(), playerWind.probe(player, player.serverLevel()));
+                }))
+                .then(Commands.literal("crosswind")
+                    .then(Commands.argument("x", DoubleArgumentType.doubleArg(-1, 1))
+                        .then(Commands.argument("z", DoubleArgumentType.doubleArg(-1, 1))
+                            .executes(context -> windFeedback(context.getSource(), playerWind.setCrosswind(
+                                context.getSource().getPlayerOrException(),
+                                DoubleArgumentType.getDouble(context, "x"), DoubleArgumentType.getDouble(context, "z"),
+                                PlayerWindSender.DEFAULT_CROSSWIND_RADIUS)))
+                            .then(Commands.argument("radius", DoubleArgumentType.doubleArg(4, 512))
+                                .executes(context -> windFeedback(context.getSource(), playerWind.setCrosswind(
+                                    context.getSource().getPlayerOrException(),
+                                    DoubleArgumentType.getDouble(context, "x"), DoubleArgumentType.getDouble(context, "z"),
+                                    DoubleArgumentType.getDouble(context, "radius"))))))))
+                .then(Commands.literal("clear")
+                    .executes(context -> windFeedback(context.getSource(), playerWind.clearCrosswind())))
+                .then(Commands.literal("measure")
+                    .then(Commands.argument("ticks", IntegerArgumentType.integer(20, 1200))
+                        .executes(context -> {
+                            var player = context.getSource().getPlayerOrException();
+                            return windFeedback(context.getSource(), playerWind.startMeasure(player,
+                                player.serverLevel(), IntegerArgumentType.getInteger(context, "ticks")));
+                        })))));
+    }
+
+    private static int windFeedback(CommandSourceStack source, String message) {
+        source.sendSuccess(() -> Component.literal(message), false);
+        return 1;
     }
 
     /**

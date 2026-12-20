@@ -27,10 +27,15 @@ public final class PlayerWind {
     static final double SMOOTHING = 0.25;
     /** Ticks for the push to fade in or out when a player starts or stops being pushable. */
     static final int ENGAGE_TICKS = 10;
-    /** Largest velocity added per physics step at full current, in blocks/tick. */
-    static final double MAX_ACCELERATION = 0.004;
-    /** Speed along the current above which no more push is added, at full current, in blocks/tick. */
-    static final double MAX_SPEED = 0.1;
+    /**
+     * Largest velocity added per physics step at full push, in blocks/tick. A fifth of vanilla's
+     * ground walking input (0.1), so walking stays responsive even straight into a full current.
+     */
+    static final double MAX_ACCELERATION = 0.02;
+    /** Speed along the current above which no more push is added, at full push: 3 blocks/s. */
+    static final double MAX_SPEED = 0.15;
+    /** Fraction of the way to {@link #MAX_SPEED} over which the push tapers off. */
+    static final double TAPER = 0.5;
 
     private PlayerWind() {}
 
@@ -100,22 +105,71 @@ public final class PlayerWind {
     }
 
     /**
-     * Velocity to add this physics step for a smoothed current, given the player's own
-     * velocity. Only the component along the current is touched, so sideways input is left
-     * alone; the push tapers to nothing as the player reaches {@code MAX_SPEED * |current|}
-     * along it, and never exceeds {@code MAX_ACCELERATION * |current|}.
+     * How strongly a current of this magnitude pushes, 0 to 1. A square-root response keeps
+     * weak currents perceptible (a quarter-strength current pushes at half strength) while
+     * the caps still bound a full one.
+     */
+    static double response(double magnitude) {
+        if (!(magnitude > 1.0e-6)) return 0;
+        return Math.sqrt(Math.min(1, magnitude));
+    }
+
+    /** The push vector for a current: same direction, magnitude {@link #response}(|current|). */
+    static double[] pushFor(double windX, double windZ) {
+        double magnitude = Math.sqrt(windX * windX + windZ * windZ);
+        double push = response(magnitude);
+        if (push == 0) return new double[] {0, 0};
+        return new double[] {windX / magnitude * push, windZ / magnitude * push};
+    }
+
+    /**
+     * Velocity to add this physics step for a smoothed push vector (magnitude 0 to 1), given
+     * the player's own velocity and how far the push has faded in ({@code engaged}, 0 to 1).
+     * Only the component along the push is touched, so sideways input is left alone; the push
+     * tapers smoothly to nothing as the player reaches {@code MAX_SPEED * strength} along it, and never
+     * exceeds {@code MAX_ACCELERATION * strength}, where strength = |push| * engaged.
      *
      * @return {dvx, dvz}
      */
-    static double[] acceleration(double windX, double windZ, double velocityX, double velocityZ) {
-        double strength = Math.sqrt(windX * windX + windZ * windZ);
-        if (!(strength > 1.0e-6)) return new double[] {0, 0};
-        double ux = windX / strength, uz = windZ / strength;
+    static double[] acceleration(double pushX, double pushZ, double velocityX, double velocityZ, double engaged) {
+        double magnitude = Math.sqrt(pushX * pushX + pushZ * pushZ);
+        double strength = Math.min(1, magnitude) * Math.max(0, Math.min(1, engaged));
+        if (!(strength > 1.0e-9)) return new double[] {0, 0};
+        double ux = pushX / magnitude, uz = pushZ / magnitude;
         double along = velocityX * ux + velocityZ * uz;
-        double room = MAX_SPEED * strength - along;
+        double cap = MAX_SPEED * strength;
+        double room = cap - along;
         if (!(room > 0)) return new double[] {0, 0};
-        double push = Math.min(MAX_ACCELERATION * strength, room);
-        return new double[] {ux * push, uz * push};
+        // Taper linearly over the last half of the way to the cap, so the push eases off
+        // instead of cutting out when the player reaches it.
+        double add = MAX_ACCELERATION * strength * Math.min(1, room / (TAPER * cap));
+        return new double[] {ux * add, uz * add};
+    }
+
+    /**
+     * A QA-only steady crosswind: a fixed horizontal current over a horizontal radius in one
+     * dimension, seen only by the player push. It is held in memory, never saved, and does not
+     * touch the simulated currents, spreading or particles.
+     */
+    record Crosswind(String dimension, double centerX, double centerZ, double radius, double x, double z) {
+        Crosswind {
+            double[] clamped = clampUnit(x, z);
+            x = clamped[0];
+            z = clamped[1];
+        }
+
+        boolean covers(String dimension, int cellX, int cellZ) {
+            if (!this.dimension.equals(dimension)) return false;
+            double dx = cellX * 4.0 + 2 - centerX, dz = cellZ * 4.0 + 2 - centerZ;
+            return dx * dx + dz * dz <= radius * radius;
+        }
+    }
+
+    /** Wraps a lookup so cells inside the crosswind report its current instead of their own. */
+    static CellLookup withCrosswind(CellLookup base, Crosswind crosswind, String dimension) {
+        if (crosswind == null) return base;
+        double[] current = {crosswind.x(), 0, crosswind.z()};
+        return (x, y, z) -> crosswind.covers(dimension, x, z) ? current : base.at(x, y, z);
     }
 
     /** Client-side state for the local player: smooths samples and fades the push in and out. */
@@ -124,9 +178,9 @@ public final class PlayerWind {
         private int ticksSinceSample = STALE_TICKS + 1;
 
         public void receive(double x, double z) {
-            double[] clamped = clampUnit(Double.isFinite(x) ? x : 0, Double.isFinite(z) ? z : 0);
-            targetX = clamped[0];
-            targetZ = clamped[1];
+            double[] push = pushFor(Double.isFinite(x) ? x : 0, Double.isFinite(z) ? z : 0);
+            targetX = push[0];
+            targetZ = push[1];
             ticksSinceSample = 0;
         }
 
@@ -146,8 +200,7 @@ public final class PlayerWind {
             windX += (targetX - windX) * SMOOTHING;
             windZ += (targetZ - windZ) * SMOOTHING;
             engaged = Math.max(0, Math.min(1, engaged + (pushes ? 1.0 : -1.0) / ENGAGE_TICKS));
-            if (engaged == 0) return new double[] {0, 0};
-            return acceleration(windX * engaged, windZ * engaged, velocityX, velocityZ);
+            return acceleration(windX, windZ, velocityX, velocityZ, engaged);
         }
     }
 }

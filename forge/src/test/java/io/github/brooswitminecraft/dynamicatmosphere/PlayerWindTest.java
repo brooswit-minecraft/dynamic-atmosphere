@@ -38,29 +38,64 @@ class PlayerWindTest {
         }
     }
 
-    @Test void groundAndAirAreBothPushedGentlyAndBounded() {
+    @Test void groundAndAirDriftNoticeablyButStayBounded() {
         var ground = run(PlayerWind.Mode.GROUNDED, 0, GROUND_FRICTION, 200);
         var air = run(PlayerWind.Mode.AIRBORNE, 0, AIR_FRICTION, 200);
-        assertTrue(ground.distance() > 0 && air.distance() > 0);
-        // Same acceleration in both modes; ground friction keeps the ground drift small.
-        assertTrue(ground.finalSpeed() < 0.006, "ground drift " + ground.finalSpeed());
+        // Standing in a full current: a clear drift of at least half a block per second...
+        assertTrue(ground.distance() / 10 > 0.5, "ground drift " + ground.distance() / 10 + " b/s");
+        // ...but bounded, and never faster than the cap while airborne.
+        assertTrue(ground.distance() / 10 < 1.5, "ground drift " + ground.distance() / 10 + " b/s");
         assertTrue(air.finalSpeed() <= PlayerWind.MAX_SPEED + 1e-9, "air drift " + air.finalSpeed());
+        assertTrue(air.distance() > ground.distance());
         assertTrue(ground.maxPush() <= PlayerWind.MAX_ACCELERATION + 1e-12);
         assertTrue(air.maxPush() <= PlayerWind.MAX_ACCELERATION + 1e-12);
     }
 
-    @Test void pushRampsInWithoutStepsAndNeverFightsInputHard() {
-        var walk = run(PlayerWind.Mode.GROUNDED, WALK_INPUT, GROUND_FRICTION, 100);
+    @Test void walkingStaysResponsiveAndThePushRampsInWithoutSteps() {
+        var with = run(PlayerWind.Mode.GROUNDED, WALK_INPUT, GROUND_FRICTION, 100);
         var against = run(PlayerWind.Mode.GROUNDED, -WALK_INPUT, GROUND_FRICTION, 100);
         var still = run(PlayerWind.Mode.EXEMPT, WALK_INPUT, GROUND_FRICTION, 100);
-        // Walking into a full wind keeps at least 95% of normal walking distance.
-        assertTrue(-against.distance() > 0.95 * still.distance(), against.distance() + " vs " + still.distance());
-        // Once walking faster than the wind along it, no more push: only the first steps differ.
-        assertEquals(still.distance(), walk.distance(), 0.01);
+        // Walking straight into a full current keeps at least 75% of normal walking distance,
+        // and walking with it gains at most 25%.
+        assertTrue(-against.distance() > 0.75 * still.distance(), against.distance() + " vs " + still.distance());
+        assertTrue(with.distance() < 1.25 * still.distance(), with.distance() + " vs " + still.distance());
         var air = run(PlayerWind.Mode.AIRBORNE, 0, AIR_FRICTION, 100);
         // Fading in plus smoothing never changes the push by more than 15% of its maximum per tick.
         assertTrue(air.maxPushChange() <= 0.15 * PlayerWind.MAX_ACCELERATION,
             "largest tick-to-tick change " + air.maxPushChange());
+    }
+
+    @Test void weakCurrentsStillPushButLessThanStrongOnes() {
+        assertEquals(0.5, PlayerWind.response(0.25), 1e-12);
+        assertEquals(1, PlayerWind.response(4), 1e-12);
+        assertEquals(0, PlayerWind.response(0), 0);
+        assertArrayEquals(new double[] {0, 0.5}, PlayerWind.pushFor(0, 0.25), 1e-12);
+        double weak = PlayerWind.acceleration(PlayerWind.pushFor(0.25, 0)[0], 0, 0, 0, 1)[0];
+        double strong = PlayerWind.acceleration(1, 0, 0, 0, 1)[0];
+        assertTrue(weak > 0 && weak < strong);
+        assertEquals(0.5 * PlayerWind.MAX_ACCELERATION, weak, 1e-12);
+        assertArrayEquals(new double[] {0, 0}, PlayerWind.acceleration(1, 0, 0, 0, 0), 0);
+        // Already moving with the current at its cap: nothing more is added.
+        assertArrayEquals(new double[] {0, 0}, PlayerWind.acceleration(1, 0, PlayerWind.MAX_SPEED, 0, 1), 0);
+        // Sideways motion is never touched.
+        assertEquals(0, PlayerWind.acceleration(1, 0, 0, 0.3, 1)[1], 0);
+    }
+
+    @Test void qaCrosswindGivesASteadyNonzeroSampleOnlyInsideItsArea() {
+        PlayerWind.CellLookup still = (x, y, z) -> null;
+        var crosswind = new PlayerWind.Crosswind("minecraft:overworld", 100, -40, 48, 0.8, 0);
+        var lookup = PlayerWind.withCrosswind(still, crosswind, "minecraft:overworld");
+        assertArrayEquals(new double[] {0.8, 0}, PlayerWind.sampleHorizontal(lookup, 100, 70, -40), 1e-9);
+        assertArrayEquals(new double[] {0.8, 0}, PlayerWind.sampleHorizontal(lookup, 130, -20, -10), 1e-9);
+        // Control: far outside the radius, in another dimension, or with no crosswind, the air is still.
+        assertArrayEquals(new double[] {0, 0}, PlayerWind.sampleHorizontal(lookup, 300, 70, -40), 1e-9);
+        assertArrayEquals(new double[] {0, 0}, PlayerWind.sampleHorizontal(
+            PlayerWind.withCrosswind(still, crosswind, "minecraft:the_nether"), 100, 70, -40), 1e-9);
+        assertArrayEquals(new double[] {0, 0}, PlayerWind.sampleHorizontal(
+            PlayerWind.withCrosswind(still, null, "minecraft:overworld"), 100, 70, -40), 1e-9);
+        // Out-of-range input is clamped to a unit current.
+        var strong = new PlayerWind.Crosswind("d", 0, 0, 8, 3, 4);
+        assertEquals(1, Math.hypot(strong.x(), strong.z()), 1e-12);
     }
 
     @Test void aStepInTheSampledCurrentIsSpreadOverSeveralTicks() {
