@@ -97,6 +97,11 @@ Natural Nether ground and organic blocks emit a gentle, color-matched atmosphere
 | nether_ore_floor | nether quartz ore, nether gold ore, ancient debris | brimstone | above, exposed | 2% | 3 | 0.30 |
 | nether_fossil_floor | bone block | chalk_dust | above, exposed | 2% | 3 | 0.30 |
 | nether_glow_growth | shroomlight | glow_gas | at block | 5% | 2 | 0.30 |
+| nether_layered_soul_floor | floor-anchored layered soul sand and soul soil | soul_mist | above, exposed | 2% | 3 | 0.30 |
+| nether_layered_ashen_floor | floor-anchored layered blackstone and layered gravel | basalt_fume | above, exposed | 1% | 2 | 0.25 |
+| nether_layered_magma_floor | floor-anchored layered magma block | emberfall | above, exposed | 3% | 3 | 0.22 |
+
+Layered Block Generation replaces natural Nether floors with Layered Blocks variants. The three `nether_layered_*` rules cover those, each through its own block tag (`dynamicatmosphere:layered_nether_soul_floor`, `layered_nether_ashen_floor`, `layered_nether_magma_floor`). Each tag lists the exact `dynamicterrain:layered_*` ids as optional entries, so the pack loads without Layered Blocks installed. The rules match only `anchor=floor` layers and otherwise copy the full-block rule's material, Nether biome gate, exposure, chance and cap. Layered basalt and layered smooth basalt stay inert like their full blocks.
 
 Netherrack keeps its existing `nether_gas` volume sampling, glowstone its built-in glow gas, and lava and fire their recurring smoke. Basalt, polished basalt and smooth basalt have no ambient rule. `twisting_spores` is a vivid green that rests near the floor of the dimension, so it hangs low in both the Nether and the Nether Depths layer.
 

@@ -1,0 +1,13 @@
+{
+  "replace": false,
+  "values": [
+    {
+      "id": "dynamicterrain:layered_blackstone",
+      "required": false
+    },
+    {
+      "id": "dynamicterrain:layered_gravel",
+      "required": false
+    }
+  ]
+}
