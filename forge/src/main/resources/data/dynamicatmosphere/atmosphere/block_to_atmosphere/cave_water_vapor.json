@@ -1,0 +1,7 @@
+{
+  "material": "dynamicatmosphere:vapor",
+  "block": "minecraft:water",
+  "on": "sampled_cave",
+  "amount": 48,
+  "check_interval_ticks": 20
+}

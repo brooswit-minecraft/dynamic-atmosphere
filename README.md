@@ -214,6 +214,8 @@ Install Flowing Fluids 1.0.6 or newer for Minecraft 1.21.1 on both sides. The sh
 | `atmosphere_to_block/cold_water` | Cooler increases probability | Denser increases probability | Spend one Vapor to top up partial water, or form one level in air |
 | `block_to_atmosphere/warm_water` | At least 0.65 | At most 0.40 | Remove one level from sampled surface water and credit one Vapor, including in a previously empty cell |
 
+Cave fog is this same Vapor. `block_to_atmosphere/cave_water_vapor` adds 48 Vapor to a cave cell under 25% fullness when a sampled underground position is water, without draining it, and new chunks seed it from cave water (see [Cave visibility](docs/worldgen-atmosphere.md#cave-visibility)). Dry caves stay clear, and Vapor at least eight blocks under the surface never starts local rain or lightning.
+
 The bundled evaporation rule now samples one surface column per loaded chunk every **2 ticks** (previous default 300). The bundled condensation rule checks each Vapor cell every **10 ticks** (previous default 800). Each successful exchange still moves one water level. These are scheduled opportunities; the shared per-tick work budget, available water, temperature and Vapor fullness determine what actually changes.
 
 Ordinary ocean biomes have a 0.50 base; their daytime peak of 0.75 permits evaporation. The baseline is the local biome's climate temperature in Minecraft units. `daily_temperature_variation` defaults to 0.25. At noon (tick 6000) it adds 0.25, at midnight (18000) it subtracts 0.25, and at dawn and dusk the offset is zero. Fixed-time dimensions use their fixed clock. Set the variation to zero for biome temperature alone.

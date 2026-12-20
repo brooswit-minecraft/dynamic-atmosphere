@@ -22,10 +22,23 @@ class AtmospherePackTest {
                 net.minecraft.server.packs.PackType.SERVER_DATA, List.of(pack))) {
             var snapshot = new AtmospherePack(null).prepare(manager,net.minecraft.util.profiling.InactiveProfiler.INSTANCE);
             assertEquals(65, snapshot.materials().size());
-            assertEquals(131, snapshot.worldgen().size());
+            assertEquals(130, snapshot.worldgen().size());
+            var water = net.minecraft.resources.ResourceLocation.withDefaultNamespace("water");
+            var caveVapor = snapshot.worldgen().stream().filter(r -> r.material().equals("dynamicatmosphere:vapor")
+                && r.placement() == AtmospherePack.SeedPlacement.CAVE_INTERIOR).toList();
+            assertEquals(1, caveVapor.size());
+            assertEquals(List.of(water), caveVapor.getFirst().blocks());
+            assertEquals(0.35, caveVapor.getFirst().maxFullness());
+            assertEquals(Double.MAX_VALUE, silt(snapshot).maxFullness());
+            // Cave fog is vapor: no shipped rule fills caves with cave mist regardless of water.
+            assertTrue(snapshot.worldgen().stream().noneMatch(r -> r.material().equals("dynamicatmosphere:cave_mist")));
+            assertTrue(snapshot.rules().stream().noneMatch(r -> r.trigger().equals("sampled_cave")
+                && !r.material().equals("dynamicatmosphere:vapor")));
+            var sampledCave = snapshot.rules().stream().filter(r -> r.trigger().equals("sampled_cave")).toList();
+            assertEquals(1, sampledCave.size());
+            assertEquals(water, sampledCave.getFirst().target());
             assertEquals(7, snapshot.clouds().size());
-            var silt = snapshot.worldgen().stream().filter(r -> r.material().equals("dynamicatmosphere:drowned_silt") && r.blocks().contains(net.minecraft.resources.ResourceLocation.withDefaultNamespace("mossy_stone_bricks")))
-                .findFirst().orElseThrow();
+            var silt = silt(snapshot);
             assertEquals(AtmospherePack.SeedPlacement.ADJACENT_WATER, silt.placement());
             var fume = snapshot.worldgen().stream().filter(r -> r.material().equals("dynamicatmosphere:basalt_fume"))
                 .findFirst().orElseThrow();
@@ -261,5 +274,10 @@ class AtmospherePackTest {
         grid.emit(key,10,2);
         grid.clear();
         assertEquals(List.of(true,false,true,false),changes);
+    }
+
+    private static AtmospherePack.WorldgenRule silt(AtmospherePack.Snapshot snapshot) {
+        return snapshot.worldgen().stream().filter(r -> r.material().equals("dynamicatmosphere:drowned_silt") && r.blocks().contains(net.minecraft.resources.ResourceLocation.withDefaultNamespace("mossy_stone_bricks")))
+            .findFirst().orElseThrow();
     }
 }
