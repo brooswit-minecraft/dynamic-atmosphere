@@ -22,11 +22,29 @@ final class NetherLavaRain {
         Column at(int y);
     }
 
+    /** Whether the block at height {@code y} of the rain column is in a Nether biome. */
+    @FunctionalInterface
+    interface NetherProbe {
+        boolean at(int y);
+    }
+
     private NetherLavaRain() { }
 
-    /** Real Nether dimensions, or any Nether biome elsewhere (the Nether Depths overlay). */
-    static boolean eligible(boolean ultraWarm, boolean netherBiome) {
-        return ultraWarm || netherBiome;
+    /**
+     * Where one rain column lands, or {@link #NO_LANDING}. In an ultraWarm dimension this is just
+     * {@link #landing}. Anywhere else (the Nether Depths overlay) every block from the start down
+     * to the landing must be in a Nether biome, checked on the column itself rather than on the
+     * fog cell, so a cell straddling a biome border never rains, or leaves lava, on its non-Nether
+     * side or into a non-Nether pocket below it.
+     */
+    static int rainLanding(boolean ultraWarm, int startY, int minY, int maxFall, ColumnProbe column, NetherProbe nether) {
+        if (!ultraWarm && !nether.at(startY)) return NO_LANDING;
+        int landing = landing(startY, minY, maxFall, column);
+        if (landing == NO_LANDING || ultraWarm) return landing;
+        for (int y = startY - 1; y >= landing; y--) {
+            if (!nether.at(y)) return NO_LANDING;
+        }
+        return landing;
     }
 
     static boolean ready(int amount, int capacity, double minFullness, int cost) {

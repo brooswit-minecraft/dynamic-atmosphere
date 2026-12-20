@@ -17,10 +17,44 @@ class NetherLavaRainTest {
     }
 
     @Test
-    void rainsOnlyInNetherDimensionsOrNetherBiomes() {
-        assertTrue(NetherLavaRain.eligible(true, false));
-        assertTrue(NetherLavaRain.eligible(false, true));
-        assertFalse(NetherLavaRain.eligible(false, false));
+    void ultraWarmDimensionsRainWhateverTheBiome() {
+        assertEquals(61, NetherLavaRain.rainLanding(true, 70, 0, 32, floorAt(60), y -> false));
+    }
+
+    @Test
+    void overworldRainNeedsANetherBiomeFromStartToLanding() {
+        assertEquals(61, NetherLavaRain.rainLanding(false, 70, 0, 32, floorAt(60), y -> true));
+        assertEquals(NO_LANDING, NetherLavaRain.rainLanding(false, 70, 0, 32, floorAt(60), y -> false));
+        // A preserved non-Nether pocket (say, Deep Dark) below the overlay: the fall would end in it.
+        assertEquals(NO_LANDING, NetherLavaRain.rainLanding(false, 70, 0, 32, floorAt(60), y -> y >= 64));
+        // A non-Nether band crossed partway down also stops it.
+        assertEquals(NO_LANDING, NetherLavaRain.rainLanding(false, 70, 0, 32, floorAt(60), y -> y != 65));
+        // Only the start itself outside: nothing rains.
+        assertEquals(NO_LANDING, NetherLavaRain.rainLanding(false, 70, 0, 32, floorAt(60), y -> y != 70));
+    }
+
+    /**
+     * A 4-wide fog cell straddling the Nether Depths border at x = 2: columns 0 and 1 are Overworld,
+     * 2 and 3 are overlay Nether. Every column has the same open drop, so only biome decides. The
+     * Overworld side never rains and so never gets a lava deposit; the Nether side does.
+     */
+    @Test
+    void mixedBorderCellNeverRainsOrDepositsOnTheOverworldSide() {
+        int borderX = 2;
+        var budget = new NetherLavaRain.Budget<String>();
+        long tick = 10 * NetherLavaRain.TICKS_PER_MINUTE;
+        budget.tryTake("overworld", 0, 1200);
+        int[] deposits = new int[4];
+        for (int round = 0; round < 50; round++) {
+            for (int x = 0; x < 4; x++) {
+                boolean netherColumn = x >= borderX;
+                int landing = NetherLavaRain.rainLanding(false, 70, -64, 32, floorAt(60), y -> netherColumn);
+                if (landing != NO_LANDING && budget.tryTake("overworld", tick += 1, 1200)) deposits[x]++;
+            }
+        }
+        assertEquals(0, deposits[0]);
+        assertEquals(0, deposits[1]);
+        assertTrue(deposits[2] > 0 && deposits[3] > 0, "the Nether side of the same cell still rains");
     }
 
     @Test
