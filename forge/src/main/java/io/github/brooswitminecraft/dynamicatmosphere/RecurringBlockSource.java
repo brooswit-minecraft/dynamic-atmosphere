@@ -90,9 +90,16 @@ record RecurringBlockSource(String material, Set<Block> blocks, List<TagKey<Bloc
         return TagKey.create(Registries.BIOME, ResourceLocation.parse(value.substring(1)));
     }
 
-    /** True while the destination cell still has room under this rule's own fill limit. */
-    boolean belowFullness(double fullness) {
-        return maxFullness >= 1 || fullness < maxFullness;
+    /**
+     * Clamps an emission to the headroom left under this rule's own fill limit, so a cell that
+     * starts just below {@code max_fullness} tops up to it and never past it. Without a limit the
+     * units pass through unchanged.
+     */
+    int capped(int units, int amount, int capacity) {
+        if (maxFullness >= 1) return units;
+        if (capacity <= 0) return 0;
+        int limit = (int) Math.floor(maxFullness * capacity);
+        return Math.max(0, Math.min(units, limit - amount));
     }
 
     boolean matches(BlockState block) {

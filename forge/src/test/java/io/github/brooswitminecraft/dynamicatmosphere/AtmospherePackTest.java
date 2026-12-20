@@ -291,8 +291,10 @@ class AtmospherePackTest {
             assertEquals("dynamicatmosphere:" + material, rule.material(), id);
             assertEquals(nether, rule.biome(), id);
             assertTrue(rule.maxFullness() < .4, id);
-            assertTrue(rule.belowFullness(0), id);
-            assertFalse(rule.belowFullness(rule.maxFullness()), id);
+            int limit = (int) Math.floor(rule.maxFullness() * AtmosphereGrid.MAX_AMOUNT);
+            assertEquals(3, rule.capped(3, 0, AtmosphereGrid.MAX_AMOUNT), id);
+            assertEquals(1, rule.capped(3, limit - 1, AtmosphereGrid.MAX_AMOUNT), id);
+            assertEquals(0, rule.capped(3, limit, AtmosphereGrid.MAX_AMOUNT), id);
             assertEquals(300, rule.interval(), id);
         });
         var floor = snapshot.recurring().stream()
