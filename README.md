@@ -289,6 +289,25 @@ not fired for a Nether Fog harvest. Known physics: gas cannot move down out of
 a cell containing fluid, so Nether Fog pools on the surface of a Nether lava
 sea rather than reaching the bedrock beneath it -- accepted, not a bug.
 
+Nether Fog lava rain (`netherFog.lavaRain`, on by default) replaces that cycle.
+While it is on, no lava block is ever harvested into fog and fog never places a
+lava source. Instead, exposed netherrack in an ultraWarm dimension or in any
+Nether biome (so the Nether Depths overlay counts, and an Overworld build of
+netherrack does not) gives off fog through a few random checks per chunk, up to
+`netherrackMaxFullness` in the receiving cell. Hot-climate Nether Fog now rests
+64 blocks above the dimension floor (Y64 in the Nether, about Y0 under the
+Nether Depths ceiling), so it gathers under cavern roofs instead of on the lava
+sea. A fog cell at least `lavaRainMinFullness` full, over a Nether dimension or
+Nether biome, picks one column and falls through air from its bottom layer.
+Only a sturdy, non-fluid floor 2 to `lavaRainMaxFall` blocks down catches it;
+walls, ledges and fluid stop it. Each shower spends `lavaRainCost` fog and shows
+falling lava particles to nearby players. With `lavaDepositChance`, and at most
+`maxLavaDepositsPerMinute` per dimension, a shower also writes one flowing lava
+block (never a source) into the air on that floor; it dries up on its next fluid
+tick without spreading. No other block is ever replaced. Turning `lavaRain` off
+restores the previous cycle exactly; the fog height change is datapack data and
+stays either way.
+
 Ender Gas (Obsidian Powder) gains a third, End-only production path
 (MINECRAFT-1 B4): near the dimension's build-height ceiling, a 10%-by-default
 chunk gate (`obsidianPowder.endGateChance`) mirrors Vapor's own producer

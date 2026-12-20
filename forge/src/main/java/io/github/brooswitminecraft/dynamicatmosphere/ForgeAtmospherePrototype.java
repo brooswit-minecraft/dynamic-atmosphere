@@ -209,6 +209,7 @@ final class ForgeAtmospherePrototype {
     private final Map<ChunkKey, PortalChunkScanner.Progress> portalScanProgress = new HashMap<>();
     /** MINECRAFT-435: same resumable-across-ticks shape as {@link #portalScanProgress}, for glowstone. */
     private final Map<ChunkKey, Integer> glowstoneScanCursor = new HashMap<>();
+    private final NetherLavaRain.Budget<ResourceKey<Level>> lavaRainBudget = new NetherLavaRain.Budget<>();
     /** MINECRAFT-435: same resumable-across-ticks shape as {@link #portalScanProgress}, for fire/smoke. */
 
     /**
@@ -846,6 +847,7 @@ final class ForgeAtmospherePrototype {
         portalScanCache.clear();
         portalScanProgress.clear();
         glowstoneScanCursor.clear();
+        lavaRainBudget.clear();
 
         obsidianPortalEmissionQueue.clear();
         materialHookProgress.values().forEach(Map::clear);
@@ -1379,6 +1381,11 @@ final class ForgeAtmospherePrototype {
      * precheck, the lava source is restored rather than left destroyed with nothing produced.
      */
     private void sampleNetherFogChunk(ServerLevel level, LevelChunk chunk) {
+        var netherFog = tuning().netherFog();
+        if (netherFog.lavaRain()) {
+            sampleNetherrackFog(level, chunk, netherFog);
+            return;
+        }
         if (!level.dimensionType().ultraWarm()) return;
         boolean anyLava = false;
         for (LevelChunkSection section : chunk.getSections()) {
@@ -1440,6 +1447,7 @@ final class ForgeAtmospherePrototype {
         AtmosphereGrid.CellKey<ResourceKey<Level>> key,
         ToIntFunction<AtmosphereGrid.CellKey<ResourceKey<Level>>> capacityAt
     ) {
+        if (tuning().netherFog().lavaRain()) return rainNetherFog(level, materialGrid, key, capacityAt);
         var cell = materialGrid.get(key);
         int capacity = capacityAt.applyAsInt(key);
         if (level == null || !level.dimensionType().ultraWarm() || cell == null || capacity <= 0) return false;
@@ -1475,6 +1483,99 @@ final class ForgeAtmospherePrototype {
         if (chosen == null || !level.setBlockAndUpdate(chosen, Blocks.LAVA.defaultBlockState())) return false;
         materialGrid.set(key, cell.amount() - cost, serverTicks, capacityAt.applyAsInt(key));
         return true;
+    }
+
+    /**
+     * Lava rain source: a few random checks per chunk, only in sections that hold netherrack and
+     * stand in an ultraWarm dimension or a Nether biome. Exposed netherrack gives off fog into the
+     * open block above it (or below it, for a ceiling) until that cell reaches the configured
+     * fullness. Nothing is removed from the world; Overworld builds outside Nether biomes stay quiet.
+     */
+    private void sampleNetherrackFog(ServerLevel level, LevelChunk chunk, DynamicAtmosphereServerConfig.NetherFog config) {
+        if (config.netherrackEmission() <= 0 || config.netherrackSamplesPerChunk() <= 0) return;
+        boolean ultraWarm = level.dimensionType().ultraWarm();
+        LevelChunkSection[] sections = chunk.getSections();
+        int[] eligible = new int[sections.length];
+        int count = 0;
+        for (int i = 0; i < sections.length; i++) {
+            LevelChunkSection section = sections[i];
+            if (section.maybeHas(state -> state.is(Blocks.NETHERRACK))
+                && (ultraWarm || section.getBiomes().maybeHas(biome -> biome.is(net.minecraft.tags.BiomeTags.IS_NETHER))))
+                eligible[count++] = i;
+        }
+        if (count == 0) return;
+        for (int sample = 0; sample < config.netherrackSamplesPerChunk(); sample++) {
+            int sectionIndex = eligible[level.random.nextInt(count)];
+            int baseY = net.minecraft.core.SectionPos.sectionToBlockCoord(chunk.getSectionYFromSectionIndex(sectionIndex));
+            BlockPos pos = new BlockPos(chunk.getPos().getMinBlockX() + level.random.nextInt(16),
+                baseY + level.random.nextInt(16), chunk.getPos().getMinBlockZ() + level.random.nextInt(16));
+            if (!chunk.getBlockState(pos).is(Blocks.NETHERRACK)) continue;
+            BlockPos target = level.isInWorldBounds(pos.above()) && chunk.getBlockState(pos.above()).isAir() ? pos.above()
+                : level.isInWorldBounds(pos.below()) && chunk.getBlockState(pos.below()).isAir() ? pos.below() : null;
+            if (target == null) continue;
+            if (!ultraWarm && !level.getBiome(pos).is(net.minecraft.tags.BiomeTags.IS_NETHER)) continue;
+            if (fullness(level, target, AtmosphereMaterial.NETHER_FOG.key()) >= config.netherrackMaxFullness()) continue;
+            emitMaterial(level, AtmosphereMaterial.NETHER_FOG, target, config.netherrackEmission());
+        }
+    }
+
+    /**
+     * Lava rain sink, replacing the lava-source placement above while {@code netherFog.lavaRain} is
+     * on. A ready fog cell over a Nether dimension or Nether biome picks one column in its footprint
+     * and falls from its bottom layer through air to the first floor. Only a sturdy, non-fluid floor
+     * at least {@link NetherLavaRain#MIN_DROP} blocks down catches it; walls, ledges, fluid and long
+     * drops stop the shower. Every shower spends fog and shows falling lava to nearby players. A
+     * rarer, per-dimension-budgeted shower also writes one flowing (never source) lava block into
+     * the air on the floor, which dries up on its next fluid tick. No other block is ever replaced.
+     */
+    private boolean rainNetherFog(
+        ServerLevel level,
+        AtmosphereGrid<ResourceKey<Level>> materialGrid,
+        AtmosphereGrid.CellKey<ResourceKey<Level>> key,
+        ToIntFunction<AtmosphereGrid.CellKey<ResourceKey<Level>>> capacityAt
+    ) {
+        var config = tuning().netherFog();
+        var cell = materialGrid.get(key);
+        int capacity = capacityAt.applyAsInt(key);
+        if (level == null || cell == null
+            || !NetherLavaRain.ready(cell.amount(), capacity, config.lavaRainMinFullness(), config.lavaRainCost())
+            || level.random.nextDouble() >= config.lavaRainChance()) return false;
+        int size = AtmosphereMaterial.NETHER_FOG.cellSize();
+        BlockPos origin = materialCellOrigin(AtmosphereMaterial.NETHER_FOG, key);
+        if (!level.hasChunkAt(origin)) return false;
+        BlockPos center = origin.offset(size / 2, size / 2, size / 2);
+        if (!NetherLavaRain.eligible(level.dimensionType().ultraWarm(),
+            level.getBiome(center).is(net.minecraft.tags.BiomeTags.IS_NETHER))) return false;
+        int x = origin.getX() + level.random.nextInt(size);
+        int z = origin.getZ() + level.random.nextInt(size);
+        BlockPos.MutableBlockPos probe = new BlockPos.MutableBlockPos();
+        int landing = NetherLavaRain.landing(origin.getY(), level.getMinBuildHeight(), config.lavaRainMaxFall(), y -> {
+            probe.set(x, y, z);
+            if (!level.hasChunkAt(probe)) return NetherLavaRain.Column.BLOCKED;
+            BlockState state = level.getBlockState(probe);
+            if (state.isAir()) return NetherLavaRain.Column.AIR;
+            return state.getFluidState().isEmpty() && state.isFaceSturdy(level, probe, Direction.UP)
+                ? NetherLavaRain.Column.FLOOR : NetherLavaRain.Column.BLOCKED;
+        });
+        if (landing == NetherLavaRain.NO_LANDING) return false;
+        materialGrid.set(key, cell.amount() - config.lavaRainCost(), serverTicks, capacity);
+        level.sendParticles(ParticleTypes.FALLING_LAVA, x + 0.5, origin.getY() + 0.2, z + 0.5, 3, 0.3, 0.1, 0.3, 0);
+        // True only when a block changed, so the caller refreshes its cached capacities.
+        return level.random.nextDouble() < config.lavaDepositChance()
+            && depositLavaDrop(level, new BlockPos(x, landing, z), config);
+    }
+
+    private boolean depositLavaDrop(ServerLevel level, BlockPos landing, DynamicAtmosphereServerConfig.NetherFog config) {
+        // Vanilla placement notifies neighbors; defer at unloaded edges, as the legacy cycle does.
+        for (int dx = -16; dx <= 16; dx += 16) {
+            for (int dz = -16; dz <= 16; dz += 16) {
+                if (!level.hasChunkAt(landing.offset(dx, 0, dz))) return false;
+            }
+        }
+        if (!level.getBlockState(landing).isAir()) return false;
+        if (!lavaRainBudget.tryTake(level.dimension(), serverTicks, config.maxLavaDepositsPerMinute())) return false;
+        return level.setBlockAndUpdate(landing, net.minecraft.world.level.material.Fluids.FLOWING_LAVA
+            .getFlowing(3, false).createLegacyBlock());
     }
 
     /**
