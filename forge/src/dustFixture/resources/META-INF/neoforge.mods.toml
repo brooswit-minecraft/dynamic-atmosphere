@@ -1,0 +1,17 @@
+# Test-only fixture mod for CI boot checks. Built into forge/build/fixtures, never released.
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+
+[[mods]]
+modId="dynamicatmosphere_dust_fixture"
+version="${mod_version}"
+displayName="Dynamic Atmosphere Dust test fixture"
+description='''Test-only operator commands that read and add Dust for CI boot checks. Not part of Dynamic Atmosphere and never released.'''
+
+[[dependencies.dynamicatmosphere_dust_fixture]]
+    modId="dynamicatmosphere"
+    type="required"
+    versionRange="[${mod_version}]"
+    ordering="AFTER"
+    side="BOTH"

@@ -55,7 +55,8 @@ A block replacement evaluates the removed block and the placed block independent
 | Hearths | soul campfire | state_changed (lit=true) | soul_mist | 80% | 20 |
 | Hearths | ash layer | removed | ash | 55% | 8 |
 | Nether | crimson fungus, crimson roots, nether wart block, weeping vines | removed | crimson_spores | 50% | 14 |
-| Nether | warped fungus, warped roots, warped wart block, twisting vines | removed | warped_spores | 50% | 14 |
+| Nether | warped fungus, warped roots, warped wart block | removed | warped_spores | 50% | 14 |
+| Nether | twisting vines | removed | twisting_spores | 50% | 7 |
 | Nether | warped fungus | placed | warped_spores | 35% | 8 |
 | Nether | crimson fungus | placed | crimson_spores | 35% | 8 |
 | Nether | shroomlight, glowstone | removed | glow_gas | 75% | 22 |
@@ -73,7 +74,35 @@ Edit or override the JSON files in `atmosphere/block_to_atmosphere/`, then use `
 
 * `on: "ongoing"` checks all matching blocks in a bounded pass. `block` or `blocks` accepts block IDs and `#` block tags. `state` filters property values, including lists of eligible values. `amount_property` multiplies emission by an integer block property, such as the number of candles.
 * `on: "create_rotation"` checks rotating kinetic block entities matching the selector. A stopped or overstressed part emits nothing. `min_abs_rpm` accepts either direction of rotation. Each point in `stress_curve` gives the expected units per successful check at a fraction of Create's network capacity. Points must run from load 0 to 1 in increasing order. Intermediate loads interpolate linearly; fractional units round probabilistically. Networks without positive capacity use the zero-load value.
+* `on: "ongoing"` also accepts three ambient filters, checked only after the chance roll passes. `biome` takes a `#` biome tag and requires the source block to stand in that biome; a section whose biome palette cannot hold the tag is not scanned for that rule at all. `exposed_above: true` requires air directly above the source block, so only the open face of a floor emits. `max_fullness` (0 to 1) clamps each emission to the headroom left under that fraction of the destination cell's capacity for the rule's own material, so the source alone never fills a cell past it. That keeps ambient sources below thresholds that convert blocks, apply effects or spawn mobs.
 * Both support `material`, `placement` (`above` or `at_block`), `chance_per_check`, and `check_interval_ticks`. Omitting the interval uses the server's producer interval. The shipped interval is 300 ticks.
 * The recurring furnace, fire, campfire, lava, torch, lantern, candle, candle cake and blaze burner amounts come from their datapack files. Separate event-driven emissions such as fire ignition and lava removal retain their existing settings.
+
+### Ambient Nether sources
+
+Natural Nether ground and organic blocks emit a gentle, color-matched atmosphere through shared `ongoing` rules grouped by color family. Every rule uses `biome: "#minecraft:is_nether"`, so it works in the Nether dimension and in any other dimension that places Nether biomes, such as the Nether Depths overlay below Y=0, while Overworld builds made of the same blocks stay quiet. Floors emit only from an exposed top face into the air above. All rules run on the shared 300-tick recurring pass and stop at a low `max_fullness`.
+
+| Rule | Blocks | Material | Placement | Chance | Units | Stops at |
+|---|---|---|---|---:|---:|---:|
+| nether_crimson_flora | crimson fungus, crimson roots, weeping vines, nether wart | crimson_spores | at block | 4% | 3 | 0.30 |
+| nether_crimson_growth | crimson stem, crimson hyphae, nether wart block | crimson_spores | at block | 1% | 2 | 0.30 |
+| nether_crimson_floor | crimson nylium | crimson_spores | above, exposed | 2% | 3 | 0.30 |
+| nether_warped_flora | warped fungus, warped roots | warped_spores | at block | 4% | 3 | 0.30 |
+| nether_warped_growth | warped stem, warped hyphae, warped wart block | warped_spores | at block | 1% | 2 | 0.30 |
+| nether_warped_floor | warped nylium | warped_spores | above, exposed | 2% | 3 | 0.30 |
+| nether_twisting_vines | twisting vines, nether sprouts | twisting_spores | at block | 8% | 4 | 0.35 |
+| nether_soul_floor | soul sand, soul soil | soul_mist | above, exposed | 2% | 3 | 0.30 |
+| nether_ashen_floor | blackstone, gilded blackstone, gravel | basalt_fume | above, exposed | 1% | 2 | 0.25 |
+| nether_magma_floor | magma block | emberfall | above, exposed | 3% | 3 | 0.22 |
+| nether_ore_floor | nether quartz ore, nether gold ore, ancient debris | brimstone | above, exposed | 2% | 3 | 0.30 |
+| nether_fossil_floor | bone block | chalk_dust | above, exposed | 2% | 3 | 0.30 |
+| nether_glow_growth | shroomlight | glow_gas | at block | 5% | 2 | 0.30 |
+| nether_layered_soul_floor | floor-anchored layered soul sand and soul soil | soul_mist | above, exposed | 2% | 3 | 0.30 |
+| nether_layered_ashen_floor | floor-anchored layered blackstone and layered gravel | basalt_fume | above, exposed | 1% | 2 | 0.25 |
+| nether_layered_magma_floor | floor-anchored layered magma block | emberfall | above, exposed | 3% | 3 | 0.22 |
+
+Layered Block Generation replaces natural Nether floors with Layered Blocks variants. The three `nether_layered_*` rules cover those, each through its own block tag (`dynamicatmosphere:layered_nether_soul_floor`, `layered_nether_ashen_floor`, `layered_nether_magma_floor`). Each tag lists the exact `dynamicterrain:layered_*` ids as optional entries, so the pack loads without Layered Blocks installed. The rules match only `anchor=floor` layers and otherwise copy the full-block rule's material, Nether biome gate, exposure, chance and cap. Layered basalt and layered smooth basalt stay inert like their full blocks.
+
+Netherrack keeps its existing `nether_gas` volume sampling, glowstone its built-in glow gas, and lava and fire their recurring smoke. Basalt, polished basalt and smooth basalt have no ambient rule. `twisting_spores` is a vivid green that rests near the floor of the dimension, so it hangs low in both the Nether and the Nether Depths layer.
 
 [Wooden kinetics rule](../forge/src/main/resources/data/dynamicatmosphere/atmosphere/block_to_atmosphere/wooden_kinetic_dust.json) · [Furnace rule](../forge/src/main/resources/data/dynamicatmosphere/atmosphere/block_to_atmosphere/ongoing_furnaces.json)

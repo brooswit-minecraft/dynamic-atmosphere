@@ -1,0 +1,15 @@
+{
+  "on": "ongoing",
+  "blocks": [
+    "minecraft:twisting_vines",
+    "minecraft:twisting_vines_plant",
+    "minecraft:nether_sprouts"
+  ],
+  "material": "dynamicatmosphere:twisting_spores",
+  "placement": "at_block",
+  "biome": "#minecraft:is_nether",
+  "chance_per_check": 0.08,
+  "amount": 4,
+  "max_fullness": 0.35,
+  "check_interval_ticks": 300
+}

@@ -1,0 +1,15 @@
+{
+  "on": "ongoing",
+  "blocks": [
+    "minecraft:crimson_stem",
+    "minecraft:crimson_hyphae",
+    "minecraft:nether_wart_block"
+  ],
+  "material": "dynamicatmosphere:crimson_spores",
+  "placement": "at_block",
+  "biome": "#minecraft:is_nether",
+  "chance_per_check": 0.01,
+  "amount": 2,
+  "max_fullness": 0.3,
+  "check_interval_ticks": 300
+}
