@@ -19,4 +19,6 @@ bump: patch
 ```
 
 Supported bump values are `major`, `minor`, and `patch`; use a `BREAKING`
-section only with a `major` bump.
+section only with a `major` bump. A release that includes a `major` fragment also
+needs a non-empty `## Migration` section, or planning stops. The planner joins
+fragments in name order, so put the section in a fragment whose name sorts last.

@@ -26,10 +26,17 @@ class ReleaseBoundaryTest(unittest.TestCase):
 
     def test_mod_only_keeps_artifact_verification(self):
         workflow = (Path(__file__).parents[1] / ".github/workflows/release.yml").read_text()
-        for name in ("Build and test", "Verify production server boots with and without Flowing Fluids",
+        for name in ("Build and test", "Verify production server boots with its required mods",
                      "Publish immutable GitHub release", "Verify Modrinth publish (authenticated read-back)"):
             step = workflow.split("- name: " + name + "\n", 1)[1].split("\n      - ", 1)[0]
             self.assertNotIn("MOD_ONLY", step)
+
+    def test_pull_request_checks_cannot_publish(self):
+        ci = (Path(__file__).parents[1] / ".github/workflows/ci.yml").read_text()
+        self.assertEqual(re.findall(r"^ *permissions:.*\n((?: +\S.*\n)+)", ci, flags=re.MULTILINE),
+                         ["  contents: read\n"])
+        for forbidden in ("secrets.", "secrets:", "github.token", "gh release", "rinth"):
+            self.assertNotIn(forbidden, ci)
 
 
 if __name__ == "__main__":
