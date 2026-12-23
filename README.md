@@ -306,8 +306,13 @@ Only a sturdy, non-fluid floor 2 to `lavaRainMaxFall` blocks down catches it;
 walls, ledges and fluid stop it. Each shower spends `lavaRainCost` fog and shows
 falling lava particles to nearby players. With `lavaDepositChance`, and at most
 `maxLavaDepositsPerMinute` per dimension, a shower also writes one flowing lava
-block (never a source) into the air on that floor; it dries up on its next fluid
-tick without spreading. No other block is ever replaced. Turning `lavaRain` off
+block (never a source) into the air on that floor, only where the 9x9 area around
+it is floored or walled and no other lava is within 5 blocks. Vanilla dries the
+drop on its next fluid tick. Fluid mods that keep and spread it (Flowing Fluids)
+see it cleared after `lavaDropLifetimeTicks` (100 by default): every drop is
+tracked (at most 32 per dimension, and all are cleared when the server stops),
+and the lava in its box is removed only when it can all be the drop's own; if
+any other lava has reached it, nothing is removed. No other block is ever replaced. Turning `lavaRain` off
 restores the previous cycle exactly. Nether Fog's resting height is unchanged.
 
 Ender Gas (Obsidian Powder) gains a third, End-only production path

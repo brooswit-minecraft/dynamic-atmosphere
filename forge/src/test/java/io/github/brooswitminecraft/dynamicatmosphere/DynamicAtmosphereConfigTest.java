@@ -318,6 +318,7 @@ class DynamicAtmosphereConfigTest {
         assertTrue(snapshot.netherFog().lavaRain());
         assertEquals(0.35, snapshot.netherFog().lavaRainMinFullness());
         assertEquals(12, snapshot.netherFog().maxLavaDepositsPerMinute());
+        assertEquals(100, snapshot.netherFog().lavaDropLifetimeTicks());
         assertEquals(0.6, snapshot.netherFog().netherrackMaxFullness());
         assertEquals(io.github.brooswitminecraft.dynamicatmosphere.engine.AtmosphericMaterials.NETHER_FOG
             .settings().opticalDensityMultiplier(), DynamicAtmosphereClientConfig.snapshot().netherFog().opticalDensity());
