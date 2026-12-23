@@ -85,6 +85,15 @@ final class AtmosphereRenderMaterial {
         };
     }
 
+    /**
+     * Pitch-black darkness leaves self-lit materials as they are and scales every other
+     * material's colour by local light. Only Glow Gas is drawn as self-lit haze (README); vapor,
+     * cave fog, smoke, dust and every data-driven material are non-emissive.
+     */
+    boolean selfLit() {
+        return this == GLOW_GAS;
+    }
+
     boolean usesAmbientFog() {
         return override == null ? this == VAPOR : override.color() == -1;
     }

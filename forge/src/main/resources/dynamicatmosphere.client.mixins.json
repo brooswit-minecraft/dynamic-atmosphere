@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "io.github.brooswitminecraft.dynamicatmosphere.clientmixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "LightTextureDarknessMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

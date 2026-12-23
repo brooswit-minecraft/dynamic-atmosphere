@@ -589,6 +589,44 @@ consumption per check. Cache/render/sync intervals and persistent data are
 unchanged. Each material stops at its own cutoff, with cached visuals only from
 previously seen areas; LOD does not load distant chunks. No world reset is needed.
 
+## Pitch-Black Darkness
+
+Places with block light 0 and no skylight render black instead of the vanilla grey floor, so a
+pack does not need a separate darkness mod. Sealed unlit caves and unlit parts of the Nether
+(including Nether Depths) are the main cases. Torches, lanterns, lava, glowstone and sunlight keep
+their light, every block-light step stays brighter than the one below it, and open-sky days and
+nights keep their vanilla look. Night Vision, and Conduit Power underwater, still brighten
+everything exactly as in vanilla. The End's always-bright lightmap is left alone.
+
+How it works: vanilla computes its 16x16 lightmap as usual, and just before the texture is
+uploaded the zero-light floor (the block 0 / sky 0 pixel, lifted by dimension ambient light and the
+brightness slider) is subtracted and the rest re-stretched. The floor is removed fully with no
+skylight and fades out as skylight rises. The lightmap is not replaced. Atmosphere volumes use the
+same curve on the light sampled at the volume (centre, plus octant centres for coarse volumes,
+re-sampled every 8 ticks), so vapor, cave fog and coloured gases render black in pitch darkness
+instead of painting a grey or coloured haze over it, while volumes near a torch, lava or open sky
+keep their colour; opacity is unchanged. Glow Gas stays self-lit. Vanilla fog is left alone by
+default. Everything is client-side: server lighting, mob spawning and world data are unchanged, and no
+world scan is added.
+
+Client config, `config/dynamicatmosphere-client.toml`, section `[darkness]` (changes apply within a
+tick, no restart):
+
+| Key | Default | Effect |
+| --- | --- | --- |
+| `pitchBlack` | `true` | Set `false` to return to the vanilla lightmap and volume colours. |
+| `darkenFog` | `false` | Opt-in. Fade the whole fog/clear colour toward black while the camera stands in pitch darkness, so unrendered gaps and distant fog do not glow grey. It follows the camera's light, not what is being looked at, so a lit landmark inside the fog range (a distant lava lake seen from an unlit Nether ledge) can fade into black. |
+| `yieldToMods` | `darkaroundme,dark,darkness,true_darkness,truedarkness` | If any listed mod id is loaded, built-in darkness stays off and the log says which mod caused it, so two lightmap edits never stack. Remove an id to force built-in darkness on. |
+
+DarkAroundMe is not required and is not loaded by Dynamic Atmosphere.
+
+To identify a volume that still shows in a dark scene, run the client-only command
+`/dynamicatmosphereclient probe [radius]` (radius in 4-block cells, default 1, up to 4). It
+lists each atmosphere material the client holds around your eyes, marked either self-lit (Glow
+Gas, which stays visible on purpose) or non-emissive (vapor and every other material), with the
+block and sky light at that cell and how much of its colour is kept. A little skylight leaking
+in (sky 1 or 2) keeps a faint share of the colour, just as it does for the blocks there.
+
 ## Persistent Visual Cache
 
 The 0.7.0-alpha.1 feature release retains previously seen atmospheric visuals
