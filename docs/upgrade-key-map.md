@@ -127,26 +127,25 @@ Added (server, same `[slime]` section), `RestartType.NONE`:
 | `configVersion` | `1` | `dynamicatmosphere-client.toml` (top level, independent revision counter) | `ConfigVersionGuard`, NOT `ModConfigSpec` |
 
 `configVersion` is deliberately NOT a regular `ModConfigSpec`-registered
-option. PR review on this ticket caught that registering it normally would be
-actively wrong: NeoForge's own config loader fills in any *missing* spec-
-defined key with its default and writes that back to disk before this mod
-ever reads the file — which would silently stamp a genuinely stale,
-pre-MINECRAFT-21 file as already-current on the very load that should have
-reset it. Keeping it as a raw key the mod reads/writes itself sidesteps that
-entirely. See `ConfigVersionGuard`'s class javadoc (forge module) for the
-full mechanics.
+option. It was first written as a top-level key inside each TOML file, but
+NeoForge 21.1's load-time correction removes any key outside the spec, even
+from a complete file, so the next start read version 0 and reset edited
+settings on every restart. Since the settings-reset fix the version is
+recorded in a sidecar file, `<name>.toml.version`, which NeoForge never
+touches; a legacy in-file `configVersion` key is still read (before NeoForge
+loads the file) when no sidecar exists. See `ConfigVersionGuard`'s class
+javadoc (forge module) for the full mechanics.
 
-On a mismatch (including a pre-MINECRAFT-21 file with no `configVersion` key,
-treated as `0`), the mod renames the old file to `<name>.toml.bak-<oldVersion>`
-(collision-safe: never overwrites an existing backup) and writes a fresh file
-containing just the current marker in its place, so the config loader
-regenerates every other key from current defaults around it. **This resets
-that file's configuration; it does not merge old custom settings into the new
-defaults.** Checked against the global `config/` copy at mod load, and — for
-the server file specifically, since `runtime.simulationIntervalTicks` and the
-rest of that file stay per-world — against a dedicated server's actual
-per-world `<world>/serverconfig/` override, on every server start (see
-`DynamicAtmosphereMod.onServerAboutToStart`).
+A file with no version record at all is kept as it is and recorded as current.
+A server file at versions 1 to 5 is migrated in place, keeping custom values.
+Any other mismatch renames the old file to `<name>.toml.bak-<oldVersion>`
+(never overwriting an existing backup; later ones get `-2`, `-3`, ...) and
+lets NeoForge write fresh defaults. **That resets the file's configuration; it
+does not merge old custom settings into the new defaults.** Checked against
+the global `config/` copy at mod load, and against a dedicated server's
+existing per-world `<world>/serverconfig/` override on every server start (see
+`DynamicAtmosphereMod.onServerAboutToStart`); the mod never creates a
+per-world override.
 
 ### Material colours become client config (new keys, all `[materials]`, `RestartType.NONE`, range `0x000000`-`0xFFFFFF`)
 
