@@ -315,6 +315,10 @@ class DynamicAtmosphereConfigTest {
     void netherFogServerConfigDefaultsMatchTheEpicSpec() {
         var snapshot = DynamicAtmosphereServerConfig.snapshot();
         assertEquals(0.10, snapshot.netherFog().maxCondensationChance());
+        assertTrue(snapshot.netherFog().lavaRain());
+        assertEquals(0.35, snapshot.netherFog().lavaRainMinFullness());
+        assertEquals(12, snapshot.netherFog().maxLavaDepositsPerMinute());
+        assertEquals(0.6, snapshot.netherFog().netherrackMaxFullness());
         assertEquals(io.github.brooswitminecraft.dynamicatmosphere.engine.AtmosphericMaterials.NETHER_FOG
             .settings().opticalDensityMultiplier(), DynamicAtmosphereClientConfig.snapshot().netherFog().opticalDensity());
         // MINECRAFT-1 (B3): one full block's capacity share at the production cell size (4),

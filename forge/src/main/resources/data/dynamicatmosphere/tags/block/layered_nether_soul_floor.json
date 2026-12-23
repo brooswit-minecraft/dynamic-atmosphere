@@ -1,0 +1,13 @@
+{
+  "replace": false,
+  "values": [
+    {
+      "id": "dynamicterrain:layered_soul_sand",
+      "required": false
+    },
+    {
+      "id": "dynamicterrain:layered_soul_soil",
+      "required": false
+    }
+  ]
+}

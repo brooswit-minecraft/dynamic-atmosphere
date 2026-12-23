@@ -1,0 +1,17 @@
+{
+  "on": "ongoing",
+  "blocks": [
+    "minecraft:crimson_fungus",
+    "minecraft:crimson_roots",
+    "minecraft:weeping_vines",
+    "minecraft:weeping_vines_plant",
+    "minecraft:nether_wart"
+  ],
+  "material": "dynamicatmosphere:crimson_spores",
+  "placement": "at_block",
+  "biome": "#minecraft:is_nether",
+  "chance_per_check": 0.04,
+  "amount": 3,
+  "max_fullness": 0.3,
+  "check_interval_ticks": 300
+}
