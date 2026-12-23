@@ -146,32 +146,6 @@ public final class PlayerWind {
         return new double[] {ux * add, uz * add};
     }
 
-    /**
-     * A QA-only steady crosswind: a fixed horizontal current over a horizontal radius in one
-     * dimension, seen only by the player push. It is held in memory, never saved, and does not
-     * touch the simulated currents, spreading or particles.
-     */
-    record Crosswind(String dimension, double centerX, double centerZ, double radius, double x, double z) {
-        Crosswind {
-            double[] clamped = clampUnit(x, z);
-            x = clamped[0];
-            z = clamped[1];
-        }
-
-        boolean covers(String dimension, int cellX, int cellZ) {
-            if (!this.dimension.equals(dimension)) return false;
-            double dx = cellX * 4.0 + 2 - centerX, dz = cellZ * 4.0 + 2 - centerZ;
-            return dx * dx + dz * dz <= radius * radius;
-        }
-    }
-
-    /** Wraps a lookup so cells inside the crosswind report its current instead of their own. */
-    static CellLookup withCrosswind(CellLookup base, Crosswind crosswind, String dimension) {
-        if (crosswind == null) return base;
-        double[] current = {crosswind.x(), 0, crosswind.z()};
-        return (x, y, z) -> crosswind.covers(dimension, x, z) ? current : base.at(x, y, z);
-    }
-
     /** Client-side state for the local player: smooths samples and fades the push in and out. */
     public static final class Follower {
         private double targetX, targetZ, windX, windZ, engaged;

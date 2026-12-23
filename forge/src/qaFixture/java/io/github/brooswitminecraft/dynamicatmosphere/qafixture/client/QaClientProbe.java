@@ -1,0 +1,105 @@
+package io.github.brooswitminecraft.dynamicatmosphere.qafixture.client;
+
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import io.github.brooswitminecraft.dynamicatmosphere.AtmosphereGridLayout;
+import io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereClientConfig;
+import io.github.brooswitminecraft.dynamicatmosphere.client.AtmosphereClientCache;
+import io.github.brooswitminecraft.dynamicatmosphere.client.PitchDarknessClient;
+import io.github.brooswitminecraft.dynamicatmosphere.client.AtmosphereClientSession;
+import io.github.brooswitminecraft.dynamicatmosphere.qafixture.Hidden;
+import io.github.brooswitminecraft.dynamicatmosphere.qafixture.ProbeLine;
+import io.github.brooswitminecraft.dynamicatmosphere.qafixture.QaFixtureMod;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * {@code /qafixtureclient probe [radius]}: client-only, read-only. Lists every atmosphere material
+ * the client holds in the 4-block cells around the player's eyes (radius 1 = 3x3x3 cells), each
+ * marked self-lit (Glow Gas, left as is) or non-emissive (darkened by the light at that cell), so a
+ * faint volume left in a pitch-black scene can be identified. Near the camera volumes draw at this
+ * base cell size; coarse distant volumes take the brightest of several points instead.
+ */
+@EventBusSubscriber(modid = QaFixtureMod.MOD_ID, value = Dist.CLIENT)
+public final class QaClientProbe {
+    public static final String ROOT = "qafixtureclient";
+    private static final int MAX_LINES = 16;
+
+    @SubscribeEvent
+    public static void registerCommands(RegisterClientCommandsEvent event) {
+        event.getDispatcher().register(Commands.literal(ROOT)
+            .then(Commands.literal("probe")
+                .executes(context -> probe(context.getSource(), 1))
+                .then(Commands.argument("radius", IntegerArgumentType.integer(0, 4))
+                    .executes(context -> probe(context.getSource(),
+                        IntegerArgumentType.getInteger(context, "radius"))))));
+    }
+
+    private static int probe(CommandSourceStack source, int radius) {
+        var minecraft = Minecraft.getInstance();
+        ClientLevel level = minecraft.level;
+        var player = minecraft.player;
+        if (level == null || player == null) return 0;
+        float strength = PitchDarknessClient.strength(1f);
+        String yieldingTo = Hidden.DARKNESS_YIELDING_TO.read();
+        BlockPos eyes = BlockPos.containing(player.getEyePosition());
+        String state = !DynamicAtmosphereClientConfig.pitchBlackDarkness() ? "toggle off"
+            : yieldingTo != null ? "off, yielding to " + yieldingTo
+            : level.effects().forceBrightLightmap() ? "off in this dimension"
+            : "on";
+        send(source, "Pitch-black probe at " + eyes.toShortString()
+            + ": darkness " + state + ", strength " + Math.round(strength * 100f) + "%");
+        var lines = new ArrayList<String>();
+        AtmosphereClientSession vapor = Hidden.VAPOR_SESSION.read();
+        list(lines, level, eyes, radius, strength, "VAPOR", false, vapor.cache());
+        Map<?, ?> materials = Hidden.MATERIAL_SESSIONS.read();
+        for (var entry : materials.entrySet()) {
+            String name = Hidden.MATERIAL_NAME.readFrom(entry.getKey());
+            boolean selfLit = Hidden.MATERIAL_SELF_LIT.<Boolean>readFrom(entry.getKey());
+            AtmosphereClientCache cache = Hidden.MATERIAL_CACHE.readFrom(entry.getValue());
+            list(lines, level, eyes, radius, strength, name, selfLit, cache);
+        }
+        if (lines.isEmpty()) send(source, "No atmosphere material within " + radius + " cell(s).");
+        for (int i = 0; i < Math.min(MAX_LINES, lines.size()); i++) send(source, lines.get(i));
+        if (lines.size() > MAX_LINES) send(source, "... and " + (lines.size() - MAX_LINES) + " more");
+        return lines.size();
+    }
+
+    private static void list(List<String> lines, ClientLevel level, BlockPos eyes, int radius, float strength,
+                             String material, boolean selfLit, AtmosphereClientCache cache) {
+        int cx = AtmosphereGridLayout.cellCoordinate(eyes.getX());
+        int cy = AtmosphereGridLayout.cellCoordinate(eyes.getY());
+        int cz = AtmosphereGridLayout.cellCoordinate(eyes.getZ());
+        int size = AtmosphereGridLayout.CELL_SIZE;
+        for (int dx = -radius; dx <= radius; dx++) for (int dy = -radius; dy <= radius; dy++) for (int dz = -radius; dz <= radius; dz++) {
+            var cell = new AtmosphereClientCache.Cell(cx + dx, cy + dy, cz + dz);
+            int amount = Hidden.STORED_AMOUNT.<Integer>readFrom(cache, cell);
+            if (amount <= 0) continue;
+            var centre = new BlockPos(cell.x() * size + size / 2, cell.y() * size + size / 2, cell.z() * size + size / 2);
+            int light = Hidden.LIGHT_SAMPLE.<Integer>read(level, centre);
+            lines.add(ProbeLine.describe(material, selfLit, amount, light, strength,
+                QaClientProbe::lightFactor) + ", cell centre " + centre.toShortString());
+        }
+    }
+
+    private static float lightFactor(int blockLevel, int skyLevel, float strength) {
+        return Hidden.LIGHT_FACTOR.<Float>read(blockLevel, skyLevel, strength);
+    }
+
+    private static void send(CommandSourceStack source, String message) {
+        source.sendSuccess(() -> Component.literal(message), false);
+    }
+
+    private QaClientProbe() { }
+}

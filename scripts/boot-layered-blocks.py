@@ -5,16 +5,21 @@ and its required mods, then:
 
 1. Boots with Flowing Fluids and Layered Blocks (mod ID ``layeredslopes``) and checks that the
    exact layered-dirt states Dust deposits exist, floor and ceiling anchored.
-   That boot also confirms the shipped jar has no Dust probe command.
+   That boot also confirms the shipped jar has none of the test commands, and that its supported
+   operator commands still answer.
 2. Turns on a test-only server config (deposit chance 1, no Dust dissipation, short simulation
    and gameplay intervals), adds the test-only Dust fixture mod, boots again, makes one sealed
    Dust cell overfull through the public Dust producer boundary, and lets the real simulation
    deposit: exactly one floor dirt layer, Dust debited by exactly the deposit cost, and no gravel.
    The fixture is removed again afterwards.
-3. Removes Layered Blocks, boots again, and requires NeoForge to refuse to start with a
+3. Boots with the test-only QA fixture mod, which holds the demo, wind-injection and probe
+   commands, and checks that its test crosswind really pushes a dropped item through the mod's own
+   wind step. The fixture is removed again afterwards.
+4. Removes Layered Blocks, boots again, and requires NeoForge to refuse to start with a
    missing-dependency error that names ``layeredslopes``.
 
 Usage: python3 scripts/boot-layered-blocks.py <dynamicatmosphere jar> --dust-fixture <fixture jar>
+       --qa-fixture <fixture jar>
 """
 import hashlib
 import os
@@ -65,6 +70,24 @@ CONFIG_OVERRIDES = {
     "dust": {"gravelChance": "1.0", "dissipationChance": "0.0"},
 }
 NO_SUCH_COMMAND = r"Unknown or incomplete command|Incorrect argument for command"
+# Test tools that must not be in the shipped jar. They live in the two fixture mods.
+TEST_ONLY_COMMANDS = [
+    f"dynamicatmosphere dust status {CELL[0]} {CELL[1]} {CELL[2]}",
+    "dynamicatmosphere demo",
+    "dynamicatmosphere wind probe",
+    "dynamicatmosphere wind crosswind 1 0",
+    "dynamicatmosphere wind entities crosswind 1 0",
+    "qafixture demo",
+    "dustfixture status 0 0 0",
+]
+# Supported operator commands of the shipped jar. The last one only prints its warning.
+SUPPORTED_COMMANDS = [
+    ("dynamicatmosphere status", r"playerWindUpdates="),
+    ("dynamicatmosphere smoke status", r"[Ss]moke"),
+    ("dynamicatmosphere delete-material-data", r"delete-material-data confirm"),
+]
+ENTITY_MEASURE = re.compile(
+    r"minecraft:item #\d+ \[loose\]: moved \((-?[\d.]+), -?[\d.]+, (-?[\d.]+)\).*pushed (\d+) ticks")
 DUST_STATUS = re.compile(r"Dust cell at -?\d+,-?\d+,-?\d+: amount=(\d+), capacity=(\d+)")
 FILLED = re.compile(r"Successfully filled (\d+) block|No blocks were filled")
 
@@ -250,8 +273,12 @@ def boot_with_layered_blocks(root):
                 if expected in line:
                     print(f"Verified: {command}", flush=True)
                     break
-        server.run(f"dynamicatmosphere dust status {CELL[0]} {CELL[1]} {CELL[2]}", NO_SUCH_COMMAND)
-        print("Verified: the shipped jar has no Dust probe command", flush=True)
+        for command in TEST_ONLY_COMMANDS:
+            server.run(command, NO_SUCH_COMMAND)
+            print(f"Verified: the shipped jar has no '{command}'", flush=True)
+        for command, expected in SUPPORTED_COMMANDS:
+            server.run(command, expected)
+            print(f"Verified: '{command}' still works", flush=True)
         server.send("stop")
         if server.process.wait(timeout=60) != 0:
             raise RuntimeError("Server did not shut down cleanly")
@@ -330,6 +357,42 @@ def boot_deposits_dirt_layer(root):
           f"{before - after} Dust ({before} -> {after}), and placed no gravel", flush=True)
 
 
+def measure_item(server, crosswind):
+    """Drops one item in the open, optionally in a test crosswind, and returns its drift and pushed ticks."""
+    server.run("kill @e[type=minecraft:item]", r"Killed|No entity was found")
+    server.run("qafixture wind entities clear", r"QA entity crosswind")
+    if crosswind:
+        server.run(f"execute positioned -7.5 -60 -7.5 run qafixture wind entities crosswind {crosswind} 0 16",
+                   r"QA entity crosswind on")
+    server.run('summon minecraft:item -7.5 -59 -7.5 {Item:{id:"minecraft:stone",count:1},Motion:[0.0,0.0,0.0]}',
+               r"Summoned new")
+    server.run("execute positioned -7.5 -60 -7.5 run qafixture wind entities measure 60 16", r"Measuring \d+ non-player")
+    match = server.run("list", ENTITY_MEASURE)
+    return float(match.group(1)), float(match.group(2)), int(match.group(3))
+
+
+def boot_with_qa_fixture(root):
+    """The moved test tools still drive the mod's real wind step from their own jar."""
+    server = Server(root)
+    try:
+        server.wait_ready("with the QA fixture installed")
+        server.send("forceload add -16 -16 15 15")
+        server.run("dynamicatmosphere demo", NO_SUCH_COMMAND)
+        server.run("qafixture demo", r"[Aa] player is required")
+        east = measure_item(server, 1)
+        print(f"Item in a test crosswind to the east: moved x={east[0]}, z={east[1]}, pushed {east[2]} ticks", flush=True)
+        west = measure_item(server, -1)
+        print(f"Item in a test crosswind to the west: moved x={west[0]}, z={west[1]}, pushed {west[2]} ticks", flush=True)
+        if not (east[0] > 0.1 and east[2] > 0 and west[0] < -0.1 and west[2] > 0):
+            raise RuntimeError(f"The test crosswind did not push the item both ways: east {east}, west {west}")
+        server.shutdown()
+    except queue.Empty:
+        raise RuntimeError("Timed out during the QA fixture boot") from None
+    finally:
+        server.stop()
+    print("The QA fixture's crosswind pushed a dropped item through the mod's own wind step", flush=True)
+
+
 def boot_without_layered_blocks(root):
     server = Server(root)
     try:
@@ -354,13 +417,13 @@ def boot_without_layered_blocks(root):
 
 
 def parse_args(argv):
-    if len(argv) != 3 or argv[1] != "--dust-fixture":
+    if len(argv) != 5 or argv[1] != "--dust-fixture" or argv[3] != "--qa-fixture":
         raise SystemExit(__doc__)
-    return Path(argv[0]).resolve(), Path(argv[2]).resolve()
+    return Path(argv[0]).resolve(), Path(argv[2]).resolve(), Path(argv[4]).resolve()
 
 
 def main():
-    jar, fixture = parse_args(sys.argv[1:])
+    jar, fixture, qa_fixture = parse_args(sys.argv[1:])
     repo_root = Path(__file__).resolve().parent.parent
     version, sha512 = layered_blocks_pin(repo_root)
     layered_blocks = download(
@@ -390,6 +453,10 @@ def main():
         shutil.copy2(fixture, mods / fixture.name)
         boot_deposits_dirt_layer(root)
         (mods / fixture.name).unlink()
+        print(f"Booting again with the test-only {qa_fixture.name}", flush=True)
+        shutil.copy2(qa_fixture, mods / qa_fixture.name)
+        boot_with_qa_fixture(root)
+        (mods / qa_fixture.name).unlink()
         (mods / f"layeredslopes-{version}.jar").unlink()
         print("Booting again without Layered Blocks", flush=True)
         boot_without_layered_blocks(root)

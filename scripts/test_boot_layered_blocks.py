@@ -36,12 +36,23 @@ class BootLayeredBlocksTest(unittest.TestCase):
         self.assertIn("\tgravelChance = 1.0\n\tdissipationChance = 0.0\n", result)
         self.assertIn("\tsimulationIntervalTicks = 20\n\tgameplayIntervalTicks = 20\n", result)
 
-    def test_the_dust_fixture_jar_is_required(self):
-        jar, fixture = boot.parse_args(["da.jar", "--dust-fixture", "fixture.jar"])
-        self.assertEqual((jar.name, fixture.name), ("da.jar", "fixture.jar"))
-        for argv in ([], ["da.jar"], ["da.jar", "fixture.jar"], ["da.jar", "--dust-fixture"]):
+    def test_both_fixture_jars_are_required(self):
+        jars = boot.parse_args(["da.jar", "--dust-fixture", "dust.jar", "--qa-fixture", "qa.jar"])
+        self.assertEqual([jar.name for jar in jars], ["da.jar", "dust.jar", "qa.jar"])
+        for argv in ([], ["da.jar"], ["da.jar", "fixture.jar"], ["da.jar", "--dust-fixture", "dust.jar"],
+                     ["da.jar", "--dust-fixture", "dust.jar", "--qa-fixture"]):
             with self.subTest(argv=argv), self.assertRaises(SystemExit):
                 boot.parse_args(argv)
+
+    def test_the_item_measurement_line_is_read(self):
+        line = ("[Server thread/INFO]:   minecraft:item #12 [loose]: moved (-1.25, -0.87, 0.00), "
+                "1.25 along the QA crosswind, pushed 58 ticks")
+        self.assertEqual(boot.ENTITY_MEASURE.search(line).groups(), ("-1.25", "0.00", "58"))
+
+    def test_no_shipped_command_is_listed_as_test_only(self):
+        supported = {command for command, _ in boot.SUPPORTED_COMMANDS}
+        self.assertFalse(supported & set(boot.TEST_ONLY_COMMANDS))
+        self.assertFalse(any("confirm" in command for command in supported))
 
     def test_missing_config_key_fails_loudly(self):
         with tempfile.TemporaryDirectory() as directory:

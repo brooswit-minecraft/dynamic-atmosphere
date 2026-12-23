@@ -161,21 +161,4 @@ class PitchDarknessTest {
         var dataDriven = new AtmosphereRenderMaterial("example:spore_cloud", 2, 0x55AA55, 1);
         assertFalse(dataDriven.selfLit(), "data-driven materials are non-emissive");
     }
-
-    @Test
-    void probeLinesTellNonEmissiveVaporFromSelfLitGlowGas() {
-        int pitchBlack = 0;
-        String vapor = PitchDarkness.describe("VAPOR", false, 120, pitchBlack, 1f);
-        assertTrue(vapor.contains("non-emissive"), vapor);
-        assertTrue(vapor.contains("0%") && vapor.endsWith("(black)"), vapor);
-        String glow = PitchDarkness.describe("GLOW_GAS", true, 40, pitchBlack, 1f);
-        assertTrue(glow.contains("self-lit, not darkened"), glow);
-        assertFalse(glow.contains("(black)"), glow);
-        String faintSky = PitchDarkness.describe("VAPOR", false, 120, 2, 1f);
-        assertTrue(faintSky.contains("sky 2") && !faintSky.contains("(black)"), faintSky);
-        String torch = PitchDarkness.describe("VAPOR", false, 120, 14 << 4, 1f);
-        assertTrue(torch.contains("100%"), torch);
-        assertTrue(PitchDarkness.describe("VAPOR", false, 120, pitchBlack, 0f).contains("darkness off"));
-        assertTrue(PitchDarkness.describe("VAPOR", false, 120, -1, 1f).contains("not loaded"));
-    }
 }

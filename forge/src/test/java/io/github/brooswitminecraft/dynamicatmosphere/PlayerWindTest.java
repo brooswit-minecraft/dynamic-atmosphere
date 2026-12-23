@@ -81,23 +81,6 @@ class PlayerWindTest {
         assertEquals(0, PlayerWind.acceleration(1, 0, 0, 0.3, 1)[1], 0);
     }
 
-    @Test void qaCrosswindGivesASteadyNonzeroSampleOnlyInsideItsArea() {
-        PlayerWind.CellLookup still = (x, y, z) -> null;
-        var crosswind = new PlayerWind.Crosswind("minecraft:overworld", 100, -40, 48, 0.8, 0);
-        var lookup = PlayerWind.withCrosswind(still, crosswind, "minecraft:overworld");
-        assertArrayEquals(new double[] {0.8, 0}, PlayerWind.sampleHorizontal(lookup, 100, 70, -40), 1e-9);
-        assertArrayEquals(new double[] {0.8, 0}, PlayerWind.sampleHorizontal(lookup, 130, -20, -10), 1e-9);
-        // Control: far outside the radius, in another dimension, or with no crosswind, the air is still.
-        assertArrayEquals(new double[] {0, 0}, PlayerWind.sampleHorizontal(lookup, 300, 70, -40), 1e-9);
-        assertArrayEquals(new double[] {0, 0}, PlayerWind.sampleHorizontal(
-            PlayerWind.withCrosswind(still, crosswind, "minecraft:the_nether"), 100, 70, -40), 1e-9);
-        assertArrayEquals(new double[] {0, 0}, PlayerWind.sampleHorizontal(
-            PlayerWind.withCrosswind(still, null, "minecraft:overworld"), 100, 70, -40), 1e-9);
-        // Out-of-range input is clamped to a unit current.
-        var strong = new PlayerWind.Crosswind("d", 0, 0, 8, 3, 4);
-        assertEquals(1, Math.hypot(strong.x(), strong.z()), 1e-12);
-    }
-
     @Test void aStepInTheSampledCurrentIsSpreadOverSeveralTicks() {
         var follower = new PlayerWind.Follower();
         for (int i = 0; i < 60; i++) { follower.receive(1, 0); follower.step(0, 0, true); }

@@ -243,7 +243,7 @@ Dust, Obsidian Powder, Exhaust, Void Gas, and Slime data saved before `0.20.0-al
 is discarded on load and starts empty in already-saved chunks, accumulating
 normally from there; no manual world reset is needed.
 
-Operators have `/dynamicatmosphere status` and `/dynamicatmosphere demo`.
+Operators have `/dynamicatmosphere status` and `/dynamicatmosphere smoke status`.
 Exact terrain-aware transport, balance tuning, and performance tuning remain
 future work; all seven materials above are implemented MVP runtime systems.
 Build/CI status is separate from in-game verification. No runtime-verification
