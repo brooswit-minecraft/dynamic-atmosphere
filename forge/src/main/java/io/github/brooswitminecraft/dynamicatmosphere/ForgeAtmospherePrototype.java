@@ -1118,11 +1118,11 @@ final class ForgeAtmospherePrototype {
         level.sendParticles(ParticleTypes.FALLING_LAVA, x + 0.5, start.getY() + 0.2, z + 0.5, 3, 0.3, 0.1, 0.3, 0);
         if (!depositLavaDrop(level, drop, config))
             return out.append("; no drop placed: landing not air, a neighbor chunk unloaded, the 9x9 area around it not")
-                .append(" all floored or walled, other lava within ").append(NetherLavaRain.CLEAR_RADIUS)
-                .append(" blocks, ").append(NetherLavaRain.MAX_TRACKED_DROPS).append(" drops already tracked here, or the")
-                .append(" per-minute budget (").append(config.maxLavaDepositsPerMinute()).append(") is spent").toString();
-        return out.append("; drop placed and tracked, cleared after ").append(config.lavaDropLifetimeTicks())
-            .append(" ticks if it is still there; watching ").append(ticks).append(" ticks: ")
+                .append(" all floored or walled, lava of any origin within ").append(NetherLavaRain.SPACING_RADIUS)
+                .append(" blocks, or the per-minute budget (").append(config.maxLavaDepositsPerMinute())
+                .append(") is spent").toString();
+        return out.append("; finite deposit placed (").append(NetherLavaRain.DROP_AMOUNT)
+            .append(" flowing levels, never removed by the mod); watching ").append(ticks).append(" ticks: ")
             .append(netherRainQa.watch(source, level, drop, ticks)).toString();
     }
 

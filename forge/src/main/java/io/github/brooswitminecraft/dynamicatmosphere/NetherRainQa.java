@@ -53,7 +53,7 @@ final class NetherRainQa {
         var watch = new Watch(source, level, pos, level.getGameTime(), ticks);
         watch.lastBlock = describe(level.getBlockState(pos));
         watch.lastLava = lavaAround(level, pos);
-        String first = "t+0 " + watch.lastBlock + ", lava in drop box=" + watch.lastLava;
+        String first = "t+0 " + watch.lastBlock + ", lava within 5 blocks=" + watch.lastLava;
         watch.lines.add(first);
         watches.add(watch);
         return first;
@@ -74,7 +74,7 @@ final class NetherRainQa {
             if (!block.equals(watch.lastBlock) || lava != watch.lastLava) {
                 watch.changes++;
                 if (watch.lines.size() < MAX_LINES)
-                    watch.lines.add("t+" + age + " " + block + ", lava in box=" + lava);
+                    watch.lines.add("t+" + age + " " + block + ", lava within 5 blocks=" + lava);
                 watch.lastBlock = block;
                 watch.lastLava = lava;
             }
@@ -113,10 +113,10 @@ final class NetherRainQa {
         return BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
     }
 
-    /** Total lava fluid amount (8 per source) in the drop's own box: 9x9 wide, one block above and below. */
+    /** Total lava fluid amount (8 per source) within the deposit spacing: 11x11 wide, one block above and below, any origin. */
     static int lavaAround(ServerLevel level, BlockPos pos) {
         int total = 0;
-        int r = NetherLavaRain.DROP_RADIUS;
+        int r = NetherLavaRain.SPACING_RADIUS;
         BlockPos.MutableBlockPos probe = new BlockPos.MutableBlockPos();
         for (int dx = -r; dx <= r; dx++)
             for (int dy = -1; dy <= 1; dy++)
