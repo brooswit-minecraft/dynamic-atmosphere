@@ -51,8 +51,10 @@ the exact total stored Smoke mass; migrated chunks are saved in the new format.
   A processed cell can turn plain water into mud: chance rises linearly from zero
   at 50% fullness to 100% at full capacity, costing half the current amount rounded
   up on success. Waterlogged hosts are not replaced. Above capacity, a 1/16 roll
-  can place gravel in air, consuming 25% of current Dust on successful placement,
-  rounded down with a minimum of 1 unit.
+  adds one Layered Blocks dirt layer: a new floor or ceiling layer in supported air,
+  or one more layer on a dirt stack that has room. It never replaces other blocks or
+  fluids, and consumes 25% of current Dust only once the layer is placed, rounded
+  down with a minimum of 1 unit. Gravel placed by earlier versions stays as it is.
   Independently, a 1/64 processed-turn roll dissipates up to 40 Dust units.
 - **Obsidian Powder:** Endermen, endermites, the Ender Dragon, witches, shulkers, ender
   chests, portals/portal occupants, soul torches/fire/sand, Crying Obsidian, and ender-pearl use and
@@ -85,7 +87,7 @@ spawn call; an attempted spawn is not a guarantee an entity appears.
 The coarse transport model and these numerical defaults remain open to tuning.
 
 **These mechanics can damage builds, remove leaves, change farmland and villager
-trades, place gravel/mud/water, damage living entities, and spawn mobs. Back up
+trades, place dirt layers/mud/water, damage living entities, and spawn mobs. Back up
 worlds. Updating does not clear existing material or undo previous world changes.**
 
 ## Vapor and World Behavior
@@ -232,7 +234,9 @@ client and server.
 
 Install **0.20.1-alpha.1 on both server and client**, or in a NeoForge 1.21.1
 single-player instance. **Protocol 10 requires both sides to update together;
-earlier protocols are incompatible.** No extra graphics dependency is required.
+earlier protocols are incompatible.** Flowing Fluids 1.0.6 or newer and Layered
+Blocks 0.7.0 or newer (mod ID `layeredslopes`) are required on both sides; NeoForge
+will not start without them. No extra graphics dependency is required.
 World identity, scoped snapshots, and chunk freshness distinguish live state from
 visual history. Vapor and Smoke world data and the Vapor cache are retained.
 Dust, Obsidian Powder, Exhaust, Void Gas, and Slime data saved before `0.20.0-alpha.1`

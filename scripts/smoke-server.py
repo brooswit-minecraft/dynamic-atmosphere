@@ -1,9 +1,12 @@
-"""CI-only production-jar boot checks for the required Flowing Fluids dependency.
+"""CI-only production-jar boot checks with the required Flowing Fluids and Layered Blocks mods.
 
-1. Boots a clean dedicated server with the jar and the pinned Flowing Fluids. It must reach ready,
-   and with ``--verify-smoke`` a real fire must produce Smoke.
+1. Boots a clean dedicated server with the jar, the pinned Flowing Fluids and the pinned Layered
+   Blocks (mod ID ``layeredslopes``; its pin is read from gradle.properties so the release check
+   uses the jar the build used). It must reach ready, and with ``--verify-smoke`` a real fire must
+   produce Smoke.
 2. Removes Flowing Fluids and boots the same server again. NeoForge must refuse to start and name
-   ``flowing_fluids`` as the missing dependency; any other failure fails the check.
+   ``flowing_fluids`` as the missing dependency; any other failure fails the check. The Layered
+   Blocks missing-dependency boot lives in scripts/boot-layered-blocks.py.
 
 Usage: python3 scripts/smoke-server.py <dynamicatmosphere jar> [--verify-smoke]
 """
@@ -34,6 +37,15 @@ def pinned(url, sha512):
     if hashlib.sha512(data).hexdigest() != sha512:
         raise RuntimeError(f"{url} does not match its pinned sha512")
     return data
+
+
+def layered_blocks_pin(repo_root):
+    properties = {}
+    for line in (repo_root / "gradle.properties").read_text().splitlines():
+        if "=" in line and not line.lstrip().startswith("#"):
+            key, value = line.split("=", 1)
+            properties[key.strip()] = value.strip()
+    return properties["layeredslopes_version"], properties["layeredslopes_sha512"]
 
 
 def is_ready(line):
@@ -165,9 +177,14 @@ if __name__ == "__main__":
         shutil.copy2(jar, root / "mods" / jar.name)
         fluid = root / "mods" / "flowing_fluids.jar"
         fluid.write_bytes(pinned(FLOWING_FLUIDS_URL, FLOWING_FLUIDS_SHA512))
-        print("Booting with Flowing Fluids 1.0.6", flush=True)
+        version, sha512 = layered_blocks_pin(Path(__file__).resolve().parent.parent)
+        (root / "mods" / f"layeredslopes-{version}.jar").write_bytes(pinned(
+            f"https://github.com/brooswit-minecraft/layered-blocks/releases/download/v{version}/layeredslopes-{version}.jar",
+            sha512,
+        ))
+        print(f"Booting with Flowing Fluids 1.0.6 and Layered Blocks {version}", flush=True)
         boot(root, verify_smoke="--verify-smoke" in sys.argv)
         fluid.unlink()
         print("Booting without Flowing Fluids, which must be refused", flush=True)
         boot_refuses_without(root, "flowing_fluids")
-        print("Production-jar startup checks passed with and without Flowing Fluids", flush=True)
+        print("Production-jar startup checks passed with every required mod, and refused without Flowing Fluids", flush=True)

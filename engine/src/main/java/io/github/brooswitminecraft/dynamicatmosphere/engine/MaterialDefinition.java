@@ -43,5 +43,5 @@ public record MaterialDefinition(
         LAVA_SOURCE_HARVEST
     }
 
-    public enum Transformation { WATER, GRAVEL, ZOMBIE, SLIME }
+    public enum Transformation { WATER, DIRT_LAYER, ZOMBIE, SLIME }
 }

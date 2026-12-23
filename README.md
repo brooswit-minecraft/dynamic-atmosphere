@@ -368,8 +368,14 @@ and migrated chunks are saved in the new format.
   A processed cell can turn plain water into mud: chance rises linearly from zero
   at 50% fullness to 100% at full capacity, costing half the current amount rounded
   up on success. Waterlogged hosts are not replaced. Above capacity, a 1/16 roll
-  can place gravel in air, consuming 25% of current Dust on successful placement,
-  rounded down with a minimum of 1 unit.
+  deposits one Layered Blocks dirt layer (`dynamicterrain:layered_dirt`): a new
+  one-layer stack on a supported floor or hanging from a supported ceiling, or one
+  more layer on an existing dirt layer stack with room. It never writes over other
+  blocks or fluids, never adds to a full stack, and consumes 25% of current Dust,
+  rounded down with a minimum of 1 unit, only on successful placement. The config
+  key keeps its old name, `dust.gravelChance`. Gravel placed by earlier versions
+  stays as it is. Requires Layered Blocks 0.7.0 or newer (mod ID `layeredslopes`)
+  on both sides.
   Independently, a 1/64 processed-turn roll dissipates up to 40 Dust units.
 - **Obsidian Powder:** Endermen, endermites, the Ender Dragon, witches, shulkers, ender
   chests, portals/portal occupants, soul torches/fire/sand, Crying Obsidian, and ender-pearl use and
@@ -923,7 +929,46 @@ The jar is `forge/build/libs/dynamicatmosphere-<version>.jar`.
   classes directly into the shipped jar. Runtime material grids use the Forge
   adapter; the additive pure-Java definition foundation remains separate.
 
+## Installing from GitHub releases
+
+Dynamic Atmosphere is published as GitHub releases at
+https://github.com/brooswit-minecraft/dynamic-atmosphere/releases, the canonical
+source. It is not listed on Modrinth. Install it by hand on the server and on every client
+(Minecraft 1.21.1, NeoForge 21.1 or newer); NeoForge refuses to start if either
+required mod is missing.
+
+1. From the release's assets, download `dynamicatmosphere-<version>.jar` and
+   `dynamicatmosphere-<version>.jar.sha512`. In that folder, run
+   `sha512sum -c dynamicatmosphere-<version>.jar.sha512`; it must print `OK`.
+2. Download Layered Blocks (mod ID `layeredslopes`) from its official GitHub
+   release, at the version the release notes name (0.7.0 or newer today):
+   https://github.com/brooswit-minecraft/layered-blocks/releases
+3. Download Flowing Fluids 1.0.6 or newer for NeoForge 1.21.1 from its official
+   project page: https://modrinth.com/mod/s1I3BT95
+4. Put the three jars in the `mods` folder of the server and of each client.
+
+Each release's notes repeat these steps with the exact versions, taken from the
+released jar. Use only jars from these official pages; back up worlds first.
+
 ## Automated Releases
+
+**Automatic GitHub releases continue without Modrinth.** Every merge to `main`
+that adds a changelog fragment still releases automatically: GitHub releases are
+the canonical distribution. Modrinth is retired for this project: its Modrinth
+listings were deleted on Dec 23, 2026, and `distribution.properties` sets
+`modrinth_publishing=disabled` (Modrinth's rules do not allow publicly listing
+primarily AI-generated projects). While it is disabled, a release builds,
+tests and boot-checks the jar exactly as before, creates the GitHub release with
+the jar and its `.sha512` checksum, reads both back from GitHub, and skips every
+Modrinth step and the Sickos dispatch. The run summary and a warning say that
+nothing went to Modrinth. An integrated release (which updates the modpack from
+the Modrinth read-back) is refused before anything is built, and the draft-create
+workflow refuses its live create. The setting must be exactly `enabled` or
+`disabled`; anything else stops the release. Turning Modrinth back on is a
+reviewed change to that line, and would also need a new listing, since the
+project ID below no longer exists; the strict Modrinth dependency check and
+read-back below then apply again. The rest of this section describes the
+enabled path, kept for that case.
 
 Change `version.txt` and `CHANGELOG.md` with a release-worthy change. Merging to
 `main` automatically builds and tests, creates a GitHub release with the jar,
@@ -942,10 +987,11 @@ the Sickos modpack with a `repository_dispatch`. The full cross-repo contract
 (payload keys, credential paths, idempotency, manual re-send recovery) is in
 [`docs/release-dispatch-contract.md`](docs/release-dispatch-contract.md).
 
-Repository configuration:
+Repository configuration for the enabled path (not needed while Modrinth is
+disabled):
 
 - Secret `MODRINTH_TOKEN` with project/version write permission.
-- Variable `MODRINTH_PROJECT_ID`: `PZV7RorC`.
+- Variable `MODRINTH_PROJECT_ID`: was `PZV7RorC`, whose listing was deleted.
 - `modrinth/body.md`: formatted listing description.
 - `modrinth/short-description.txt`: listing summary.
 - `modrinth/project.json`: this release's Modrinth environment and submission policy.

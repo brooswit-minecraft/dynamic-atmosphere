@@ -54,8 +54,34 @@ repositories {
     }
 }
 
+// Layered Blocks (mod ID layeredslopes) provides the layered dirt Dust deposits. It is required at
+// runtime (neoforge.mods.toml) but never bundled: compile against the exact pinned GitHub release
+// jar, verified by sha512, the same pattern Layered Block Generation uses for this dependency.
+// Values are captured at configuration time so doLast{} reads no project state.
+def layeredBlocksVersion = rootProject.property("layeredslopes_version") as String
+def layeredBlocksSha512 = rootProject.property("layeredslopes_sha512") as String
+def layeredBlocksJar = layout.buildDirectory.file("layeredslopes/layeredslopes-${layeredBlocksVersion}.jar")
+def downloadLayeredBlocks = tasks.register("downloadLayeredBlocks") {
+    inputs.property("version", layeredBlocksVersion)
+    inputs.property("sha512", layeredBlocksSha512)
+    outputs.file(layeredBlocksJar)
+    doLast {
+        def target = layeredBlocksJar.get().asFile
+        target.parentFile.mkdirs()
+        def url = "https://github.com/brooswit-minecraft/layered-blocks/releases/download/v${layeredBlocksVersion}/layeredslopes-${layeredBlocksVersion}.jar"
+        new URL(url).withInputStream { input -> target.withOutputStream { it << input } }
+        def actual = java.security.MessageDigest.getInstance("SHA-512").digest(target.bytes).encodeHex().toString()
+        if (actual != layeredBlocksSha512) {
+            target.delete()
+            throw new GradleException("Layered Blocks ${layeredBlocksVersion} sha512 mismatch: ${actual}")
+        }
+    }
+}
+
 dependencies {
     implementation project(":engine")
+    compileOnly files(layeredBlocksJar).builtBy(downloadLayeredBlocks)
+    runtimeOnly files(layeredBlocksJar).builtBy(downloadLayeredBlocks)
     // Only the isolated fan adapter links Create; never bundle it or require it at runtime.
     compileOnly("com.simibubi.create:create-1.21.1:6.0.10-217:slim") { transitive = false }
     compileOnly("net.createmod.ponder:ponder-neoforge:1.0.81+mc1.21.1") { transitive = false }
@@ -73,6 +99,38 @@ test {
 sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
 sourceSets.test.runtimeClasspath += sourceSets.main.runtimeClasspath
 
+// Test-only Dust fixture mod (src/dustFixture): operator commands that read and add Dust, used by
+// the CI boot check that drives a real deposit. It is built into its own jar under
+// build/fixtures, never into the Dynamic Atmosphere jar in build/libs, and is never released.
+sourceSets {
+    dustFixture {
+        compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
+    }
+}
+sourceSets.test.compileClasspath += sourceSets.dustFixture.output
+sourceSets.test.runtimeClasspath += sourceSets.dustFixture.output
+
+tasks.named("processDustFixtureResources", ProcessResources) {
+    def replaceProperties = [mod_version: modVersion]
+    inputs.properties replaceProperties
+    filesMatching("META-INF/neoforge.mods.toml") {
+        expand replaceProperties
+    }
+}
+
+def dustFixtureJar = tasks.register("dustFixtureJar", Jar) {
+    description = "Builds the test-only Dust fixture mod for CI boot checks. Never released."
+    from(sourceSets.dustFixture.output)
+    archiveBaseName = "dynamicatmosphere-dust-fixture"
+    archiveVersion = modVersion
+    destinationDirectory = layout.buildDirectory.dir("fixtures")
+    reproducibleFileOrder = true
+    preserveFileTimestamps = false
+}
+tasks.named("assemble") {
+    dependsOn dustFixtureJar
+}
+
 // Embeds :engine's compiled classes directly into this mod's jar, at the
 // jar's root (not nested), so they are on the classpath NeoForge loads the
 // mod from. This is the "include the engine subproject's output in the mod
@@ -89,10 +147,11 @@ tasks.named("jar", Jar) {
 // Expands `${mod_version}` in neoforge.mods.toml's `version=` line to the
 // same modVersion computed above, so the jar's file name and the version
 // baked into the built jar's mods.toml can never drift apart (SICKOS-40
-// deliverable 4). Scoped to just that one file: nothing else under
+// deliverable 4). Also expands `${layeredslopes_version}`, the floor of the
+// required Layered Blocks dependency. Scoped to just that one file: nothing else under
 // resources uses `${}` syntax, and this must not touch pack.mcmeta.
 tasks.named("processResources", ProcessResources) {
-    def replaceProperties = [mod_version: modVersion]
+    def replaceProperties = [mod_version: modVersion, layeredslopes_version: layeredBlocksVersion]
     inputs.properties replaceProperties
     filesMatching("META-INF/neoforge.mods.toml") {
         expand replaceProperties

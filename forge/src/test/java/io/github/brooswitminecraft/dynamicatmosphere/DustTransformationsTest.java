@@ -25,18 +25,18 @@ class DustTransformationsTest {
     }
 
     @Test
-    void gravelRequiresOverfullDustAndConservativeRoll() {
-        assertFalse(DustTransformations.createsGravel(1000, 1000, 0));
-        assertTrue(DustTransformations.createsGravel(1001, 1000, 0));
-        assertFalse(DustTransformations.createsGravel(1001, 1000, DustTransformations.GRAVEL_CHANCE));
+    void dirtLayerRequiresOverfullDustAndConservativeRoll() {
+        assertFalse(DustTransformations.depositsDirtLayer(1000, 1000, 0));
+        assertTrue(DustTransformations.depositsDirtLayer(1001, 1000, 0));
+        assertFalse(DustTransformations.depositsDirtLayer(1001, 1000, DustTransformations.DEPOSIT_CHANCE));
     }
 
     @Test
-    void successfulGravelCostsOneQuarterCurrentDustLikeVapor() {
-        assertEquals(0, DustTransformations.gravelCost(0));
-        assertEquals(1, DustTransformations.gravelCost(1));
-        assertEquals(1, DustTransformations.gravelCost(7));
-        assertEquals(2, DustTransformations.gravelCost(8));
-        assertEquals(250, DustTransformations.gravelCost(1001));
+    void successfulDirtLayerCostsOneQuarterCurrentDustLikeVapor() {
+        assertEquals(0, DustTransformations.depositCost(0));
+        assertEquals(1, DustTransformations.depositCost(1));
+        assertEquals(1, DustTransformations.depositCost(7));
+        assertEquals(2, DustTransformations.depositCost(8));
+        assertEquals(250, DustTransformations.depositCost(1001));
     }
 }

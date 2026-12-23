@@ -1,0 +1,400 @@
+"""CI-only isolated boot checks for the required Layered Blocks dependency.
+
+Installs a clean NeoForge 21.1.250 dedicated server with only the built Dynamic Atmosphere jar
+and its required mods, then:
+
+1. Boots with Flowing Fluids and Layered Blocks (mod ID ``layeredslopes``) and checks that the
+   exact layered-dirt states Dust deposits exist, floor and ceiling anchored.
+   That boot also confirms the shipped jar has no Dust probe command.
+2. Turns on a test-only server config (deposit chance 1, no Dust dissipation, short simulation
+   and gameplay intervals), adds the test-only Dust fixture mod, boots again, makes one sealed
+   Dust cell overfull through the public Dust producer boundary, and lets the real simulation
+   deposit: exactly one floor dirt layer, Dust debited by exactly the deposit cost, and no gravel.
+   The fixture is removed again afterwards.
+3. Removes Layered Blocks, boots again, and requires NeoForge to refuse to start with a
+   missing-dependency error that names ``layeredslopes``.
+
+Usage: python3 scripts/boot-layered-blocks.py <dynamicatmosphere jar> --dust-fixture <fixture jar>
+"""
+import hashlib
+import os
+from pathlib import Path
+import queue
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.request
+
+NEOFORGE_INSTALLER = (
+    "https://maven.neoforged.net/releases/net/neoforged/neoforge/21.1.250/neoforge-21.1.250-installer.jar"
+)
+FLOWING_FLUIDS_URL = (
+    "https://cdn.modrinth.com/data/s1I3BT95/versions/k37oVEnG/flowing_fluids-1.0.6-1.21-neoforge.jar"
+)
+FLOWING_FLUIDS_SHA512 = (
+    "c903f5a9d67e860ef641869e54fe6d6a6ee0ae5285e754ac465160e63b15512453d374ead3d288fa9bb67c9050a6d6b8f2db7c1b7bc06e398a9a3969e9409c29"
+)
+READY = re.compile(r'Done \(.*For help, type "help"')
+FORMATTING = re.compile("\u00a7.")
+MISSING_LAYERED_BLOCKS = re.compile(
+    r"requires.*\blayeredslopes\b|\blayeredslopes\b.*(not installed|missing)|missing.*\blayeredslopes\b",
+    re.IGNORECASE,
+)
+# The states Dust writes. A flat world's surface is grass at Y=-61, so -60 is the floor spot
+# and -55 hangs under the block placed at -54.
+STATE_CHECKS = [
+    ("setblock 0 -60 0 dynamicterrain:layered_dirt[layers=1,anchor=floor]", "Changed the block at 0, -60, 0"),
+    ("setblock 0 -60 0 dynamicterrain:layered_dirt[layers=2,anchor=floor]", "Changed the block at 0, -60, 0"),
+    ("setblock 0 -54 0 minecraft:stone", "Changed the block at 0, -54, 0"),
+    ("setblock 0 -55 0 dynamicterrain:layered_dirt[layers=1,anchor=ceiling]", "Changed the block at 0, -55, 0"),
+]
+
+
+# One Dust cell (4x4x4, origin 8,-60,8) sealed in bedrock, so no Dust can leave it and pressure
+# cannot break its walls. Its floor is the bedrock at Y=-61.
+CELL = (8, -60, 8)
+SEAL = "fill 4 -64 4 15 -53 15 minecraft:bedrock"
+HOLLOW = "fill 8 -60 8 11 -57 11 minecraft:air"
+CONFIG_OVERRIDES = {
+    "runtime": {"simulationIntervalTicks": "20", "gameplayIntervalTicks": "20"},
+    "dust": {"gravelChance": "1.0", "dissipationChance": "0.0"},
+}
+NO_SUCH_COMMAND = r"Unknown or incomplete command|Incorrect argument for command"
+DUST_STATUS = re.compile(r"Dust cell at -?\d+,-?\d+,-?\d+: amount=(\d+), capacity=(\d+)")
+FILLED = re.compile(r"Successfully filled (\d+) block|No blocks were filled")
+
+
+def deposit_cost(amount):
+    """Mirrors AtmosphereCondensation.consumedAmount: a quarter of the current Dust, at least 1."""
+    return max(1, amount // 4)
+
+
+def overfull_target(capacity):
+    """An amount above capacity that one deposit brings back to capacity or below."""
+    target = capacity + max(1, capacity // 5)
+    if target - deposit_cost(target) > capacity:
+        raise RuntimeError(f"no single-deposit target for capacity {capacity}")
+    return target
+
+
+def apply_config_overrides(path, overrides):
+    lines = path.read_text().splitlines()
+    section = None
+    pending = {name: set(keys) for name, keys in overrides.items()}
+    for index, line in enumerate(lines):
+        header = re.match(r"\s*\[([^\]]+)\]\s*$", line)
+        if header:
+            section = header.group(1).strip().split(".")[-1]
+            continue
+        entry = re.match(r"(\s*)([A-Za-z0-9_]+)\s*=", line)
+        if entry and section in overrides and entry.group(2) in overrides[section]:
+            lines[index] = f"{entry.group(1)}{entry.group(2)} = {overrides[section][entry.group(2)]}"
+            pending[section].discard(entry.group(2))
+    missing = [f"{name}.{key}" for name, keys in pending.items() for key in keys]
+    if missing:
+        raise RuntimeError(f"server config is missing {missing}")
+    path.write_text("\n".join(lines) + "\n")
+
+
+CONFIG_VERSION = re.compile(r"^configVersion\s*=\s*(\d+)\s*$", re.MULTILINE)
+
+
+def with_config_version(text, sources):
+    """Keeps the top-level configVersion marker in the written file.
+
+    NeoForge's config correction drops keys outside the spec, and configVersion deliberately is
+    one, so the full file can lose it. Without it the mod's version guard reads version 0, resets
+    the file to defaults and the test-only overrides are silently discarded.
+    """
+    if CONFIG_VERSION.search(text.split("[", 1)[0]):
+        return text
+    versions = {match.group(1) for source in sources for match in CONFIG_VERSION.finditer(source.split("[", 1)[0])}
+    if len(versions) != 1:
+        raise RuntimeError(f"Expected one configVersion among the server config files, found {sorted(versions)}")
+    return f"configVersion = {versions.pop()}\n" + text
+
+
+def override_server_config(root, overrides):
+    """Applies overrides to the server config NeoForge will load, in the global config/ file.
+
+    The per-world serverconfig/ copy is removed rather than overwritten. NeoForge rewrites a
+    per-world override without the configVersion marker (a key outside the spec), the mod's
+    version guard then reads version 0 once the server is starting, replaces that file with a
+    marker-only copy, and NeoForge's file watcher reloads the defaults mid-run. Without a
+    per-world file NeoForge loads the global file, whose marker the guard checks before loading.
+    """
+    name = "dynamicatmosphere-server.toml"
+    candidates = [root / "world" / "serverconfig" / name, root / "config" / name]
+    present = [path for path in candidates if path.exists()]
+    full = [path for path in present if "gravelChance" in path.read_text()]
+    if not full:
+        for path in present:
+            print(f"--- {path.relative_to(root)}\n{path.read_text()}", flush=True)
+        raise RuntimeError("No server config file holds the Dust settings")
+    try:
+        apply_config_overrides(full[0], overrides)
+    except RuntimeError:
+        print(f"--- {full[0].relative_to(root)}\n{full[0].read_text()}", flush=True)
+        raise
+    text = with_config_version(full[0].read_text(), [path.read_text() for path in present])
+    global_file = candidates[1]
+    global_file.parent.mkdir(parents=True, exist_ok=True)
+    global_file.write_text(text)
+    print(f"Applied test-only config overrides to {global_file.relative_to(root)}", flush=True)
+    if candidates[0].exists():
+        candidates[0].unlink()
+        print(f"Removed the per-world override {candidates[0].relative_to(root)}", flush=True)
+
+
+def layered_blocks_pin(repo_root):
+    properties = {}
+    for line in (repo_root / "gradle.properties").read_text().splitlines():
+        if "=" in line and not line.lstrip().startswith("#"):
+            key, value = line.split("=", 1)
+            properties[key.strip()] = value.strip()
+    return properties["layeredslopes_version"], properties["layeredslopes_sha512"]
+
+
+def download(url, sha512):
+    data = urllib.request.urlopen(url, timeout=120).read()
+    actual = hashlib.sha512(data).hexdigest()
+    if actual != sha512:
+        raise RuntimeError(f"sha512 mismatch for {url}: {actual}")
+    return data
+
+
+class Server:
+    def __init__(self, root):
+        self.process = subprocess.Popen(
+            ["bash", "run.sh", "nogui"], cwd=root, stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True,
+        )
+        self.lines = queue.Queue()
+        self.log = []
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self):
+        for line in self.process.stdout:
+            print(line, end="", flush=True)
+            clean = FORMATTING.sub("", line)
+            self.log.append(clean)
+            self.lines.put(clean)
+        self.lines.put(None)
+
+    def next_line(self, deadline):
+        return self.lines.get(timeout=max(0.01, deadline - time.monotonic()))
+
+    def send(self, command):
+        self.process.stdin.write(command + "\n")
+        self.process.stdin.flush()
+
+    def run(self, command, pattern, timeout=30):
+        """Sends a console command and returns the first later output line matching pattern."""
+        self.send(command)
+        deadline = time.monotonic() + timeout
+        while True:
+            line = self.next_line(deadline)
+            if line is None:
+                raise RuntimeError(f"Server exited while running: {command}")
+            match = re.search(pattern, line)
+            if match:
+                return match
+
+    def wait_ready(self, what):
+        deadline = time.monotonic() + 240
+        while True:
+            line = self.next_line(deadline)
+            if line is None:
+                raise RuntimeError(f"Server exited before reaching ready {what}")
+            if READY.search(line):
+                return
+
+    def shutdown(self):
+        self.send("stop")
+        if self.process.wait(timeout=60) != 0:
+            raise RuntimeError("Server did not shut down cleanly")
+
+    def stop(self):
+        if self.process.poll() is None:
+            os.killpg(self.process.pid, signal.SIGTERM)
+            try:
+                self.process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                os.killpg(self.process.pid, signal.SIGKILL)
+                self.process.wait()
+
+
+def boot_with_layered_blocks(root):
+    server = Server(root)
+    try:
+        deadline = time.monotonic() + 240
+        while True:
+            line = server.next_line(deadline)
+            if line is None:
+                raise RuntimeError("Server exited before reaching ready with Layered Blocks installed")
+            if READY.search(line):
+                break
+        server.send("forceload add 0 0")
+        for command, expected in STATE_CHECKS:
+            server.send(command)
+            deadline = time.monotonic() + 30
+            while True:
+                line = server.next_line(deadline)
+                if line is None:
+                    raise RuntimeError(f"Server exited while running: {command}")
+                if expected in line:
+                    print(f"Verified: {command}", flush=True)
+                    break
+        server.run(f"dynamicatmosphere dust status {CELL[0]} {CELL[1]} {CELL[2]}", NO_SUCH_COMMAND)
+        print("Verified: the shipped jar has no Dust probe command", flush=True)
+        server.send("stop")
+        if server.process.wait(timeout=60) != 0:
+            raise RuntimeError("Server did not shut down cleanly")
+    except queue.Empty:
+        raise RuntimeError("Timed out during the boot with Layered Blocks installed") from None
+    finally:
+        server.stop()
+    print("Booted with Layered Blocks and confirmed the layered-dirt states Dust writes", flush=True)
+
+
+def dust_status(server):
+    match = server.run(f"dustfixture status {CELL[0]} {CELL[1]} {CELL[2]}", DUST_STATUS)
+    return int(match.group(1)), int(match.group(2))
+
+
+def block_test(server, block):
+    x, y, z = CELL
+    match = server.run(f"execute if block {x} {y} {z} {block}", r"Test (passed|failed)")
+    return match.group(1) == "passed"
+
+
+def boot_deposits_dirt_layer(root):
+    """Real deposition: overfull Dust in a sealed cell, processed by the running simulation."""
+    override_server_config(root, CONFIG_OVERRIDES)
+    server = Server(root)
+    x, y, z = CELL
+    try:
+        server.wait_ready("for the Dust deposition check")
+        reset = [line.strip() for line in server.log if "configVersion mismatch" in line]
+        if reset:
+            raise RuntimeError("The mod reset the test-only server config, so its overrides were not applied: "
+                               + reset[0])
+        server.send("forceload add 0 0")
+        for command in (SEAL, HOLLOW):
+            if not server.run(command, FILLED).group(1):
+                raise RuntimeError(f"Nothing changed for: {command}")
+        start, capacity = dust_status(server)
+        if capacity <= 0:
+            raise RuntimeError(f"The sealed Dust cell has no capacity ({capacity})")
+        target = overfull_target(capacity)
+        # The producer boundary adds exactly the emitted amount to the cell.
+        server.run(f"dustfixture emit {x} {y} {z} {target - start}", r"Dust emitted")
+        before = target
+        print(f"Dust before deposition: amount={before}, capacity={capacity}", flush=True)
+        deadline = time.monotonic() + 90
+        while not block_test(server, "dynamicterrain:layered_dirt"):
+            if time.monotonic() > deadline:
+                raise RuntimeError("Overfull Dust did not deposit a dirt layer within 90 seconds")
+            time.sleep(1)
+        if not block_test(server, "dynamicterrain:layered_dirt[anchor=floor,layers=1]"):
+            raise RuntimeError("The deposit is not a single floor-anchored dirt layer")
+        after, _ = dust_status(server)
+        expected = before - deposit_cost(before)
+        print(f"Dust after deposition: amount={after} (expected {expected})", flush=True)
+        if after != expected:
+            raise RuntimeError(f"Dust was debited to {after}, expected exactly {expected}")
+        # Several more gameplay turns: no longer overfull, so nothing further is deposited.
+        time.sleep(5)
+        if not block_test(server, "dynamicterrain:layered_dirt[anchor=floor,layers=1]"):
+            raise RuntimeError("More than one dirt layer was deposited")
+        if dust_status(server)[0] != expected:
+            raise RuntimeError("Dust changed after the single deposit")
+        gravel = server.run(f"fill {x} {y} {z} {x + 3} {y + 3} {z + 3} minecraft:air replace minecraft:gravel", FILLED)
+        if gravel.group(1):
+            raise RuntimeError(f"Dust placed {gravel.group(1)} gravel block(s)")
+        layers = server.run(
+            f"fill {x} {y} {z} {x + 3} {y + 3} {z + 3} minecraft:air replace dynamicterrain:layered_dirt", FILLED)
+        if layers.group(1) != "1":
+            raise RuntimeError(f"Expected exactly one dirt-layer block in the cell, found {layers.group(1)}")
+        server.shutdown()
+    except queue.Empty:
+        raise RuntimeError("Timed out during the Dust deposition check") from None
+    finally:
+        server.stop()
+    print(f"Overfull Dust deposited exactly one floor dirt layer at {x},{y},{z}, debited "
+          f"{before - after} Dust ({before} -> {after}), and placed no gravel", flush=True)
+
+
+def boot_without_layered_blocks(root):
+    server = Server(root)
+    try:
+        deadline = time.monotonic() + 240
+        while True:
+            try:
+                line = server.next_line(deadline)
+            except queue.Empty:
+                break
+            if line is None:
+                break
+            if READY.search(line):
+                raise RuntimeError("Server started without its required Layered Blocks dependency")
+    finally:
+        server.stop()
+    matches = [line.strip() for line in server.log if MISSING_LAYERED_BLOCKS.search(line)]
+    if not matches:
+        raise RuntimeError("Server did not report a missing-dependency error naming layeredslopes")
+    print("Refused to start without Layered Blocks. Missing-dependency error:", flush=True)
+    for line in matches[:5]:
+        print(f"  {line}", flush=True)
+
+
+def parse_args(argv):
+    if len(argv) != 3 or argv[1] != "--dust-fixture":
+        raise SystemExit(__doc__)
+    return Path(argv[0]).resolve(), Path(argv[2]).resolve()
+
+
+def main():
+    jar, fixture = parse_args(sys.argv[1:])
+    repo_root = Path(__file__).resolve().parent.parent
+    version, sha512 = layered_blocks_pin(repo_root)
+    layered_blocks = download(
+        f"https://github.com/brooswit-minecraft/layered-blocks/releases/download/v{version}/layeredslopes-{version}.jar",
+        sha512,
+    )
+    flowing_fluids = download(FLOWING_FLUIDS_URL, FLOWING_FLUIDS_SHA512)
+    with tempfile.TemporaryDirectory(prefix="atmosphere-layered-") as directory:
+        root = Path(directory)
+        installer = root / "installer.jar"
+        urllib.request.urlretrieve(NEOFORGE_INSTALLER, installer)
+        subprocess.run(["java", "-jar", str(installer), "--installServer"], cwd=root, check=True, timeout=300)
+        (root / "eula.txt").write_text("eula=true\n")
+        (root / "user_jvm_args.txt").write_text("-Xmx2G\n")
+        (root / "server.properties").write_text(
+            "server-ip=127.0.0.1\nserver-port=0\nview-distance=2\nsimulation-distance=2\n"
+            "level-type=minecraft:flat\ngenerate-structures=false\nspawn-protection=0\n"
+        )
+        mods = root / "mods"
+        mods.mkdir(exist_ok=True)
+        shutil.copy2(jar, mods / jar.name)
+        (mods / "flowing_fluids.jar").write_bytes(flowing_fluids)
+        (mods / f"layeredslopes-{version}.jar").write_bytes(layered_blocks)
+        print(f"Booting with Flowing Fluids 1.0.6 and Layered Blocks {version}", flush=True)
+        boot_with_layered_blocks(root)
+        print(f"Booting again with the test-only {fixture.name} to run one real Dust deposition", flush=True)
+        shutil.copy2(fixture, mods / fixture.name)
+        boot_deposits_dirt_layer(root)
+        (mods / fixture.name).unlink()
+        (mods / f"layeredslopes-{version}.jar").unlink()
+        print("Booting again without Layered Blocks", flush=True)
+        boot_without_layered_blocks(root)
+    print("All Layered Blocks dependency and deposition boot checks passed", flush=True)
+
+
+if __name__ == "__main__":
+    main()
