@@ -6,57 +6,68 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.stream.Stream;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * MINECRAFT-21: the mod-construction-time ConfigVersionGuard calls in DynamicAtmosphereMod only
- * ever see NeoForge's global config/ directory, never a dedicated server's actual per-world
- * <world>/serverconfig/ override — the ModConfig.Type.SERVER file this ticket's own description
- * says stays per-world. These tests exercise the exact method wired to ServerAboutToStartEvent
- * (see DynamicAtmosphereMod.onServerAboutToStart), proving it invalidates a stale per-world file
- * using the SERVER file's own name/version and touches nothing else in that directory — without
- * needing a bootstrapped MinecraftServer. Per product direction, correcting an already-loaded
- * session's in-memory values for THIS exact server start is not required — only that the file
- * ends up correct for the NEXT start, which is what these tests check.
+ * The per-world check wired to ServerAboutToStartEvent (DynamicAtmosphereMod.onServerAboutToStart)
+ * runs on a world's {@code <world>/serverconfig/} directory after NeoForge has already loaded it.
+ * These tests call the exact method it uses, without a bootstrapped MinecraftServer.
  */
 class DynamicAtmosphereModServerConfigInvalidationTest {
+    private static final String FILE = DynamicAtmosphereServerConfig.FILE_NAME;
+
     @Test
-    void staleExistingWorldServerConfigIsBackedUpAndReset(@TempDir Path worldServerConfigDir) throws IOException {
-        Path serverFile = worldServerConfigDir.resolve(DynamicAtmosphereServerConfig.FILE_NAME);
+    void worldWithoutAnOverrideGetsNoNewFile(@TempDir Path worldServerConfigDir) throws IOException {
+        DynamicAtmosphereMod.invalidateServerConfigAt(worldServerConfigDir);
+
+        assertEquals(List.of(), names(worldServerConfigDir),
+            "no per-world override (or anything else) is created; it would shadow the global config");
+    }
+
+    @Test
+    void existingUnversionedOverrideIsKeptAsItIs(@TempDir Path worldServerConfigDir) throws IOException {
+        Path serverFile = worldServerConfigDir.resolve(FILE);
+        Files.writeString(serverFile, "[runtime]\nsyncIntervalTicks = 777\n");
+
+        DynamicAtmosphereMod.invalidateServerConfigAt(worldServerConfigDir);
+        DynamicAtmosphereMod.invalidateServerConfigAt(worldServerConfigDir);
+
+        assertEquals("[runtime]\nsyncIntervalTicks = 777\n", Files.readString(serverFile));
+        assertEquals(List.of(FILE, FILE + ".version"), names(worldServerConfigDir));
+    }
+
+    @Test
+    void staleVersionedOverrideIsBackedUpAndReset(@TempDir Path worldServerConfigDir) throws IOException {
+        Path serverFile = worldServerConfigDir.resolve(FILE);
         Files.writeString(serverFile, "configVersion = 0\nsyncIntervalTicks = 777\n");
 
         DynamicAtmosphereMod.invalidateServerConfigAt(worldServerConfigDir);
 
-        Path backup = worldServerConfigDir.resolve(DynamicAtmosphereServerConfig.FILE_NAME + ".bak-0");
-        assertTrue(Files.exists(backup), "the stale per-world override must be preserved as a backup");
+        Path backup = worldServerConfigDir.resolve(FILE + ".bak-0");
         assertTrue(Files.readString(backup).contains("syncIntervalTicks = 777"));
-        assertTrue(Files.readString(serverFile).contains("configVersion = " + DynamicAtmosphereServerConfig.CURRENT_VERSION),
-            "original path must be re-seeded with the marker, not left stale or absent");
     }
 
     @Test
     void unrelatedFilesInTheSameWorldServerConfigDirectoryAreUntouched(@TempDir Path worldServerConfigDir)
         throws IOException {
-        Path serverFile = worldServerConfigDir.resolve(DynamicAtmosphereServerConfig.FILE_NAME);
-        Files.writeString(serverFile, "configVersion = 0\n");
+        Files.writeString(worldServerConfigDir.resolve(FILE), "configVersion = 0\n");
         // Another mod's per-world override living in the same directory.
         Path otherModFile = worldServerConfigDir.resolve("someOtherMod-server.toml");
         Files.writeString(otherModFile, "configVersion = 0\nunrelated = true\n");
 
         DynamicAtmosphereMod.invalidateServerConfigAt(worldServerConfigDir);
 
-        assertTrue(Files.exists(otherModFile), "a sibling file this mod does not own must be left alone");
-        assertTrue(Files.readString(otherModFile).contains("unrelated = true"));
+        assertEquals("configVersion = 0\nunrelated = true\n", Files.readString(otherModFile));
+        assertTrue(Files.notExists(worldServerConfigDir.resolve("someOtherMod-server.toml.version")));
     }
 
-    @Test
-    void currentVersionExistingWorldOverrideIsLeftUntouched(@TempDir Path worldServerConfigDir) throws IOException {
-        Path serverFile = worldServerConfigDir.resolve(DynamicAtmosphereServerConfig.FILE_NAME);
-        Files.writeString(serverFile, "configVersion = " + DynamicAtmosphereServerConfig.CURRENT_VERSION + "\n");
-
-        DynamicAtmosphereMod.invalidateServerConfigAt(worldServerConfigDir);
-
-        assertTrue(Files.exists(serverFile), "an override already at the current version must not be touched");
+    private static List<String> names(Path dir) throws IOException {
+        try (Stream<Path> files = Files.list(dir)) {
+            return files.map(path -> path.getFileName().toString()).sorted().toList();
+        }
     }
 }

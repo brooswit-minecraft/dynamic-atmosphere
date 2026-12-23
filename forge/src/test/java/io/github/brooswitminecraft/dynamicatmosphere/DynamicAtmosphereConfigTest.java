@@ -259,7 +259,7 @@ class DynamicAtmosphereConfigTest {
             // correct() must run, exactly like a real load.
             java.nio.file.Files.writeString(file, "");
 
-            try (var config = com.electronwill.nightconfig.core.file.CommentedFileConfig.of(file)) {
+            try (var config = com.electronwill.nightconfig.core.file.CommentedFileConfig.builder(file).sync().build()) {
                 config.load();
                 assertFalse(DynamicAtmosphereServerConfig.SPEC.isCorrect(config),
                     "sanity: an empty file must be missing defined keys");
@@ -281,13 +281,16 @@ class DynamicAtmosphereConfigTest {
                     "configVersion must still be absent from the on-disk file after correction+save");
             }
 
-            // Our own guard, reading the SAME file afterward, must still correctly see this as a
-            // version-0 (missing-key) mismatch and migrate it - unaffected by the correction pass
-            // that already ran against it.
+            // Every corrected file looks like this, including ones a released version reset and the
+            // player then edited, so the guard keeps it as it is and records the version beside it.
+            String corrected = java.nio.file.Files.readString(file);
             ConfigVersionGuard.applyVersionInvalidation(
                 tempDir, "dynamicatmosphere-server.toml", DynamicAtmosphereServerConfig.CURRENT_VERSION);
-            assertTrue(java.nio.file.Files.exists(tempDir.resolve("dynamicatmosphere-server.toml.bak-0")),
-                "the framework-corrected file (not just a hypothetical original) must be the one backed up");
+            assertEquals(corrected, java.nio.file.Files.readString(file),
+                "a framework-corrected file without a version record must be kept, not reset");
+            assertFalse(java.nio.file.Files.exists(tempDir.resolve("dynamicatmosphere-server.toml.bak-0")));
+            assertEquals(String.valueOf(DynamicAtmosphereServerConfig.CURRENT_VERSION),
+                java.nio.file.Files.readString(tempDir.resolve("dynamicatmosphere-server.toml.version")).trim());
         } finally {
             try (var walk = java.nio.file.Files.walk(tempDir)) {
                 walk.sorted(java.util.Comparator.reverseOrder()).forEach(p -> {
