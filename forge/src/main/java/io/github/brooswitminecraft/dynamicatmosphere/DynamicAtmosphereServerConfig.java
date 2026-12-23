@@ -126,6 +126,7 @@ public final class DynamicAtmosphereServerConfig {
     private static final IntOption NETHER_FOG_RAIN_COST;
     private static final DoubleOption NETHER_FOG_DEPOSIT_CHANCE;
     private static final IntOption NETHER_FOG_DEPOSITS_PER_MINUTE;
+    private static final IntOption NETHER_FOG_DROP_LIFETIME;
     private static final IntOption NETHER_FOG_RAIN_MAX_FALL;
     private static final IntOption NETHER_FOG_NETHERRACK_SAMPLES;
     private static final IntOption NETHER_FOG_NETHERRACK_EMISSION;
@@ -387,10 +388,15 @@ public final class DynamicAtmosphereServerConfig {
         builder.comment("Fog units each rain shower spends, with or without a lava drop.");
         NETHER_FOG_RAIN_COST = integer(builder, "lavaRainCost", 4, 1, AtmosphereGrid.MAX_AMOUNT);
         builder.comment("Chance that a shower also leaves a flowing lava drop on its floor. A drop goes only into",
-            "air on a sturdy floor, never becomes a source, and dries up on its next fluid tick.");
+            "air on a sturdy floor walled or floored for 4 blocks around, with no other lava within 5, and never",
+            "becomes a source. Vanilla dries it on its next fluid tick; with Flowing Fluids it is cleared after",
+            "lavaDropLifetimeTicks, and no other lava is ever removed.");
         NETHER_FOG_DEPOSIT_CHANCE = decimal(builder, "lavaDepositChance", 0.05, 0, 1);
         builder.comment("Most lava drops one dimension may place per minute. 0 keeps the rain visual only.");
         NETHER_FOG_DEPOSITS_PER_MINUTE = integer(builder, "maxLavaDepositsPerMinute", 12, 0, 1200);
+        builder.comment("Ticks a lava drop may stay before it is cleared, for fluid mods (such as Flowing Fluids)",
+            "that keep and spread it instead of drying it. At most 32 drops per dimension are tracked at once.");
+        NETHER_FOG_DROP_LIFETIME = integer(builder, "lavaDropLifetimeTicks", 100, 1, 1200);
         builder.comment("Farthest a shower may fall to find its floor, in blocks.");
         NETHER_FOG_RAIN_MAX_FALL = integer(builder, "lavaRainMaxFall", 32, 2, 256);
         builder.comment("Random netherrack checks per loaded Nether chunk per producer pass.");
@@ -657,7 +663,7 @@ public final class DynamicAtmosphereServerConfig {
                 NETHER_FOG_RAIN_MIN_FULLNESS.get(), NETHER_FOG_RAIN_CHANCE.get(), NETHER_FOG_RAIN_COST.get(),
                 NETHER_FOG_DEPOSIT_CHANCE.get(), NETHER_FOG_DEPOSITS_PER_MINUTE.get(), NETHER_FOG_RAIN_MAX_FALL.get(),
                 NETHER_FOG_NETHERRACK_SAMPLES.get(), NETHER_FOG_NETHERRACK_EMISSION.get(),
-                NETHER_FOG_NETHERRACK_MAX_FULLNESS.get()),
+                NETHER_FOG_NETHERRACK_MAX_FULLNESS.get(), NETHER_FOG_DROP_LIFETIME.get()),
             new EndSand(END_SAND_RISE_INTERVAL.get()),
             new PlantGrowth(PLANT_CHANCE.get(), PLANT_COST.get()),
             new Integrations(CREATE_FAN_RPM_COEFFICIENT.get(), CREATE_FAN_INTERVAL.get(), CREATE_FAN_CHUNK_BUDGET.get()),
@@ -838,7 +844,7 @@ public final class DynamicAtmosphereServerConfig {
     public record NetherFog(double maxCondensationChance, boolean lavaRain, double lavaRainMinFullness,
                             double lavaRainChance, int lavaRainCost, double lavaDepositChance,
                             int maxLavaDepositsPerMinute, int lavaRainMaxFall, int netherrackSamplesPerChunk,
-                            int netherrackEmission, double netherrackMaxFullness) { }
+                            int netherrackEmission, double netherrackMaxFullness, int lavaDropLifetimeTicks) { }
     /** MINECRAFT-1 (B4): the first config section whose key is read by a registered Block, not simulation code. */
     public record EndSand(int riseIntervalTicks) { }
     public record PlantGrowth(double chance, int cost) { }

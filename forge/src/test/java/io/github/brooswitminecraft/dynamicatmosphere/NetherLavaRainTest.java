@@ -1,5 +1,6 @@
 package io.github.brooswitminecraft.dynamicatmosphere;
 
+import java.util.List;
 import java.util.Set;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
@@ -151,5 +152,61 @@ class NetherLavaRainTest {
         assertFalse(NetherLavaRain.sectionMayEmit(true,
             palette("minecraft:air", "minecraft:basalt", "dynamicterrain:layered_basalt"), () -> true),
             "basalt, full or layered, is never a source");
+    }
+
+    @Test
+    void vanillaDriedDropNeedsNoCleanUp() {
+        assertEquals(NetherLavaRain.Reclaim.DONE, NetherLavaRain.reclaim(3, 0, false, false));
+    }
+
+    @Test
+    void flowingFluidsDropSpreadInItsBoxIsCleared() {
+        // Flowing Fluids keeps the drop's amount and spreads it: 3 in one block, or 1+1+1 across three.
+        assertEquals(NetherLavaRain.Reclaim.RECLAIM, NetherLavaRain.reclaim(3, 3, false, false));
+        assertEquals(NetherLavaRain.Reclaim.RECLAIM, NetherLavaRain.reclaim(3, 1, false, false));
+    }
+
+    @Test
+    void lavaThatCannotAllBeTheDropsOwnIsNeverCleared() {
+        assertEquals(NetherLavaRain.Reclaim.ABANDON, NetherLavaRain.reclaim(3, 4, false, false), "more than was placed");
+        assertEquals(NetherLavaRain.Reclaim.ABANDON, NetherLavaRain.reclaim(3, 3, true, false), "a source in the box");
+        assertEquals(NetherLavaRain.Reclaim.ABANDON, NetherLavaRain.reclaim(3, 2, false, true), "lava just outside the box");
+    }
+
+    @Test
+    void ledgerHandsBackOnlyDropsPastTheirLifetimeOldestFirst() {
+        var ledger = new NetherLavaRain.DropLedger<String, String>();
+        assertTrue(ledger.track("nether", "a", 0));
+        assertTrue(ledger.track("nether", "b", 50));
+        assertTrue(ledger.track("overworld", "c", 0));
+        assertEquals(List.of(), ledger.due("nether", 99, 100));
+        assertEquals(List.of("a"), ledger.due("nether", 100, 100).stream().map(d -> d.pos()).toList());
+        assertEquals(1, ledger.size("nether"));
+        assertEquals(List.of("b"), ledger.due("nether", 150, 100).stream().map(d -> d.pos()).toList());
+        assertEquals(0, ledger.size("nether"));
+        assertEquals(1, ledger.size("overworld"), "dimensions are tracked separately");
+    }
+
+    @Test
+    void ledgerKeepsAWaitingDropWithItsAgeAndHandsEverythingBackOnStop() {
+        var ledger = new NetherLavaRain.DropLedger<String, String>();
+        ledger.track("nether", "a", 0);
+        ledger.track("nether", "b", 10);
+        var due = ledger.due("nether", 200, 100);
+        assertEquals(2, due.size());
+        ledger.keep("nether", due.get(1));
+        ledger.keep("nether", due.get(0));
+        assertEquals(List.of("a", "b"), ledger.due("nether", 200, 100).stream().map(d -> d.pos()).toList());
+        ledger.track("nether", "c", 199);
+        assertEquals(List.of("c"), ledger.due("nether", 200, -1).stream().map(d -> d.pos()).toList(), "stop: every drop");
+    }
+
+    @Test
+    void fullLedgerPlacesNoMoreDrops() {
+        var ledger = new NetherLavaRain.DropLedger<String, Integer>();
+        for (int i = 0; i < NetherLavaRain.MAX_TRACKED_DROPS; i++) assertTrue(ledger.track("nether", i, i));
+        assertFalse(ledger.hasRoom("nether"));
+        assertFalse(ledger.track("nether", 99, 99));
+        assertTrue(ledger.hasRoom("overworld"));
     }
 }
