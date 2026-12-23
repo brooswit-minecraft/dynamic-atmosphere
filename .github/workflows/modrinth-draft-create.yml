@@ -149,6 +149,8 @@ jobs:
         env:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
         run: |
+          # distribution.properties must say modrinth_publishing=enabled before anything is sent.
+          python3 scripts/modrinth_publishing.py --require-enabled
           if [ -z "$MODRINTH_TOKEN" ]; then
             echo "::error::MODRINTH_TOKEN is not set on this repo. Add it as a repo secret before running the live create (see the README runbook)."
             exit 1
