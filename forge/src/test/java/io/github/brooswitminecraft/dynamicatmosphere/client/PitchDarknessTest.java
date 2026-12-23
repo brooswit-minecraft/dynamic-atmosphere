@@ -6,6 +6,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PitchDarknessTest {
@@ -150,5 +151,31 @@ class PitchDarknessTest {
         assertEquals(slow, fast, 1e-4);
         assertEquals(1f, PitchDarkness.approach(1, 0, 0, 0.35f));
         assertEquals(0f, PitchDarkness.approach(1, 0, 0.1f, 0));
+    }
+
+    @Test
+    void onlyGlowGasIsSelfLitSoVaporAndEveryOtherMaterialIsDarkened() {
+        for (var material : AtmosphereRenderMaterial.values()) {
+            assertEquals(material == AtmosphereRenderMaterial.GLOW_GAS, material.selfLit(), material.name());
+        }
+        var dataDriven = new AtmosphereRenderMaterial("example:spore_cloud", 2, 0x55AA55, 1);
+        assertFalse(dataDriven.selfLit(), "data-driven materials are non-emissive");
+    }
+
+    @Test
+    void probeLinesTellNonEmissiveVaporFromSelfLitGlowGas() {
+        int pitchBlack = 0;
+        String vapor = PitchDarkness.describe("VAPOR", false, 120, pitchBlack, 1f);
+        assertTrue(vapor.contains("non-emissive"), vapor);
+        assertTrue(vapor.contains("0%") && vapor.endsWith("(black)"), vapor);
+        String glow = PitchDarkness.describe("GLOW_GAS", true, 40, pitchBlack, 1f);
+        assertTrue(glow.contains("self-lit, not darkened"), glow);
+        assertFalse(glow.contains("(black)"), glow);
+        String faintSky = PitchDarkness.describe("VAPOR", false, 120, 2, 1f);
+        assertTrue(faintSky.contains("sky 2") && !faintSky.contains("(black)"), faintSky);
+        String torch = PitchDarkness.describe("VAPOR", false, 120, 14 << 4, 1f);
+        assertTrue(torch.contains("100%"), torch);
+        assertTrue(PitchDarkness.describe("VAPOR", false, 120, pitchBlack, 0f).contains("darkness off"));
+        assertTrue(PitchDarkness.describe("VAPOR", false, 120, -1, 1f).contains("not loaded"));
     }
 }

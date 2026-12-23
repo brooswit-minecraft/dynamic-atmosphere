@@ -6,7 +6,12 @@ import io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereClientConf
 import io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereMod;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import io.github.brooswitminecraft.dynamicatmosphere.AtmosphereGridLayout;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.Component;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.level.LightLayer;
@@ -16,6 +21,7 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
 import org.slf4j.Logger;
 
@@ -130,6 +136,68 @@ public final class PitchDarknessClient {
         event.setRed(event.getRed() * fogFactor);
         event.setGreen(event.getGreen() * fogFactor);
         event.setBlue(event.getBlue() * fogFactor);
+    }
+
+    private static final int PROBE_LINES = 16;
+
+    /**
+     * {@code /dynamicatmosphereclient probe [radius]}: client-only, read-only. Lists every
+     * atmosphere material the client holds in the 4-block cells around the player's eyes
+     * (radius 1 = 3x3x3 cells), each marked self-lit (Glow Gas, left as is) or non-emissive
+     * (darkened by the light at that cell), so a faint volume left in a pitch-black scene can be
+     * identified. Near the camera volumes draw at this base cell size; coarse distant volumes
+     * take the brightest of several points instead.
+     */
+    @SubscribeEvent
+    public static void registerCommands(RegisterClientCommandsEvent event) {
+        event.getDispatcher().register(Commands.literal("dynamicatmosphereclient")
+            .then(Commands.literal("probe")
+                .executes(context -> probe(context.getSource(), 1))
+                .then(Commands.argument("radius", IntegerArgumentType.integer(0, 4))
+                    .executes(context -> probe(context.getSource(),
+                        IntegerArgumentType.getInteger(context, "radius"))))));
+    }
+
+    private static int probe(CommandSourceStack source, int radius) {
+        var minecraft = Minecraft.getInstance();
+        ClientLevel level = minecraft.level;
+        var player = minecraft.player;
+        if (level == null || player == null) return 0;
+        float strength = strength(1f);
+        BlockPos eyes = BlockPos.containing(player.getEyePosition());
+        String state = !DynamicAtmosphereClientConfig.pitchBlackDarkness() ? "toggle off"
+            : yieldingTo() != null ? "off, yielding to " + yieldingTo()
+            : level.effects().forceBrightLightmap() ? "off in this dimension"
+            : "on";
+        source.sendSuccess(() -> Component.literal("Pitch-black probe at " + eyes.toShortString()
+            + ": darkness " + state + ", strength " + Math.round(strength * 100f) + "%"), false);
+        int cx = AtmosphereGridLayout.cellCoordinate(eyes.getX());
+        int cy = AtmosphereGridLayout.cellCoordinate(eyes.getY());
+        int cz = AtmosphereGridLayout.cellCoordinate(eyes.getZ());
+        int size = AtmosphereGridLayout.CELL_SIZE;
+        var lines = new java.util.ArrayList<String>();
+        AtmosphereClient.forEachCache((material, cache) -> {
+            for (int dx = -radius; dx <= radius; dx++) for (int dy = -radius; dy <= radius; dy++) for (int dz = -radius; dz <= radius; dz++) {
+                var cell = new AtmosphereClientCache.Cell(cx + dx, cy + dy, cz + dz);
+                int amount = cache.storedAmount(cell);
+                if (amount <= 0) continue;
+                var centre = new BlockPos(cell.x() * size + size / 2, cell.y() * size + size / 2, cell.z() * size + size / 2);
+                lines.add(PitchDarkness.describe(material.name(), material.selfLit(), amount,
+                    sample(level, centre), strength) + ", cell centre " + centre.toShortString());
+            }
+        });
+        if (lines.isEmpty()) {
+            source.sendSuccess(() -> Component.literal("No atmosphere material within " + radius + " cell(s)."), false);
+        }
+        for (int i = 0; i < Math.min(PROBE_LINES, lines.size()); i++) {
+            String line = lines.get(i);
+            source.sendSuccess(() -> Component.literal(line), false);
+        }
+        if (lines.size() > PROBE_LINES) {
+            int more = lines.size() - PROBE_LINES;
+            source.sendSuccess(() -> Component.literal("... and " + more + " more"), false);
+        }
+        return lines.size();
     }
 
     private PitchDarknessClient() { }

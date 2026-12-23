@@ -106,6 +106,24 @@ final class PitchDarkness {
         return java.util.List.copyOf(ids);
     }
 
+    /**
+     * One line of the {@code /dynamicatmosphereclient probe} report: names a material at a cell,
+     * whether pitch-black darkness treats it as self-lit (left as is) or non-emissive (scaled by
+     * {@link #lightFactor}), the light it saw and what is left of its colour. {@code light} is
+     * packed {@code block << 4 | sky}, or negative when the chunk is not loaded.
+     */
+    static String describe(String material, boolean selfLit, int amount, int light, float strength) {
+        String name = material + " (amount " + amount + ")";
+        if (light < 0) return name + ": light not loaded, colour unchanged";
+        String where = " at block " + (light >> 4) + ", sky " + (light & 15);
+        if (selfLit) return name + ": self-lit, not darkened" + where;
+        if (!(strength > 0)) return name + ": non-emissive, darkness off" + where + ", colour unchanged";
+        float factor = lightFactor(light >> 4, light & 15, strength);
+        int percent = Math.round(factor * 100f);
+        return name + ": non-emissive, colour kept at " + percent + "%" + where
+            + (factor <= 0f ? " (black)" : "");
+    }
+
     private static int clampLevel(int level) {
         return Math.max(0, Math.min(15, level));
     }

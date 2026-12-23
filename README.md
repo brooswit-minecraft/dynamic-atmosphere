@@ -618,6 +618,13 @@ tick, no restart):
 
 DarkAroundMe is not required and is not loaded by Dynamic Atmosphere.
 
+To identify a volume that still shows in a dark scene, run the client-only command
+`/dynamicatmosphereclient probe [radius]` (radius in 4-block cells, default 1, up to 4). It
+lists each atmosphere material the client holds around your eyes, marked either self-lit (Glow
+Gas, which stays visible on purpose) or non-emissive (vapor and every other material), with the
+block and sky light at that cell and how much of its colour is kept. A little skylight leaking
+in (sky 1 or 2) keeps a faint share of the colour, just as it does for the blocks there.
+
 ## Persistent Visual Cache
 
 The 0.7.0-alpha.1 feature release retains previously seen atmospheric visuals

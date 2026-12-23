@@ -236,7 +236,7 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
                     int rgb = batch.color(level,cell,material,ambient);
                     if (material == AtmosphereRenderMaterial.VAPOR) rgb = shadeVapor(rgb,level,cache,cell);
                     // Glow Gas is drawn as self-lit haze (README), so darkness leaves it alone.
-                    if (batch.darkness > 0 && material != AtmosphereRenderMaterial.GLOW_GAS) {
+                    if (batch.darkness > 0 && !material.selfLit()) {
                         rgb = darken(rgb, level, cell, batch.darkness);
                     }
                     java.util.Arrays.fill(geometry.rgb, first, geometry.size, rgb);
