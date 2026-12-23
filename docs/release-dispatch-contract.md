@@ -17,6 +17,16 @@ GitHub artifact and authenticated Modrinth artifact read-back. It skips project
 description/settings/review synchronization and all Sickos dispatch steps.
 Existing credentials and repository settings are not changed.
 
+While `distribution.properties` sets `modrinth_publishing=disabled` (the current
+setting), mod-only releases keep the build, tests, server smoke check and
+immutable GitHub artifact, attach the jar's `.sha512` checksum, and read both
+back from GitHub, but skip every Modrinth step: no description sync, version
+check, publish, settings sync or Modrinth read-back. The run summary and a
+warning annotation say the version was not published to Modrinth. An integrated
+run is refused before anything is built, because the Sickos payload below comes
+from the Modrinth read-back, so no dispatch is ever sent without a Modrinth
+version.
+
 Only an explicitly authorized manual run with `release_mode: integrated` uses the
 integrated path described below, including project metadata synchronization and
 the downstream Sickos dispatch. That path may update and release the modpack;

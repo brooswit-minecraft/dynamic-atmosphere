@@ -30,6 +30,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      # distribution.properties says whether this repository publishes to Modrinth. It must be
+      # exactly `enabled` or `disabled`, and an integrated release (which updates the modpack from
+      # the Modrinth read-back) is refused while it is disabled, before anything is built.
+      - name: Read Modrinth publishing setting
+        id: modrinth_setting
+        run: python3 scripts/modrinth_publishing.py --mod-only "$MOD_ONLY" >> "$GITHUB_OUTPUT"
       - name: Resolve fragment release or immutable retry
         id: version
         env:
@@ -59,7 +65,7 @@ jobs:
       # needs to start. Layered Blocks needs vars.LAYERED_BLOCKS_MODRINTH_PROJECT_ID until it is
       # on Modrinth and its ID is fixed in scripts/modrinth_dependencies.py.
       - name: Check required dependencies are on Modrinth
-        if: steps.version.outputs.new == 'true'
+        if: steps.version.outputs.new == 'true' && steps.modrinth_setting.outputs.enabled == 'true'
         env:
           LAYERED_BLOCKS_MODRINTH_PROJECT_ID: ${{ vars.LAYERED_BLOCKS_MODRINTH_PROJECT_ID }}
         run: python3 scripts/modrinth_dependencies.py forge/src/main/resources/META-INF/neoforge.mods.toml
@@ -75,6 +81,13 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.value }}
         run: python3 scripts/changelog.py notes --changelog release-changelog.md --version-file release-version.txt --out release-notes.md
+      # Installation steps come from the required mods in the built jar, so the GitHub release
+      # never leaves out a jar NeoForge needs to start.
+      - name: Add installation steps to release notes
+        if: steps.version.outputs.new == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+        run: python3 scripts/install_notes.py "forge/build/libs/dynamicatmosphere-$VERSION.jar" >> release-notes.md
       - name: Verify production server boots with its required mods
         if: steps.version.outputs.new == 'true'
         env:
@@ -94,14 +107,50 @@ jobs:
           else
             test "${{ steps.version.outputs.new }}" = true
             test -f "$jar"
-            gh release create "v$VERSION" "$jar" --target "$GITHUB_SHA" \
+            (cd forge/build/libs && sha512sum "$(basename "$jar")" > "$(basename "$jar").sha512")
+            gh release create "v$VERSION" "$jar" "$jar.sha512" --target "$GITHUB_SHA" \
               --title "Dynamic Atmosphere $VERSION" --notes-file release-notes.md --prerelease
           fi
           echo "url=https://github.com/$GITHUB_REPOSITORY/releases/tag/v$VERSION" >> "$GITHUB_OUTPUT"
-      - uses: oven-sh/setup-bun@v2
+      # Creating the release is not proof it is downloadable: read the published jar back from
+      # GitHub and check it against the built jar and its published checksum. Runs whether or not
+      # Modrinth publishing is enabled, and on retries of an existing release.
+      - name: Verify GitHub release assets (read-back)
         if: steps.version.outputs.value
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.value }}
+          NEW: ${{ steps.version.outputs.new }}
+        run: |
+          name="dynamicatmosphere-$VERSION.jar"
+          dir=$(mktemp -d)
+          gh release download "v$VERSION" --pattern "$name" --dir "$dir"
+          cmp "$dir/$name" "forge/build/libs/$name"
+          if gh release download "v$VERSION" --pattern "$name.sha512" --dir "$dir"; then
+            (cd "$dir" && sha512sum -c "$name.sha512")
+          elif [ "$NEW" = true ]; then
+            echo "::error::The new GitHub release v$VERSION has no $name.sha512 asset"
+            exit 1
+          else
+            echo "::warning::GitHub release v$VERSION was published before checksum assets; its jar matches the downloaded copy only"
+          fi
+          {
+            echo "### GitHub release asset verified"
+            echo
+            echo "- \`$name\` sha256: \`$(sha256sum "$dir/$name" | cut -d' ' -f1)\`"
+            echo "- \`$name\` sha512: \`$(sha512sum "$dir/$name" | cut -d' ' -f1)\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Record that Modrinth publishing is disabled
+        if: steps.version.outputs.value && steps.modrinth_setting.outputs.enabled != 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          echo "::warning title=Not published to Modrinth::Modrinth publishing is disabled in distribution.properties. Dynamic Atmosphere $VERSION is on GitHub only; no Modrinth step ran."
+          echo "Modrinth publishing is disabled in distribution.properties: $VERSION was **not** published to Modrinth, and no Modrinth step ran." >> "$GITHUB_STEP_SUMMARY"
+      - uses: oven-sh/setup-bun@v2
+        if: steps.version.outputs.value && steps.modrinth_setting.outputs.enabled == 'true'
       - name: Sync Modrinth description
-        if: steps.version.outputs.value && env.MOD_ONLY != 'true'
+        if: steps.version.outputs.value && env.MOD_ONLY != 'true' && steps.modrinth_setting.outputs.enabled == 'true'
         env:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
           PROJECT_ID: ${{ vars.MODRINTH_PROJECT_ID }}
@@ -115,7 +164,7 @@ jobs:
             --source-url "https://github.com/$GITHUB_REPOSITORY" \
             --issues-url "https://github.com/$GITHUB_REPOSITORY/issues" --license MIT
       - name: Check existing Modrinth version
-        if: steps.version.outputs.value
+        if: steps.version.outputs.value && steps.modrinth_setting.outputs.enabled == 'true'
         id: modrinth
         env:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
@@ -123,7 +172,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.value }}
         run: python3 scripts/check-modrinth-version.py >> "$GITHUB_OUTPUT"
       - name: Publish Modrinth version
-        if: steps.version.outputs.value && steps.modrinth.outputs.exists != 'true'
+        if: steps.version.outputs.value && steps.modrinth_setting.outputs.enabled == 'true' && steps.modrinth.outputs.exists != 'true'
         env:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
           PROJECT_ID: ${{ vars.MODRINTH_PROJECT_ID }}
@@ -139,7 +188,7 @@ jobs:
             --version "$VERSION" --changelog-file release-changelog.md \
             --game-version 1.21.1 --loader neoforge --channel alpha "${dependencies[@]}"
       - name: Sync current Modrinth environment and review state
-        if: steps.version.outputs.value && env.MOD_ONLY != 'true'
+        if: steps.version.outputs.value && env.MOD_ONLY != 'true' && steps.modrinth_setting.outputs.enabled == 'true'
         env:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
           PROJECT_ID: ${{ vars.MODRINTH_PROJECT_ID }}
@@ -154,7 +203,7 @@ jobs:
       # re-run must independently re-confirm the artifact before anything
       # downstream (the sickos payload) trusts it.
       - name: Verify Modrinth publish (authenticated read-back)
-        if: steps.version.outputs.value
+        if: steps.version.outputs.value && steps.modrinth_setting.outputs.enabled == 'true'
         id: readback
         env:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
@@ -166,7 +215,7 @@ jobs:
       # secrets.* cannot be tested directly in a step `if:`, so presence is
       # routed through this step's outputs instead.
       - name: Determine sickos dispatch credential
-        if: steps.version.outputs.value && env.MOD_ONLY != 'true'
+        if: steps.version.outputs.value && env.MOD_ONLY != 'true' && steps.modrinth_setting.outputs.enabled == 'true'
         id: dispatch_cred
         env:
           HAS_PAT: ${{ secrets.SICKOS_DISPATCH_TOKEN != '' }}
@@ -181,7 +230,7 @@ jobs:
           fi
       - name: Mint sickos dispatch app token
         id: mint_app_token
-        if: steps.version.outputs.value && env.MOD_ONLY != 'true' && steps.dispatch_cred.outputs.has_pat != 'true' && steps.dispatch_cred.outputs.has_app == 'true'
+        if: steps.version.outputs.value && env.MOD_ONLY != 'true' && steps.modrinth_setting.outputs.enabled == 'true' && steps.dispatch_cred.outputs.has_pat != 'true' && steps.dispatch_cred.outputs.has_app == 'true'
         uses: actions/create-github-app-token@v2
         with:
           app-id: ${{ vars.SICKOS_DISPATCH_APP_ID }}
@@ -195,7 +244,7 @@ jobs:
       # credential skips with a loud warning and never fails the release. See
       # docs/release-dispatch-contract.md for the full contract.
       - name: Build dynamic-atmosphere-released payload and dispatch to sickos
-        if: steps.version.outputs.value && env.MOD_ONLY != 'true'
+        if: steps.version.outputs.value && env.MOD_ONLY != 'true' && steps.modrinth_setting.outputs.enabled == 'true'
         env:
           VERSION: ${{ steps.version.outputs.value }}
           CATEGORY: ${{ steps.category.outputs.category }}
@@ -210,7 +259,7 @@ jobs:
           SICKOS_DISPATCH_APP_TOKEN: ${{ steps.mint_app_token.outputs.token }}
         run: python3 scripts/dispatch-sickos.py dynamic-atmosphere-released.json
       - name: Upload dynamic-atmosphere-released payload artifact
-        if: always() && steps.version.outputs.value && env.MOD_ONLY != 'true'
+        if: always() && steps.version.outputs.value && env.MOD_ONLY != 'true' && steps.modrinth_setting.outputs.enabled == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: dynamic-atmosphere-released
@@ -218,5 +267,11 @@ jobs:
           if-no-files-found: warn
       - name: Record mod-only publication boundary
         if: steps.version.outputs.value && env.MOD_ONLY == 'true'
+        env:
+          MODRINTH_ENABLED: ${{ steps.modrinth_setting.outputs.enabled }}
         run: |
-          echo 'Mod-only release: GitHub and Modrinth artifacts verified; project metadata/review synchronization and Sickos dispatch skipped. No modpack update requested.' >> "$GITHUB_STEP_SUMMARY"
+          if [ "$MODRINTH_ENABLED" = true ]; then
+            echo 'Mod-only release: GitHub and Modrinth artifacts verified; project metadata/review synchronization and Sickos dispatch skipped. No modpack update requested.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'Mod-only release: GitHub artifact verified by read-back. Modrinth publishing is disabled, so nothing was published to Modrinth; project metadata/review synchronization and Sickos dispatch skipped. No modpack update requested.' >> "$GITHUB_STEP_SUMMARY"
+          fi
