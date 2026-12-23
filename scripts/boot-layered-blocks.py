@@ -11,7 +11,9 @@ and its required mods, then:
    Dust cell overfull through the public Dust producer boundary, and lets the real simulation
    deposit: exactly one floor dirt layer, Dust debited by exactly the deposit cost, and no gravel.
    The fixture is removed again afterwards.
-3. Removes Layered Blocks, boots again, and requires NeoForge to refuse to start with a
+3. Restarts twice more with only the shipped jar and requires the edited server settings to
+   survive each restart: no config reset, no backup, no per-world override created.
+4. Removes Layered Blocks, boots again, and requires NeoForge to refuse to start with a
    missing-dependency error that names ``layeredslopes``.
 
 Usage: python3 scripts/boot-layered-blocks.py <dynamicatmosphere jar> --dust-fixture <fixture jar>
@@ -101,32 +103,24 @@ def apply_config_overrides(path, overrides):
     path.write_text("\n".join(lines) + "\n")
 
 
-CONFIG_VERSION = re.compile(r"^configVersion\s*=\s*(\d+)\s*$", re.MULTILINE)
-
-
-def with_config_version(text, sources):
-    """Keeps the top-level configVersion marker in the written file.
-
-    NeoForge's config correction drops keys outside the spec, and configVersion deliberately is
-    one, so the full file can lose it. Without it the mod's version guard reads version 0, resets
-    the file to defaults and the test-only overrides are silently discarded.
-    """
-    if CONFIG_VERSION.search(text.split("[", 1)[0]):
-        return text
-    versions = {match.group(1) for source in sources for match in CONFIG_VERSION.finditer(source.split("[", 1)[0])}
-    if len(versions) != 1:
-        raise RuntimeError(f"Expected one configVersion among the server config files, found {sorted(versions)}")
-    return f"configVersion = {versions.pop()}\n" + text
+def config_value(path, section, key):
+    """The raw value of section.key in a NeoForge TOML config, or None when it is absent."""
+    current = None
+    for line in path.read_text().splitlines():
+        header = re.match(r"\s*\[([^\]]+)\]\s*$", line)
+        if header:
+            current = header.group(1).strip().split(".")[-1]
+            continue
+        entry = re.match(r"\s*([A-Za-z0-9_]+)\s*=\s*(.*?)\s*$", line)
+        if entry and current == section and entry.group(1) == key:
+            return entry.group(2)
+    return None
 
 
 def override_server_config(root, overrides):
     """Applies overrides to the server config NeoForge will load, in the global config/ file.
 
-    The per-world serverconfig/ copy is removed rather than overwritten. NeoForge rewrites a
-    per-world override without the configVersion marker (a key outside the spec), the mod's
-    version guard then reads version 0 once the server is starting, replaces that file with a
-    marker-only copy, and NeoForge's file watcher reloads the defaults mid-run. Without a
-    per-world file NeoForge loads the global file, whose marker the guard checks before loading.
+    A per-world serverconfig/ copy, if any, is removed so NeoForge loads the global file.
     """
     name = "dynamicatmosphere-server.toml"
     candidates = [root / "world" / "serverconfig" / name, root / "config" / name]
@@ -141,7 +135,7 @@ def override_server_config(root, overrides):
     except RuntimeError:
         print(f"--- {full[0].relative_to(root)}\n{full[0].read_text()}", flush=True)
         raise
-    text = with_config_version(full[0].read_text(), [path.read_text() for path in present])
+    text = full[0].read_text()
     global_file = candidates[1]
     global_file.parent.mkdir(parents=True, exist_ok=True)
     global_file.write_text(text)
@@ -330,6 +324,37 @@ def boot_deposits_dirt_layer(root):
           f"{before - after} Dust ({before} -> {after}), and placed no gravel", flush=True)
 
 
+def boot_keeps_edited_settings(root, restarts=2):
+    """Edited server settings survive plain restarts: the version guard must not reset them."""
+    global_file = root / "config" / "dynamicatmosphere-server.toml"
+    world_file = root / "world" / "serverconfig" / "dynamicatmosphere-server.toml"
+    expected = {(section, key): value for section, keys in CONFIG_OVERRIDES.items() for key, value in keys.items()}
+    for restart in range(1, restarts + 1):
+        server = Server(root)
+        try:
+            server.wait_ready(f"for restart {restart} with edited settings")
+            server.shutdown()
+        except queue.Empty:
+            raise RuntimeError(f"Timed out during restart {restart} with edited settings") from None
+        finally:
+            server.stop()
+        reset = [line.strip() for line in server.log if "configVersion mismatch" in line]
+        if reset:
+            raise RuntimeError(f"Restart {restart} reset the server config: {reset[0]}")
+        for (section, key), value in expected.items():
+            actual = config_value(global_file, section, key)
+            if actual != value:
+                raise RuntimeError(f"After restart {restart}, {section}.{key} is {actual}, expected the edited {value}")
+        backups = sorted(path.name for path in global_file.parent.glob("dynamicatmosphere-*.bak-*"))
+        if backups:
+            raise RuntimeError(f"Restart {restart} created config backups: {backups}")
+        if world_file.exists():
+            raise RuntimeError(f"Restart {restart} created a per-world override at {world_file.relative_to(root)}")
+        print(f"Verified: restart {restart} kept the edited server settings", flush=True)
+    print(f"Edited server settings survived {restarts} restarts with no reset, backup or per-world override",
+          flush=True)
+
+
 def boot_without_layered_blocks(root):
     server = Server(root)
     try:
@@ -390,6 +415,8 @@ def main():
         shutil.copy2(fixture, mods / fixture.name)
         boot_deposits_dirt_layer(root)
         (mods / fixture.name).unlink()
+        print("Restarting with the shipped jar to check edited settings are kept", flush=True)
+        boot_keeps_edited_settings(root)
         (mods / f"layeredslopes-{version}.jar").unlink()
         print("Booting again without Layered Blocks", flush=True)
         boot_without_layered_blocks(root)

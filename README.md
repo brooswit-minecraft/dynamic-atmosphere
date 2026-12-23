@@ -877,26 +877,33 @@ needing an oxygen system or any dimension-specific gameplay code.
 
 ## Config Versioning
 
-Both config files carry an internal `configVersion` marker (MINECRAFT-21).
-Deliberately NOT a regular settable option — it's a raw top-level key the mod
-manages itself, outside NeoForge's normal config spec, so NeoForge's own
-"fill in missing defaults" correction pass can never invent or overwrite it
-before the mod gets a chance to compare it (see `ConfigVersionGuard`'s class
-documentation in the source for why that distinction matters). Before a file
-is read, the mod compares its stored `configVersion` against its own current
-revision for that file (independently versioned per file). A pre-MINECRAFT-21
-file with no `configVersion` key at all is treated as version `0`. On any
-mismatch, the old file is renamed to `<name>.toml.bak-<oldVersion>` (e.g.
-`dynamicatmosphere-server.toml.bak-0`, never overwriting an existing backup —
-colliding names fall back to `-2`, `-3`, ...) and a warning is logged naming
-the renamed path; a fresh file carrying just the current `configVersion` is
-written in its place, so the config loader then regenerates every other key
-from current defaults around that marker. **This resets that file's
-configuration — it does not merge old custom settings into the new
-defaults.** Re-apply any customization by hand from the backup file. This
-runs both against the global `config/` directory at mod-construction time,
-and — for the server file specifically — against a dedicated server's actual
-per-world `<world>/serverconfig/` override, checked on every server start.
+Each config file has a format version that the mod records in a small file
+next to it: `dynamicatmosphere-server.toml.version` and
+`dynamicatmosphere-client.toml.version`, each holding just a number. The
+version is not kept inside the TOML, because NeoForge removes any key outside
+the mod's config spec when it loads the file. Editing the settings never
+affects the version file, and a restart never resets edited settings.
+
+Before NeoForge reads a file, the mod checks it:
+
+- A file with no version record (including one whose old in-file
+  `configVersion` key NeoForge already removed) is kept exactly as it is, and
+  the current version is recorded.
+- A file at the current version is left alone.
+- An older server file that has an in-place migration (versions 1 to 5) is
+  migrated: custom values are kept, and only old default values move to the
+  new defaults.
+- Any other version (a genuine format change, or a file from a newer
+  release) is renamed to `<name>.toml.bak-<oldVersion>`, for example
+  `dynamicatmosphere-server.toml.bak-0`, and a warning names the backup.
+  NeoForge then writes fresh defaults. An existing backup is never
+  overwritten: later ones get `-2`, `-3` and so on. **This resets that file's
+  configuration**; re-apply any customization by hand from the backup.
+
+The global `config/` copies are checked at mod load. A dedicated server's
+per-world `<world>/serverconfig/dynamicatmosphere-server.toml` override, if one
+exists, is checked on every server start; the mod never creates a per-world
+override itself.
 
 ## Lava and Magma
 

@@ -8,14 +8,12 @@ public final class DynamicAtmosphereServerConfig {
     private static final java.util.List<IntOption> MATERIAL_AMOUNTS = new java.util.ArrayList<>();
     public static final String FILE_NAME = "dynamicatmosphere-server.toml";
     /**
-     * Config-format revision for THIS file. MINECRAFT-21: on mismatch between this and the
-     * stored {@code configVersion}, ConfigVersionGuard preserves the old file as
-     * {@code dynamicatmosphere-server.toml.bak-<oldVersion>} and lets the file regenerate from
-     * defaults. This resets configuration; it does not merge old custom settings into new
-     * defaults. Deliberately NOT a {@link ModConfigSpec}-registered key — see
-     * {@link ConfigVersionGuard}'s class javadoc for why: a real spec entry would be invented
-     * and overwritten by NeoForge's own correct-and-write-back pass before this mod can ever
-     * read the file, defeating the whole mismatch check for anything but a first-ever write.
+     * Config-format revision for THIS file, recorded by ConfigVersionGuard in the sidecar file
+     * {@code dynamicatmosphere-server.toml.version}, never inside the TOML: NeoForge's load-time
+     * correction removes keys outside the {@link ModConfigSpec}. Bump it only for a genuine
+     * format change; on a mismatch the guard keeps the old file as
+     * {@code dynamicatmosphere-server.toml.bak-<oldVersion>} (never overwriting an earlier backup)
+     * and lets the file regenerate from defaults, unless an in-place migration exists.
      */
     public static final int CURRENT_VERSION = 6;
     public static final ModConfigSpec SPEC;

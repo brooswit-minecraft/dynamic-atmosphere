@@ -104,7 +104,7 @@ public class DynamicAtmosphereMod {
         // which NeoForge re-reads per-world from <world>/serverconfig/ once that directory holds
         // an override. NOT a before-load hook (see ConfigVersionGuard's javadoc and
         // onServerAboutToStart below for why no event priority can make it one); this listener
-        // instead detects the mismatch and explicitly corrects the already-loaded active spec.
+        // only records the existing override's version and never creates one.
         NeoForge.EVENT_BUS.addListener(DynamicAtmosphereMod::onServerAboutToStart);
         LOGGER.info("[{}] bounded atmospheric grid enabled", MODID);
     }
@@ -116,22 +116,20 @@ public class DynamicAtmosphereMod {
      * {@code ConfigTracker.loadConfigs(SERVER, globalConfigDir, worldServerConfigDir)}
      * synchronously BEFORE constructing and posting this very event — confirmed by decompiling
      * NeoForge 21.1's {@code ServerLifecycleHooks.class}. So by the time this listener runs, a
-     * stale per-world override has already been loaded into the active spec for this session.
-     * Per product direction, preserving an old session's in-memory values across that exact
-     * one-restart window is not a requirement — only new worlds/overrides matter going forward —
-     * so this just backs up/resets the file for the NEXT start, without forcing a same-session
-     * correction via NeoForge's broader (and {@code @Internal}, every-mod-affecting)
-     * {@code ConfigTracker.loadConfigs} reload.
+     * per-world override has already been loaded and corrected for this session. The check here
+     * only records the override's version (adopting an unversioned override as it is); it never
+     * creates a per-world file, because an override seeded here would shadow the global config.
      */
     private static void onServerAboutToStart(ServerAboutToStartEvent event) {
         invalidateServerConfigAt(event.getServer().getWorldPath(SERVERCONFIG));
     }
 
-    /** Package-visible for ConfigVersionGuardTest: proves the per-world wiring touches only the
-     * exact SERVER file/version this mod owns, in the exact directory handed to it. */
+    /** Package-visible for tests: proves the per-world wiring touches only the exact SERVER
+     * file/version this mod owns, in the exact directory handed to it, and creates nothing there
+     * when the world has no override. */
     static void invalidateServerConfigAt(Path worldServerConfigDir) {
         ConfigVersionGuard.applyVersionInvalidation(worldServerConfigDir,
-            DynamicAtmosphereServerConfig.FILE_NAME, DynamicAtmosphereServerConfig.CURRENT_VERSION);
+            DynamicAtmosphereServerConfig.FILE_NAME, DynamicAtmosphereServerConfig.CURRENT_VERSION, false);
     }
 
     static void vaporRainCandidates(ServerLevel level, int x, int z, int minY, int height, java.util.BitSet target) {

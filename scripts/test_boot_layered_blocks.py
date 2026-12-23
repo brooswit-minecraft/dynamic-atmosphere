@@ -70,34 +70,43 @@ class BootLayeredBlocksTest(unittest.TestCase):
             root = Path(directory)
             world = root / "world" / "serverconfig" / "dynamicatmosphere-server.toml"
             world.parent.mkdir(parents=True)
-            world.write_text("configVersion = 6\n[runtime]\n\tsimulationIntervalTicks = 200\n"
+            world.write_text("[runtime]\n\tsimulationIntervalTicks = 200\n"
                              "\tgameplayIntervalTicks = 800\n[dust]\n\tgravelChance = 0.0625\n"
                              "\tdissipationChance = 0.015625\n")
             boot.override_server_config(root, boot.CONFIG_OVERRIDES)
             global_file = root / "config" / "dynamicatmosphere-server.toml"
             self.assertFalse(world.exists())
-            self.assertTrue(global_file.read_text().startswith("configVersion = 6\n"))
             self.assertIn("gravelChance = 1.0", global_file.read_text())
 
-    def test_version_marker_survives_when_the_full_file_lost_it(self):
-        # NeoForge's correction drops configVersion from the full file; without it the mod resets
-        # the config to defaults and the overrides never apply.
+    def test_a_file_without_a_version_marker_is_written_as_it_is(self):
+        # The mod keeps its config version beside the file now, so no marker is added.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            world = root / "world" / "serverconfig" / "dynamicatmosphere-server.toml"
-            world.parent.mkdir(parents=True)
-            world.write_text("configVersion = 6\n")
             global_file = root / "config" / "dynamicatmosphere-server.toml"
             global_file.parent.mkdir()
             global_file.write_text("[runtime]\n\tsimulationIntervalTicks = 200\n\tgameplayIntervalTicks = 800\n"
                                    "[dust]\n\tgravelChance = 0.0625\n\tdissipationChance = 0.015625\n")
             boot.override_server_config(root, boot.CONFIG_OVERRIDES)
-            self.assertTrue(global_file.read_text().startswith("configVersion = 6\n"))
-            self.assertIn("gravelChance = 1.0", global_file.read_text())
+            text = global_file.read_text()
+            self.assertNotIn("configVersion", text)
+            self.assertTrue(text.startswith("[runtime]\n"))
+            self.assertIn("gravelChance = 1.0", text)
 
-    def test_missing_version_marker_everywhere_fails(self):
-        with self.assertRaises(RuntimeError):
-            boot.with_config_version("[dust]\n\tgravelChance = 1.0\n", ["[dust]\n"])
+    def test_config_value_reads_a_section_key(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "server.toml"
+            path.write_text("[runtime]\n\tgameplayIntervalTicks = 20\n[smoke]\n\tdissipationChance = 0.15\n"
+                            "[dust]\n\t#comment\n\tdissipationChance = 0.0\n")
+            self.assertEqual(boot.config_value(path, "dust", "dissipationChance"), "0.0")
+            self.assertEqual(boot.config_value(path, "smoke", "dissipationChance"), "0.15")
+            self.assertEqual(boot.config_value(path, "runtime", "gameplayIntervalTicks"), "20")
+            self.assertIsNone(boot.config_value(path, "dust", "gravelChance"))
+
+    def test_every_override_is_a_literal_toml_value_config_value_can_compare(self):
+        for section, keys in boot.CONFIG_OVERRIDES.items():
+            for key, value in keys.items():
+                with self.subTest(key=f"{section}.{key}"):
+                    self.assertRegex(value, r"^-?[0-9.]+$")
 
 
 if __name__ == "__main__":

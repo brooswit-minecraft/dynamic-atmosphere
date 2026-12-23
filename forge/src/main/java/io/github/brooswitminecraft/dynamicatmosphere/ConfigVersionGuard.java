@@ -1,114 +1,198 @@
 package io.github.brooswitminecraft.dynamicatmosphere;
 
+import com.electronwill.nightconfig.core.file.CommentedFileConfig;
 import com.electronwill.nightconfig.core.file.FileConfig;
 import com.mojang.logging.LogUtils;
 import org.slf4j.Logger;
 
 import java.io.IOException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
+import java.util.OptionalInt;
 
 /**
- * MINECRAFT-21: version-based config invalidation. Compares a file's stored {@code configVersion}
- * against the mod's current revision for that file; on any mismatch — including a pre-existing
- * file with no {@code configVersion} key at all, treated as version 0 — the OLD file is preserved
- * under a {@code <fileName>.bak-<oldVersion>} name, and a fresh file containing ONLY the
- * {@code configVersion} marker is written in its place, so the regular NeoForge config loader then
- * finds an "incomplete" file and regenerates every other key from current defaults around that
- * marker (NeoForge's correct-and-write-back step only ADDS missing spec-defined keys; it never
- * removes the marker, an unknown key to it).
+ * Version-based config invalidation (MINECRAFT-21), keyed on a version record that NeoForge never
+ * rewrites.
  *
- * <p>This RESETS that file's configuration; it does not merge old custom settings into the new
- * defaults, and the backup is a one-shot disclosure/undo aid, not a migration archive — a repeat
- * mismatch at the same old version overwrites the previous backup rather than keeping both.
- * Preserving old tuning or supporting a backward migration path is explicitly NOT a requirement
- * here (product direction); this exists to make the reset visible and reversible by hand, nothing
- * more elaborate.
+ * <p><b>Where the version lives.</b> Each config file's format revision is kept in a small sidecar
+ * file next to it, {@code <fileName>.version} (for example
+ * {@code dynamicatmosphere-server.toml.version}), holding just the number. It used to be a
+ * top-level {@code configVersion} key inside the TOML itself, outside the {@code ModConfigSpec}.
+ * That broke on real installs: NeoForge 21.1's load-time correction treats any key outside the
+ * spec as incorrect and removes it, even from an otherwise complete file ("is not correct.
+ * Correcting"). The next start then found no marker, read version 0 and reset the file to
+ * defaults, so edited settings were lost on every restart. NeoForge never touches the sidecar.
  *
- * <p><b>Why {@code configVersion} is deliberately NOT a {@code ModConfigSpec}-registered key.</b>
- * It was originally registered with the spec (comment, default, range) like any other setting.
- * PR review caught that this is actively wrong: NeoForge's {@code ConfigTracker.loadConfig} calls
- * {@code spec.isCorrect(config)}, and on a pre-MINECRAFT-21 file — which, by definition, has no
- * {@code configVersion} key — that check fails (a spec-defined key is missing), triggering
- * {@code spec.correct(config)} + a synchronous write-back BEFORE this mod ever gets a chance to
- * read the file. {@code correct()} fills every missing defined key with its default, so it would
- * silently insert {@code configVersion = CURRENT_VERSION} itself — making a genuinely stale file
- * look already-current to this guard on the very same load that should have reset it, and
- * permanently hiding the mismatch (the file never looks "missing the key" again after that first
- * correction). Keeping {@code configVersion} OUT of the spec means NeoForge's correction has no
- * reason to ever touch it — it only "corrects" keys it knows about — so whatever this guard reads
- * is exactly what was in the file before any framework code ran, regardless of load-lifecycle
- * ordering. See {@code DynamicAtmosphereServerConfig}/{@code DynamicAtmosphereClientConfig} for
- * the (deliberately spec-less) {@code CURRENT_VERSION} constants this method is called with.
+ * <p><b>What happens on each start</b>, for the file this guard is given:
+ * <ul>
+ *   <li>No config file yet: the current version is recorded in the sidecar (global copy only), so
+ *       the defaults NeoForge is about to write count as current. Nothing else is created; in
+ *       particular no TOML file is seeded, and no per-world override is ever created.</li>
+ *   <li>A file with no sidecar and no legacy {@code configVersion} key: the file is adopted as
+ *       current and kept exactly as it is. This is what every file looks like after NeoForge's
+ *       correction has removed the old marker, including files a released version already reset
+ *       to defaults once and that the player then edited. A truly ancient file from before
+ *       MINECRAFT-21 also looks like this; NeoForge's own correction already brings its keys in
+ *       line with the current spec, so adopting it keeps the player's values instead of wiping
+ *       them.</li>
+ *   <li>A legacy {@code configVersion} key and no sidecar: the key's value is taken as the stored
+ *       version (read before NeoForge loads the file, so before correction can remove it) and
+ *       handled as below.</li>
+ *   <li>Stored version equals the current one: the file is left alone.</li>
+ *   <li>A server file at a version with an in-place migration (1 to 5, migrating to 6): the file
+ *       is migrated on disk by {@link DynamicAtmosphereServerConfig#migrateServerTuning}, which
+ *       keeps custom values and only moves old defaults, and the sidecar is updated.</li>
+ *   <li>Any other stored version (a genuine format change, or a file from a newer release): the
+ *       old file is moved to {@code <fileName>.bak-<oldVersion>} and NeoForge regenerates the
+ *       defaults. An existing backup is never overwritten: a later one gets {@code -2},
+ *       {@code -3} and so on.</li>
+ * </ul>
  *
- * <p>Called from two sites in DynamicAtmosphereMod, both needed because {@code ModConfig.Type.
- * SERVER} files are NOT limited to the global location: at mod-construction time, against
- * NeoForge's global {@code config/} directory (covers both files' global/default copy, before
- * {@code modContainer.registerConfig} or any later FML config-loading phase reads it); and on
- * {@code ServerAboutToStartEvent}, against that server's own per-world
- * {@code <world>/serverconfig/} override directory for the SERVER file. The per-world check is
- * NOT a before-load hook — {@code ServerLifecycleHooks.handleServerAboutToStart} calls
- * {@code ConfigTracker.loadConfigs(SERVER, ...)} directly, synchronously, before it even
- * constructs the event, so no listener at any priority can run first (confirmed by decompiling
- * NeoForge 21.1) — so a stale per-world override stays active for the REST of that one session;
- * this file edit only guarantees the NEXT start loads current defaults. Forcing an immediate
- * same-session correction would require NeoForge's broader, {@code @Internal}-marked
- * {@code ConfigTracker.loadConfigs(Type, ...)}, which reloads every mod's SERVER config, not just
- * this one — per product direction, that trade is not worth making for an old session's values.
+ * <p>Called from two sites in DynamicAtmosphereMod: at mod construction against the global
+ * {@code config/} directory, before {@code registerConfig} lets NeoForge read either file, and on
+ * {@code ServerAboutToStartEvent} against that world's {@code <world>/serverconfig/} directory for
+ * the server file. NeoForge has already loaded (and corrected) a per-world override by then, so the
+ * per-world check only adopts or records; it never creates a file in the world folder.
  */
 public final class ConfigVersionGuard {
     private static final Logger LOGGER = LogUtils.getLogger();
+    static final String VERSION_FILE_SUFFIX = ".version";
+    private static final String LEGACY_MARKER = "configVersion";
 
+    /** Global config directory: also records the current version when the file doesn't exist yet. */
     public static void applyVersionInvalidation(Path configDir, String fileName, int currentVersion) {
+        applyVersionInvalidation(configDir, fileName, currentVersion, true);
+    }
+
+    /**
+     * @param recordWhenAbsent whether to write the sidecar when the config file doesn't exist.
+     *     False for a world's serverconfig directory, so a world without an override stays without
+     *     one and without any new file.
+     */
+    static void applyVersionInvalidation(Path configDir, String fileName, int currentVersion, boolean recordWhenAbsent) {
         Path file = configDir.resolve(fileName);
         if (!Files.isRegularFile(file)) {
-            // No file yet (fresh install, or a world that has never had an override before):
-            // seed just the version marker so whatever NeoForge regenerates around it on first
-            // load carries a configVersion from this point on. Without this, a config-less file
-            // NeoForge creates from pure spec defaults would never gain a configVersion key
-            // either (it's deliberately not spec-registered) and would look like "version 0"
-            // forever, re-triggering this same backup/reset on every future start.
-            writeVersionMarkerOnly(file, currentVersion);
+            if (recordWhenAbsent) writeVersion(file, currentVersion);
             return;
         }
 
+        OptionalInt recorded = readVersion(file);
         int storedVersion;
-        try (FileConfig config = FileConfig.of(file)) {
-            config.load();
-            Number stored = config.get("configVersion");
-            storedVersion = stored == null ? 0 : stored.intValue();
-        } catch (RuntimeException e) {
-            LOGGER.warn("[dynamicatmosphere] could not read configVersion from {}; leaving it untouched: {}",
-                file, e.toString());
-            return;
+        if (recorded.isPresent()) {
+            storedVersion = recorded.getAsInt();
+        } else {
+            Integer legacy;
+            try {
+                legacy = readLegacyMarker(file);
+            } catch (RuntimeException e) {
+                LOGGER.warn("[dynamicatmosphere] could not read {}; leaving it untouched: {}", file, e.toString());
+                return;
+            }
+            if (legacy == null) {
+                writeVersion(file, currentVersion);
+                LOGGER.info("[dynamicatmosphere] {} has no recorded config version; keeping its settings as they are "
+                    + "and recording version {}", file, currentVersion);
+                return;
+            }
+            storedVersion = legacy;
         }
-        if (storedVersion == currentVersion) return;
-        // Version 1 server tuning is migrated in-place on config load, including per-world overrides.
-        if (storedVersion >= 1 && storedVersion <= 5 && currentVersion == 6 && fileName.equals(DynamicAtmosphereServerConfig.FILE_NAME)) return;
 
-        Path backup = configDir.resolve(fileName + ".bak-" + storedVersion);
-        try {
-            Files.move(file, backup, StandardCopyOption.REPLACE_EXISTING);
-        } catch (IOException e) {
-            LOGGER.error("[dynamicatmosphere] configVersion mismatch on {} (found {}, expected {}) but "
-                    + "failed to back it up to {}; leaving the old file in place: {}",
-                file, storedVersion, currentVersion, backup, e.toString());
+        if (storedVersion == currentVersion) {
+            if (recorded.isEmpty()) writeVersion(file, currentVersion);
             return;
         }
-        writeVersionMarkerOnly(file, currentVersion);
-        LOGGER.warn("[dynamicatmosphere] {} configVersion mismatch (found {}, expected {}): preserved the "
-                + "old file as {} and will regenerate defaults. This RESETS this file's configuration; it "
-                + "does not merge old custom settings into the new defaults.",
+        if (migratesInPlace(fileName, storedVersion, currentVersion)) {
+            migrateServerFile(file, storedVersion, currentVersion);
+            return;
+        }
+
+        Path backup;
+        try {
+            backup = moveToFreeBackup(file, storedVersion);
+        } catch (IOException e) {
+            LOGGER.error("[dynamicatmosphere] configVersion mismatch on {} (found {}, expected {}) but failed to "
+                    + "back it up; leaving the old file in place: {}",
+                file, storedVersion, currentVersion, e.toString());
+            return;
+        }
+        writeVersion(file, currentVersion);
+        LOGGER.warn("[dynamicatmosphere] {} configVersion mismatch (found {}, expected {}): preserved the old file as {} "
+                + "and will regenerate defaults. This RESETS this file's configuration; it does not merge old custom "
+                + "settings into the new defaults.",
             fileName, storedVersion, currentVersion, backup);
     }
 
-    private static void writeVersionMarkerOnly(Path file, int currentVersion) {
+    static boolean migratesInPlace(String fileName, int storedVersion, int currentVersion) {
+        // Version 1-5 server tuning is migrated in place, keeping custom values.
+        return fileName.equals(DynamicAtmosphereServerConfig.FILE_NAME)
+            && storedVersion >= 1 && storedVersion <= 5 && currentVersion == 6;
+    }
+
+    /** The sidecar that records {@code configFile}'s format version. */
+    static Path versionFile(Path configFile) {
+        return configFile.resolveSibling(configFile.getFileName() + VERSION_FILE_SUFFIX);
+    }
+
+    /** The version recorded in the sidecar, or empty when it is missing or unreadable. */
+    static OptionalInt readVersion(Path configFile) {
+        Path sidecar = versionFile(configFile);
+        if (!Files.isRegularFile(sidecar)) return OptionalInt.empty();
         try {
-            Files.writeString(file, "configVersion = " + currentVersion + System.lineSeparator());
+            return OptionalInt.of(Integer.parseInt(Files.readString(sidecar).trim()));
+        } catch (IOException | NumberFormatException e) {
+            LOGGER.warn("[dynamicatmosphere] ignoring unreadable config version record {}: {}", sidecar, e.toString());
+            return OptionalInt.empty();
+        }
+    }
+
+    static void writeVersion(Path configFile, int version) {
+        Path sidecar = versionFile(configFile);
+        try {
+            Files.writeString(sidecar, version + System.lineSeparator());
         } catch (IOException e) {
-            LOGGER.error("[dynamicatmosphere] failed to seed a configVersion marker at {}: {}",
-                file, e.toString());
+            // Safe to skip: without a record the next start adopts the file as it is.
+            LOGGER.error("[dynamicatmosphere] failed to record config version at {}: {}", sidecar, e.toString());
+        }
+    }
+
+    private static Integer readLegacyMarker(Path file) {
+        try (FileConfig config = FileConfig.of(file)) {
+            config.load();
+            Number stored = config.get(LEGACY_MARKER);
+            return stored == null ? null : stored.intValue();
+        }
+    }
+
+    private static void migrateServerFile(Path file, int storedVersion, int currentVersion) {
+        // sync(): night-config's default save() is asynchronous and debounced, and close() does not
+        // flush it, so NeoForge could load the file before the migrated values were written.
+        try (CommentedFileConfig config = CommentedFileConfig.builder(file).sync().build()) {
+            config.load();
+            config.set(LEGACY_MARKER, storedVersion);
+            DynamicAtmosphereServerConfig.migrateServerTuning(config);
+            config.remove(LEGACY_MARKER);
+            config.save();
+        } catch (RuntimeException e) {
+            LOGGER.error("[dynamicatmosphere] could not migrate {} from config version {}; leaving it untouched: {}",
+                file, storedVersion, e.toString());
+            return;
+        }
+        writeVersion(file, currentVersion);
+        LOGGER.info("[dynamicatmosphere] migrated {} from config version {} to {}, keeping custom settings",
+            file, storedVersion, currentVersion);
+    }
+
+    private static Path moveToFreeBackup(Path file, int storedVersion) throws IOException {
+        String base = file.getFileName() + ".bak-" + storedVersion;
+        for (int attempt = 1; ; attempt++) {
+            Path backup = file.resolveSibling(attempt == 1 ? base : base + "-" + attempt);
+            if (Files.exists(backup)) continue;
+            try {
+                return Files.move(file, backup);
+            } catch (FileAlreadyExistsException raced) {
+                // Created between the check and the move: try the next name.
+            }
         }
     }
 
