@@ -120,11 +120,13 @@ def with_config_version(text, sources):
 
 
 def override_server_config(root, overrides):
-    """Applies overrides to the server config NeoForge will load.
+    """Applies overrides to the server config NeoForge will load, in the global config/ file.
 
-    The full file may be the global config/ copy, with the per-world serverconfig/ copy present
-    but holding only the version marker, so the full copy is edited and written to every
-    location that exists.
+    The per-world serverconfig/ copy is removed rather than overwritten. NeoForge rewrites a
+    per-world override without the configVersion marker (a key outside the spec), the mod's
+    version guard then reads version 0 once the server is starting, replaces that file with a
+    marker-only copy, and NeoForge's file watcher reloads the defaults mid-run. Without a
+    per-world file NeoForge loads the global file, whose marker the guard checks before loading.
     """
     name = "dynamicatmosphere-server.toml"
     candidates = [root / "world" / "serverconfig" / name, root / "config" / name]
@@ -140,9 +142,13 @@ def override_server_config(root, overrides):
         print(f"--- {full[0].relative_to(root)}\n{full[0].read_text()}", flush=True)
         raise
     text = with_config_version(full[0].read_text(), [path.read_text() for path in present])
-    for path in present:
-        path.write_text(text)
-        print(f"Applied test-only config overrides to {path.relative_to(root)}", flush=True)
+    global_file = candidates[1]
+    global_file.parent.mkdir(parents=True, exist_ok=True)
+    global_file.write_text(text)
+    print(f"Applied test-only config overrides to {global_file.relative_to(root)}", flush=True)
+    if candidates[0].exists():
+        candidates[0].unlink()
+        print(f"Removed the per-world override {candidates[0].relative_to(root)}", flush=True)
 
 
 def layered_blocks_pin(repo_root):
