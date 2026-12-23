@@ -932,8 +932,8 @@ The jar is `forge/build/libs/dynamicatmosphere-<version>.jar`.
 ## Installing from GitHub releases
 
 Dynamic Atmosphere is published as GitHub releases at
-https://github.com/brooswit-minecraft/dynamic-atmosphere/releases. It is not
-listed on Modrinth. Install it by hand on the server and on every client
+https://github.com/brooswit-minecraft/dynamic-atmosphere/releases, the canonical
+source. It is not listed on Modrinth. Install it by hand on the server and on every client
 (Minecraft 1.21.1, NeoForge 21.1 or newer); NeoForge refuses to start if either
 required mod is missing.
 
@@ -952,9 +952,12 @@ released jar. Use only jars from these official pages; back up worlds first.
 
 ## Automated Releases
 
-**Modrinth publishing is disabled.** `distribution.properties` sets
-`modrinth_publishing=disabled` because Modrinth's rules do not allow publicly
-listing primarily AI-generated projects. While it is disabled, a release builds,
+**Automatic GitHub releases continue without Modrinth.** Every merge to `main`
+that adds a changelog fragment still releases automatically: GitHub releases are
+the canonical distribution. Modrinth is retired for this project: its Modrinth
+listings were deleted on Dec 23, 2026, and `distribution.properties` sets
+`modrinth_publishing=disabled` (Modrinth's rules do not allow publicly listing
+primarily AI-generated projects). While it is disabled, a release builds,
 tests and boot-checks the jar exactly as before, creates the GitHub release with
 the jar and its `.sha512` checksum, reads both back from GitHub, and skips every
 Modrinth step and the Sickos dispatch. The run summary and a warning say that
@@ -962,9 +965,10 @@ nothing went to Modrinth. An integrated release (which updates the modpack from
 the Modrinth read-back) is refused before anything is built, and the draft-create
 workflow refuses its live create. The setting must be exactly `enabled` or
 `disabled`; anything else stops the release. Turning Modrinth back on is a
-reviewed change to that line, after which the strict Modrinth dependency check
-and read-back below apply again. The rest of this section describes the enabled
-path.
+reviewed change to that line, and would also need a new listing, since the
+project ID below no longer exists; the strict Modrinth dependency check and
+read-back below then apply again. The rest of this section describes the
+enabled path, kept for that case.
 
 Change `version.txt` and `CHANGELOG.md` with a release-worthy change. Merging to
 `main` automatically builds and tests, creates a GitHub release with the jar,
@@ -983,10 +987,11 @@ the Sickos modpack with a `repository_dispatch`. The full cross-repo contract
 (payload keys, credential paths, idempotency, manual re-send recovery) is in
 [`docs/release-dispatch-contract.md`](docs/release-dispatch-contract.md).
 
-Repository configuration:
+Repository configuration for the enabled path (not needed while Modrinth is
+disabled):
 
 - Secret `MODRINTH_TOKEN` with project/version write permission.
-- Variable `MODRINTH_PROJECT_ID`: `PZV7RorC`.
+- Variable `MODRINTH_PROJECT_ID`: was `PZV7RorC`, whose listing was deleted.
 - `modrinth/body.md`: formatted listing description.
 - `modrinth/short-description.txt`: listing summary.
 - `modrinth/project.json`: this release's Modrinth environment and submission policy.

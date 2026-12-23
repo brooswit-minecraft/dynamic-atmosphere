@@ -17,7 +17,9 @@ GitHub artifact and authenticated Modrinth artifact read-back. It skips project
 description/settings/review synchronization and all Sickos dispatch steps.
 Existing credentials and repository settings are not changed.
 
-While `distribution.properties` sets `modrinth_publishing=disabled` (the current
+Modrinth is retired for this project (its listings were deleted on Dec 23,
+2026), and automatic GitHub releases continue without it. While
+`distribution.properties` sets `modrinth_publishing=disabled` (the current
 setting), mod-only releases keep the build, tests, server smoke check and
 immutable GitHub artifact, attach the jar's `.sha512` checksum, and read both
 back from GitHub, but skip every Modrinth step: no description sync, version
