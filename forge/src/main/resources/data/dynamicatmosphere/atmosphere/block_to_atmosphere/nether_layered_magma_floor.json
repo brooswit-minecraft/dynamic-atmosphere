@@ -1,0 +1,17 @@
+{
+  "on": "ongoing",
+  "blocks": [
+    "#dynamicatmosphere:layered_nether_magma_floor"
+  ],
+  "state": {
+    "anchor": "floor"
+  },
+  "material": "dynamicatmosphere:emberfall",
+  "placement": "above",
+  "exposed_above": true,
+  "biome": "#minecraft:is_nether",
+  "chance_per_check": 0.03,
+  "amount": 3,
+  "max_fullness": 0.22,
+  "check_interval_ticks": 300
+}

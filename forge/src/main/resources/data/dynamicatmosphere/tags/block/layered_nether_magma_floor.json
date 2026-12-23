@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    {
+      "id": "dynamicterrain:layered_magma_block",
+      "required": false
+    }
+  ]
+}
