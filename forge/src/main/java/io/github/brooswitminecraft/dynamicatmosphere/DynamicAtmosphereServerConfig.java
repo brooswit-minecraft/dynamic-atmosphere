@@ -120,6 +120,16 @@ public final class DynamicAtmosphereServerConfig {
     private static final IntOption GLOW_GAS_GLOWSTONE;
 
     private static final DoubleOption NETHER_FOG_MAX_CONDENSATION_CHANCE;
+    private static final BooleanOption NETHER_FOG_LAVA_RAIN;
+    private static final DoubleOption NETHER_FOG_RAIN_MIN_FULLNESS;
+    private static final DoubleOption NETHER_FOG_RAIN_CHANCE;
+    private static final IntOption NETHER_FOG_RAIN_COST;
+    private static final DoubleOption NETHER_FOG_DEPOSIT_CHANCE;
+    private static final IntOption NETHER_FOG_DEPOSITS_PER_MINUTE;
+    private static final IntOption NETHER_FOG_RAIN_MAX_FALL;
+    private static final IntOption NETHER_FOG_NETHERRACK_SAMPLES;
+    private static final IntOption NETHER_FOG_NETHERRACK_EMISSION;
+    private static final DoubleOption NETHER_FOG_NETHERRACK_MAX_FULLNESS;
 
     private static final DoubleOption HEAVY_GAS_DISSIPATION_FACTOR;
 
@@ -363,6 +373,32 @@ public final class DynamicAtmosphereServerConfig {
         builder.comment("Maximum chance per processed turn that a high-fullness Nether Fog cell places a",
             "lava source back, mirroring Vapor's own maxCondensationChance.");
         NETHER_FOG_MAX_CONDENSATION_CHANCE = decimal(builder, "maxCondensationChance", 0.10, 0, 1);
+        builder.comment("Lava rain replaces the lava<->fog cycle above. While on, lava blocks are never harvested",
+            "into fog and fog never places lava sources; instead exposed netherrack in a Nether dimension or",
+            "Nether biome (including the Nether Depths overlay) gives off fog, and a ready fog cell rains",
+            "falling lava particles onto the floor below, spending fog, and now and then leaves a short-lived",
+            "flowing lava drop there. Off restores the previous cycle exactly. maxCondensationChance applies",
+            "only while this is off.");
+        NETHER_FOG_LAVA_RAIN = bool(builder, "lavaRain", true);
+        builder.comment("Fullness a fog cell needs before it rains.");
+        NETHER_FOG_RAIN_MIN_FULLNESS = decimal(builder, "lavaRainMinFullness", 0.35, 0, 1);
+        builder.comment("Chance per processed turn that a ready fog cell rains.");
+        NETHER_FOG_RAIN_CHANCE = decimal(builder, "lavaRainChance", 0.5, 0, 1);
+        builder.comment("Fog units each rain shower spends, with or without a lava drop.");
+        NETHER_FOG_RAIN_COST = integer(builder, "lavaRainCost", 4, 1, AtmosphereGrid.MAX_AMOUNT);
+        builder.comment("Chance that a shower also leaves a flowing lava drop on its floor. A drop goes only into",
+            "air on a sturdy floor, never becomes a source, and dries up on its next fluid tick.");
+        NETHER_FOG_DEPOSIT_CHANCE = decimal(builder, "lavaDepositChance", 0.05, 0, 1);
+        builder.comment("Most lava drops one dimension may place per minute. 0 keeps the rain visual only.");
+        NETHER_FOG_DEPOSITS_PER_MINUTE = integer(builder, "maxLavaDepositsPerMinute", 12, 0, 1200);
+        builder.comment("Farthest a shower may fall to find its floor, in blocks.");
+        NETHER_FOG_RAIN_MAX_FALL = integer(builder, "lavaRainMaxFall", 32, 2, 256);
+        builder.comment("Random netherrack checks per loaded Nether chunk per producer pass.");
+        NETHER_FOG_NETHERRACK_SAMPLES = integer(builder, "netherrackSamplesPerChunk", 4, 0, 64);
+        builder.comment("Fog units an exposed netherrack check gives off.");
+        NETHER_FOG_NETHERRACK_EMISSION = integer(builder, "netherrackEmission", 16, 0, AtmosphereGrid.MAX_AMOUNT);
+        builder.comment("Netherrack stops giving off fog into a cell this full.");
+        NETHER_FOG_NETHERRACK_MAX_FULLNESS = decimal(builder, "netherrackMaxFullness", 0.6, 0, 1);
         // MINECRAFT-1 (B3): Nether Fog's home is the dimension's own bottom; see the note under dust.
         builder.pop();
 
@@ -617,7 +653,11 @@ public final class DynamicAtmosphereServerConfig {
                 ENDER_PORTAL_INTERVAL.get(), ENDER_PORTAL_BLOCK.get(),
                 ENDER_END.get(), ENDER_END_GATE_CHANCE.get(), ENDER_END_SAND_CONDENSATION_CHANCE.get()),
             new GlowGas(GLOW_GAS_GLOWSTONE.get()),
-            new NetherFog(NETHER_FOG_MAX_CONDENSATION_CHANCE.get()),
+            new NetherFog(NETHER_FOG_MAX_CONDENSATION_CHANCE.get(), NETHER_FOG_LAVA_RAIN.get(),
+                NETHER_FOG_RAIN_MIN_FULLNESS.get(), NETHER_FOG_RAIN_CHANCE.get(), NETHER_FOG_RAIN_COST.get(),
+                NETHER_FOG_DEPOSIT_CHANCE.get(), NETHER_FOG_DEPOSITS_PER_MINUTE.get(), NETHER_FOG_RAIN_MAX_FALL.get(),
+                NETHER_FOG_NETHERRACK_SAMPLES.get(), NETHER_FOG_NETHERRACK_EMISSION.get(),
+                NETHER_FOG_NETHERRACK_MAX_FULLNESS.get()),
             new EndSand(END_SAND_RISE_INTERVAL.get()),
             new PlantGrowth(PLANT_CHANCE.get(), PLANT_COST.get()),
             new Integrations(CREATE_FAN_RPM_COEFFICIENT.get(), CREATE_FAN_INTERVAL.get(), CREATE_FAN_CHUNK_BUDGET.get()),
@@ -795,7 +835,10 @@ public final class DynamicAtmosphereServerConfig {
     /** MINECRAFT-1 (B2): Glow Gas's home is a literal Y=0, not configurable. */
     public record GlowGas(int glowstoneEmission) { }
     /** MINECRAFT-1 (B3): Nether Fog's home is the dimension's own bottom, not configurable. */
-    public record NetherFog(double maxCondensationChance) { }
+    public record NetherFog(double maxCondensationChance, boolean lavaRain, double lavaRainMinFullness,
+                            double lavaRainChance, int lavaRainCost, double lavaDepositChance,
+                            int maxLavaDepositsPerMinute, int lavaRainMaxFall, int netherrackSamplesPerChunk,
+                            int netherrackEmission, double netherrackMaxFullness) { }
     /** MINECRAFT-1 (B4): the first config section whose key is read by a registered Block, not simulation code. */
     public record EndSand(int riseIntervalTicks) { }
     public record PlantGrowth(double chance, int cost) { }
