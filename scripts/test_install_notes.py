@@ -3,6 +3,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).parent))
+import distribution  # noqa: E402
 import install_notes  # noqa: E402
 
 ROOT = Path(__file__).parents[1]
@@ -25,6 +26,10 @@ class InstallNotesTest(unittest.TestCase):
         self.assertIn("Flowing Fluids 1.0.6 or newer", notes)
         self.assertIn("sha512sum -c dynamicatmosphere-9.9.9-alpha.1.jar.sha512", notes)
         self.assertIn("server and of every client", notes)
+
+    def test_other_sites_get_the_notes_without_these_steps(self):
+        notes = "category: patch\n\n- a thing\n" + install_notes.install_notes(built_toml()[0], "1.3.0-alpha.1")
+        self.assertEqual(distribution.release_notes({"body": notes}, "1.3.0-alpha.1"), "- a thing")
 
     def test_unknown_required_mod_fails_instead_of_being_left_out(self):
         text, _ = built_toml()
