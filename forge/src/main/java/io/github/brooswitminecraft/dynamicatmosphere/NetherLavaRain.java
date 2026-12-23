@@ -1,11 +1,7 @@
 package io.github.brooswitminecraft.dynamicatmosphere;
 
-import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import net.minecraft.resources.ResourceLocation;
@@ -105,79 +101,25 @@ final class NetherLavaRain {
         return NO_LANDING;
     }
 
-    /** Half-width of the box a tracked drop may spread in under Flowing Fluids, and must be walled or floored in. */
-    static final int DROP_RADIUS = 4;
-    /** No other lava may be this close to a drop, at placement or at clean-up, so all lava in its box is its own. */
-    static final int CLEAR_RADIUS = DROP_RADIUS + 1;
-    /** Fluid amount of one drop (flowing, never a source). */
+    /** Fluid amount of one lava deposit: flowing, never a source. */
     static final int DROP_AMOUNT = 3;
-    /** Most drops one dimension may have tracked at once; a full ledger places no more. */
-    static final int MAX_TRACKED_DROPS = 32;
-
-    enum Reclaim { DONE, RECLAIM, ABANDON }
-
-    /**
-     * What to do with a tracked drop once its lifetime is over. Vanilla dries a sourceless flowing
-     * drop by itself, leaving nothing ({@link Reclaim#DONE}). Flowing Fluids keeps the amount and
-     * spreads it, so the lava left in the drop's box is cleared ({@link Reclaim#RECLAIM}), but only
-     * while it can all be the drop's own: no source in the box, no lava in the ring just outside it,
-     * and no more lava than was placed. Anything else means other lava reached it, and the drop is
-     * dropped from tracking without touching a block ({@link Reclaim#ABANDON}).
-     */
-    static Reclaim reclaim(int placed, int lavaInBox, boolean sourceInBox, boolean lavaInRing) {
-        if (lavaInBox <= 0) return Reclaim.DONE;
-        if (sourceInBox || lavaInRing || lavaInBox > placed) return Reclaim.ABANDON;
-        return Reclaim.RECLAIM;
-    }
+    /** Half-width of the area around a deposit that must be floored or walled, so its lava stays put. */
+    static final int DROP_RADIUS = 4;
+    /** No lava at all, of any origin, may be this close to a new deposit (same height or one up or down). */
+    static final int SPACING_RADIUS = DROP_RADIUS + 1;
 
     /**
-     * In-memory record of the drops each dimension placed, oldest first, at most
-     * {@link #MAX_TRACKED_DROPS} per dimension. A drop is handed back once its lifetime is over;
-     * one whose area is not loaded yet can be kept for later.
+     * Whether a shower may condense into a lava deposit. A deposit is finite: {@link #DROP_AMOUNT}
+     * flowing levels written into one air block, never a source and never replacing anything.
+     * Vanilla dries it on its next fluid tick. Flowing Fluids keeps it as a small finite puddle,
+     * and nothing here ever removes it, or any other lava, again. Instead deposits are bounded:
+     * one goes only into air whose area is floored or walled, and only where no lava of any origin
+     * is within {@link #SPACING_RADIUS}, so a puddle, or lava that arrives later, blocks further
+     * deposits there instead of being added to or erased. Anything not known to be safe (an
+     * unloaded neighbour, fluid on the floor, an open edge) means no deposit.
      */
-    static final class DropLedger<K, P> {
-        record Drop<P>(P pos, long placedTick) { }
-        private final Map<K, ArrayDeque<Drop<P>>> drops = new HashMap<>();
-
-        boolean hasRoom(K key) {
-            var list = drops.get(key);
-            return list == null || list.size() < MAX_TRACKED_DROPS;
-        }
-
-        boolean track(K key, P pos, long tick) {
-            if (!hasRoom(key)) return false;
-            drops.computeIfAbsent(key, k -> new ArrayDeque<>()).addLast(new Drop<>(pos, tick));
-            return true;
-        }
-
-        /** Removes and returns the drops of {@code key} at least {@code lifetime} ticks old ({@code lifetime < 0}: all). */
-        List<Drop<P>> due(K key, long tick, int lifetime) {
-            var list = drops.get(key);
-            var out = new ArrayList<Drop<P>>();
-            if (list == null) return out;
-            while (!list.isEmpty() && (lifetime < 0 || tick - list.peekFirst().placedTick() >= lifetime))
-                out.add(list.pollFirst());
-            if (list.isEmpty()) drops.remove(key);
-            return out;
-        }
-
-        /** Puts a drop that could not be handled yet back at the front, keeping its age. */
-        void keep(K key, Drop<P> drop) {
-            drops.computeIfAbsent(key, k -> new ArrayDeque<>()).addFirst(drop);
-        }
-
-        int size(K key) {
-            var list = drops.get(key);
-            return list == null ? 0 : list.size();
-        }
-
-        Set<K> keys() {
-            return Set.copyOf(drops.keySet());
-        }
-
-        void clear() {
-            drops.clear();
-        }
+    static boolean mayDeposit(boolean landingAir, boolean areaContained, int lavaWithinSpacing) {
+        return landingAir && areaContained && lavaWithinSpacing == 0;
     }
 
     /** A per-dimension token bucket: at most {@code perMinute} placements in any minute, no burst on start. */
