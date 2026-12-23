@@ -236,6 +236,8 @@ final class AtmosphereRuleRunner {
             }
             case AT_BLOCK -> { }
         }
+        if (rule.maxFullness() < Double.MAX_VALUE
+            && runtime.fullness(level, target, rule.material()) >= rule.maxFullness()) return;
         runtime.emitPack(level, target, rule.material(), rule.amount());
     }
 

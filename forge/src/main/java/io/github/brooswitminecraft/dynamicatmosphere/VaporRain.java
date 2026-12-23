@@ -10,6 +10,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.levelgen.Heightmap;
 
 /** Rain starts at the lower face of a vapor cell that meets its condensation rule's rain threshold. */
 public final class VaporRain {
@@ -39,6 +40,8 @@ public final class VaporRain {
     private static List<Rule> serverRules = List.of();
     private static List<Rule> clientRules = List.of();
     static final int STEP = AtmosphereGridLayout.CELL_SIZE;
+    /** Blocks of terrain above a vapor cell's top face that shelter it as cave air: the depth cave rules use. */
+    static final int SHELTER_DEPTH = 8;
     private static Candidates clientCandidates = (level, x, z, minY, height, bits) ->
         bits.set(0, (height + STEP - 1) / STEP);
     private static Source clientSource = (level,center,rules) -> false;
@@ -105,7 +108,12 @@ public final class VaporRain {
                 clientCandidates.collect(level, cx, cz, minY, level.getHeight(), bits);
             }
             var pos = new BlockPos.MutableBlockPos();
+            int surface = bits.isEmpty() ? minY : level.getHeight(Heightmap.Types.WORLD_SURFACE, cx*STEP+STEP/2, cz*STEP+STEP/2);
             for (int layer = bits.nextSetBit(0); layer >= 0; layer = bits.nextSetBit(layer + 1)) {
+                if (sheltered(minY+(layer+1)*STEP, surface)) {
+                    bits.clear(layer);
+                    continue;
+                }
                 pos.set(cx*STEP+STEP/2, minY+layer*STEP+STEP/2, cz*STEP+STEP/2);
                 boolean wet = level instanceof ServerLevel server
                     ? DynamicAtmosphereMod.vaporRainAt(server,pos,rules) : clientSource.rains(level,pos,rules);
@@ -114,6 +122,14 @@ public final class VaporRain {
         }
         cache.data.put(key,bits);
         return bits;
+    }
+
+    /**
+     * Cave vapor stays fog: a cell whose top face sits at least {@link #SHELTER_DEPTH} blocks below the
+     * column's surface never starts local rain (or the lightning that follows it).
+     */
+    static boolean sheltered(int cellTopY, int surfaceY) {
+        return cellTopY <= surfaceY - SHELTER_DEPTH;
     }
 
     private VaporRain() {}

@@ -1,0 +1,9 @@
+{
+  "block": "minecraft:water",
+  "material": "dynamicatmosphere:vapor",
+  "chance_per_check": 0.25,
+  "amount": 48,
+  "max_fullness": 0.35,
+  "placement": "cave_interior",
+  "dimension": "minecraft:overworld"
+}
