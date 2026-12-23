@@ -1,6 +1,5 @@
 package io.github.brooswitminecraft.dynamicatmosphere;
 
-import java.util.List;
 import java.util.Set;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
@@ -155,58 +154,24 @@ class NetherLavaRainTest {
     }
 
     @Test
-    void vanillaDriedDropNeedsNoCleanUp() {
-        assertEquals(NetherLavaRain.Reclaim.DONE, NetherLavaRain.reclaim(3, 0, false, false));
+    void depositIsFiniteAndNeedsAirAnEnclosedFloorAndNoLavaNearby() {
+        assertTrue(NetherLavaRain.DROP_AMOUNT > 0 && NetherLavaRain.DROP_AMOUNT < 8, "flowing, never a source");
+        assertTrue(NetherLavaRain.SPACING_RADIUS > NetherLavaRain.DROP_RADIUS);
+        assertTrue(NetherLavaRain.mayDeposit(true, true, 0));
+        assertFalse(NetherLavaRain.mayDeposit(false, true, 0), "never writes over anything but air");
+        assertFalse(NetherLavaRain.mayDeposit(true, false, 0), "an open edge, hole or wet floor means no deposit");
+        assertFalse(NetherLavaRain.mayDeposit(true, true, 1), "any lava nearby means no deposit");
     }
 
     @Test
-    void flowingFluidsDropSpreadInItsBoxIsCleared() {
-        // Flowing Fluids keeps the drop's amount and spreads it: 3 in one block, or 1+1+1 across three.
-        assertEquals(NetherLavaRain.Reclaim.RECLAIM, NetherLavaRain.reclaim(3, 3, false, false));
-        assertEquals(NetherLavaRain.Reclaim.RECLAIM, NetherLavaRain.reclaim(3, 1, false, false));
-    }
-
-    @Test
-    void lavaThatCannotAllBeTheDropsOwnIsNeverCleared() {
-        assertEquals(NetherLavaRain.Reclaim.ABANDON, NetherLavaRain.reclaim(3, 4, false, false), "more than was placed");
-        assertEquals(NetherLavaRain.Reclaim.ABANDON, NetherLavaRain.reclaim(3, 3, true, false), "a source in the box");
-        assertEquals(NetherLavaRain.Reclaim.ABANDON, NetherLavaRain.reclaim(3, 2, false, true), "lava just outside the box");
-    }
-
-    @Test
-    void ledgerHandsBackOnlyDropsPastTheirLifetimeOldestFirst() {
-        var ledger = new NetherLavaRain.DropLedger<String, String>();
-        assertTrue(ledger.track("nether", "a", 0));
-        assertTrue(ledger.track("nether", "b", 50));
-        assertTrue(ledger.track("overworld", "c", 0));
-        assertEquals(List.of(), ledger.due("nether", 99, 100));
-        assertEquals(List.of("a"), ledger.due("nether", 100, 100).stream().map(d -> d.pos()).toList());
-        assertEquals(1, ledger.size("nether"));
-        assertEquals(List.of("b"), ledger.due("nether", 150, 100).stream().map(d -> d.pos()).toList());
-        assertEquals(0, ledger.size("nether"));
-        assertEquals(1, ledger.size("overworld"), "dimensions are tracked separately");
-    }
-
-    @Test
-    void ledgerKeepsAWaitingDropWithItsAgeAndHandsEverythingBackOnStop() {
-        var ledger = new NetherLavaRain.DropLedger<String, String>();
-        ledger.track("nether", "a", 0);
-        ledger.track("nether", "b", 10);
-        var due = ledger.due("nether", 200, 100);
-        assertEquals(2, due.size());
-        ledger.keep("nether", due.get(1));
-        ledger.keep("nether", due.get(0));
-        assertEquals(List.of("a", "b"), ledger.due("nether", 200, 100).stream().map(d -> d.pos()).toList());
-        ledger.track("nether", "c", 199);
-        assertEquals(List.of("c"), ledger.due("nether", 200, -1).stream().map(d -> d.pos()).toList(), "stop: every drop");
-    }
-
-    @Test
-    void fullLedgerPlacesNoMoreDrops() {
-        var ledger = new NetherLavaRain.DropLedger<String, Integer>();
-        for (int i = 0; i < NetherLavaRain.MAX_TRACKED_DROPS; i++) assertTrue(ledger.track("nether", i, i));
-        assertFalse(ledger.hasRoom("nether"));
-        assertFalse(ledger.track("nether", 99, 99));
-        assertTrue(ledger.hasRoom("overworld"));
+    void unrelatedLavaArrivingAfterADropIsGoneIsLeftAloneAndBlocksAnotherDeposit() {
+        // Review case: the first deposit is consumed by water or moved by another mod, then
+        // unrelated flowing lava arrives in its area. Nothing removes lava, so the only decision
+        // left is whether to deposit again, and lava of any origin nearby says no.
+        assertTrue(NetherLavaRain.mayDeposit(true, true, 0), "first deposit on a clear enclosed floor");
+        assertFalse(NetherLavaRain.mayDeposit(true, true, 1), "the puddle it left blocks a second one");
+        assertTrue(NetherLavaRain.mayDeposit(true, true, 0), "once it is gone the floor may take one again");
+        assertFalse(NetherLavaRain.mayDeposit(true, true, 2), "unrelated lava that arrived is not added to");
+        assertFalse(NetherLavaRain.mayDeposit(true, true, 3 * 3 * 11), "nor is a lava lake");
     }
 }
