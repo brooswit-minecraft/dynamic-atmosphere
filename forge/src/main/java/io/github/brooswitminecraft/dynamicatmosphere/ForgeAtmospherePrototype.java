@@ -79,6 +79,7 @@ final class ForgeAtmospherePrototype {
 
     private long serverTicks;
     private final PlayerWindSender playerWind = new PlayerWindSender();
+    private final EntityWindQa entityWindQa = new EntityWindQa();
     private long producerCycles;
     private long producerChecks;
     private long producerSamples;
@@ -361,16 +362,17 @@ final class ForgeAtmospherePrototype {
             return;
         }
         if (entity.isSpectator() || entity.isPassenger()) return;
-        var pos = entity.blockPosition();
-        var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
-        if (chunk == null) return;
-        var current = AtmosphereMomentum.current(chunk, AtmosphereMomentum.index(pos.getX(), pos.getY(), pos.getZ()));
-        if (current.lengthSqr() < 1.0e-8) return;
-        // Ease velocity along the current up to its local speed, preserving perpendicular motion.
-        double along = entity.getDeltaMovement().dot(current) / current.lengthSqr();
-        if (along >= 0.35) return;
-        entity.setDeltaMovement(entity.getDeltaMovement().add(current.scale(Math.min(0.012, 0.35 - along))));
-        entity.hasImpulse = true;
+        // Players never reach here: their push runs on their own client (PlayerWind) above.
+        var current = entityWindQa.currentAt(entity, level);
+        if (current == null) {
+            var pos = entity.blockPosition();
+            var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
+            current = chunk == null ? Vec3.ZERO
+                : AtmosphereMomentum.current(chunk, AtmosphereMomentum.index(pos.getX(), pos.getY(), pos.getZ()));
+        }
+        // Ease velocity along the current, preserving perpendicular motion, with limits by entity kind.
+        boolean pushed = current.lengthSqr() >= 1.0e-8 && EntityWindTargets.apply(entity, current, level.getGameTime());
+        entityWindQa.observe(entity, level, pushed);
     }
 
     void vaporRainCandidates(ServerLevel level, int x, int z, int minY, int height, java.util.BitSet target) {
@@ -636,6 +638,7 @@ final class ForgeAtmospherePrototype {
     }
 
     void onServerTick(ServerTickEvent.Post event) {
+        entityWindQa.tick();
         tick(event.getServer(), event.getServer().tickRateManager().runsNormally());
     }
 
@@ -896,7 +899,35 @@ final class ForgeAtmospherePrototype {
                             var player = context.getSource().getPlayerOrException();
                             return windFeedback(context.getSource(), playerWind.startMeasure(player,
                                 player.serverLevel(), IntegerArgumentType.getInteger(context, "ticks")));
-                        })))));
+                        })))
+                // QA tools for the non-player push: a steady in-memory crosswind seen only by
+                // non-player entities (never saved, never touches the simulated currents or the
+                // player push) and a timed per-entity displacement measurement.
+                .then(Commands.literal("entities")
+                    .then(Commands.literal("crosswind")
+                        .then(Commands.argument("x", DoubleArgumentType.doubleArg(-1, 1))
+                            .then(Commands.argument("z", DoubleArgumentType.doubleArg(-1, 1))
+                                .executes(context -> windFeedback(context.getSource(), entityWindQa.setCrosswind(
+                                    context.getSource().getLevel(), context.getSource().getPosition(),
+                                    DoubleArgumentType.getDouble(context, "x"), DoubleArgumentType.getDouble(context, "z"),
+                                    EntityWindQa.DEFAULT_CROSSWIND_RADIUS)))
+                                .then(Commands.argument("radius", DoubleArgumentType.doubleArg(4, 512))
+                                    .executes(context -> windFeedback(context.getSource(), entityWindQa.setCrosswind(
+                                        context.getSource().getLevel(), context.getSource().getPosition(),
+                                        DoubleArgumentType.getDouble(context, "x"), DoubleArgumentType.getDouble(context, "z"),
+                                        DoubleArgumentType.getDouble(context, "radius"))))))))
+                    .then(Commands.literal("clear")
+                        .executes(context -> windFeedback(context.getSource(), entityWindQa.clearCrosswind())))
+                    .then(Commands.literal("measure")
+                        .then(Commands.argument("ticks", IntegerArgumentType.integer(20, 1200))
+                            .executes(context -> windFeedback(context.getSource(), entityWindQa.startMeasure(
+                                context.getSource(), context.getSource().getLevel(),
+                                IntegerArgumentType.getInteger(context, "ticks"), EntityWindQa.DEFAULT_MEASURE_RADIUS)))
+                            .then(Commands.argument("radius", DoubleArgumentType.doubleArg(2, 128))
+                                .executes(context -> windFeedback(context.getSource(), entityWindQa.startMeasure(
+                                    context.getSource(), context.getSource().getLevel(),
+                                    IntegerArgumentType.getInteger(context, "ticks"),
+                                    DoubleArgumentType.getDouble(context, "radius"))))))))));
     }
 
     private static int windFeedback(CommandSourceStack source, String message) {
@@ -1048,6 +1079,7 @@ final class ForgeAtmospherePrototype {
                 + ", payloads=" + payloadsSent
                 + ", particles=" + particlesSent
                 + ", " + playerWind.status()
+                + ", " + entityWindQa.status()
                 + ". Server authoritative; no passive decay; six-neighbor spreading with air-space capacity."), false);
         return 1;
     }
