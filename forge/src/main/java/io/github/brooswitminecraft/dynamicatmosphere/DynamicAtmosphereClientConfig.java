@@ -61,6 +61,18 @@ public final class DynamicAtmosphereClientConfig {
     private static final IntOption NETHER_FOG_COLOR;
 
     private static final IntOption CELL_BUDGET;
+    /** Known lightmap-replacing mods. DarkAroundMe's id is listed both ways because its jar does not advertise it. */
+    public static final String DEFAULT_YIELD_TO_MODS = "darkaroundme,dark,darkness,true_darkness,truedarkness";
+
+    private static final BooleanOption PITCH_BLACK;
+    private static final BooleanOption PITCH_BLACK_FOG;
+    private static final StringOption PITCH_BLACK_YIELD_TO_MODS;
+    /** Built-in pitch-black darkness: light level 0 with no skylight renders black. Client only, applies live. */
+    public static boolean pitchBlackDarkness() { return PITCH_BLACK.get(); }
+    /** Opt-in: fades the fog/clear colour toward black while the camera itself stands in pitch darkness. */
+    public static boolean pitchBlackFog() { return PITCH_BLACK_FOG.get(); }
+    /** Comma-separated mod ids; when any is loaded, built-in darkness stays off so lightmap edits never stack. */
+    public static String pitchBlackYieldToMods() { return PITCH_BLACK_YIELD_TO_MODS.get(); }
     private static volatile Snapshot cached;
 
     static {
@@ -161,6 +173,23 @@ public final class DynamicAtmosphereClientConfig {
         NETHER_FOG_COLOR = integer(builder, "netherFogColor", 0x400000, 0x000000, 0xFFFFFF);
         builder.pop();
 
+        builder.push("darkness");
+        builder.comment("Built-in pitch-black darkness. Places with block light 0 and no skylight (sealed caves,",
+            "unlit Nether) render black instead of the vanilla grey floor. Torches, lanterns, lava and sunlight",
+            "keep their light, Night Vision and Conduit Power still brighten everything, and the End's always-bright",
+            "lightmap is untouched. Client-side only; server lighting and spawning are unchanged. Set false to",
+            "return to the vanilla lightmap; the change applies within a tick, no restart needed.");
+        PITCH_BLACK = bool(builder, "pitchBlack", true);
+        builder.comment("Optional. While the camera itself is in pitch darkness, fade the whole fog/clear colour toward",
+            "black so unrendered gaps and distant fog do not glow grey. Off by default: it follows the camera's",
+            "light, not what is being looked at, so lit landmarks inside the fog range (a distant lava lake seen",
+            "from an unlit Nether ledge) can fade into black. Only used while pitchBlack is active.");
+        PITCH_BLACK_FOG = bool(builder, "darkenFog", false);
+        builder.comment("Comma-separated mod ids. If any of these is loaded, built-in darkness stays off (a log line",
+            "says which) so two lightmap mods never stack. Remove an id here to force built-in darkness on.");
+        PITCH_BLACK_YIELD_TO_MODS = string(builder, "yieldToMods", DEFAULT_YIELD_TO_MODS);
+        builder.pop();
+
         builder.push("allocation");
         CELL_BUDGET = restartInteger(builder, "cellBudget", 200_000, 1, 2_000_000);
         builder.pop();
@@ -213,6 +242,10 @@ public final class DynamicAtmosphereClientConfig {
         return new BooleanOption(builder.define(name, fallback), fallback);
     }
 
+    private static StringOption string(ModConfigSpec.Builder builder, String name, String fallback) {
+        return new StringOption(builder.define(name, fallback), fallback);
+    }
+
     private static IntOption integer(ModConfigSpec.Builder builder, String name, int fallback, int min, int max) {
         return new IntOption(builder.defineInRange(name, fallback, min, max), fallback, min, max);
     }
@@ -234,6 +267,17 @@ public final class DynamicAtmosphereClientConfig {
         boolean get() {
             try {
                 Boolean configured = value.get();
+                return configured == null ? fallback : configured;
+            } catch (IllegalStateException ignored) {
+                return fallback;
+            }
+        }
+    }
+
+    private record StringOption(ModConfigSpec.ConfigValue<String> value, String fallback) {
+        String get() {
+            try {
+                String configured = value.get();
                 return configured == null ? fallback : configured;
             } catch (IllegalStateException ignored) {
                 return fallback;

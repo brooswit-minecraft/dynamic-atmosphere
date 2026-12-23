@@ -15,7 +15,7 @@ The presets give common terrain a low chance to emit and use higher chances for 
 | `loess` | Fine buff dust over dry earth and weathered masonry | 68 |
 | `red_ochre` | Rust-red mineral dust in badlands | 71 |
 | `chalk_dust` | Pale dust along exposed calcite and limestone-like deposits | 57 |
-| `cave_mist` | Cool blue-gray air in sheltered stone cavities | -8 |
+| `cave_mist` | Cool blue-gray air released by cave events such as breaking dripstone; caves no longer fill with it on their own (cave fog is vapor) | -8 |
 | `lush_spores` | Fern-green spores in lush cave pockets | 30 |
 | `amethyst_haze` | Lilac pockets inside exposed geodes | 24 |
 | `sculk_motes` | Deep teal haze around sculk growth | -42 |
@@ -66,8 +66,6 @@ The base heights above apply in the middle temperature band. The supplied materi
 | `badlands_strata` | red sand, red sandstone, cut red sandstone, chiseled red sandstone, smooth red sandstone, terracotta, white terracotta, orange terracotta, magenta terracotta, light blue terracotta, yellow terracotta, lime terracotta, pink terracotta, gray terracotta, light gray terracotta, cyan terracotta, purple terracotta, blue terracotta, brown terracotta, green terracotta, red terracotta, black terracotta | `red_ochre` | 1.7% | 12 |
 | `sandstone_bluffs` | sandstone, smooth sandstone, cut sandstone, chiseled sandstone, sandstone stairs, sandstone slab, sandstone wall | `loess` | 2.3% | 12 |
 | `calcite_bluffs` | calcite, diorite, polished diorite, bone block | `chalk_dust` | 2.6% | 12 |
-| `deep_rock` | stone, granite, andesite, deepslate, cobbled deepslate, tuff, gravel | `cave_mist` | 0.25% | 10 |
-| `dripstone` | dripstone block, pointed dripstone | `cave_mist` | 5.5% | 16 |
 | `lush_caves` | moss block, moss carpet, azalea, azalea leaves, hanging roots, small dripleaf, big dripleaf, big dripleaf stem, cave vines, cave vines plant | `lush_spores` | 3.7% | 12 |
 | `spore_blossoms` | spore blossom | `lush_spores` | 90% | 36 |
 | `geodes` | amethyst block, budding amethyst, small amethyst bud, medium amethyst bud, large amethyst bud, amethyst cluster | `amethyst_haze` | 8.5% | 16 |
@@ -116,6 +114,7 @@ The full preset directory also contains sand dust, ocean and marsh mist, frost m
 | `saltpan_haze` | sand, sandstone | `above_air` · biome=#minecraft:is_badlands |
 | `canyon_grit` | terracotta, red_sandstone, orange_terracotta, red_terracotta | `below_air` |
 | `cave_breath` | stone, deepslate, tuff, andesite | `cave_mouth` |
+| `vapor` (`cave_water_vapor`) | water | `cave_interior` · dimension=minecraft:overworld · max_fullness=0.35 |
 | `drip_spray` | pointed_dripstone | `below_air` |
 | `crystal_bloom` | amethyst_cluster, large_amethyst_bud | `adjacent_air` |
 | `drowned_silt` | mossy_stone_bricks, chiseled_stone_bricks, gravel, suspicious_gravel, suspicious_sand | `adjacent_water` |
@@ -128,7 +127,7 @@ The full preset directory also contains sand dust, ocean and marsh mist, frost m
 | `gateway_afterglow` | end_gateway, end_portal | `adjacent_air` |
 | `chorus_musk` | chorus_flower, chorus_plant | `adjacent_air` |
 
-`below_air` emits underneath an overhang. `adjacent_water` chooses a neighboring water-bearing position, including flowing water. `cave_mouth` chooses sheltered air connected horizontally to sky-visible air within four blocks. The optional `nearby_fluid` filter accepts `water` or `lava` and checks the six faces of the source. These searches stay inside the generated chunk.
+`below_air` emits underneath an overhang. `adjacent_water` chooses a neighboring water-bearing position, including flowing water. `cave_mouth` chooses sheltered air connected horizontally to sky-visible air within four blocks. The optional `nearby_fluid` filter accepts `water` or `lava` and checks the six faces of the source. These searches stay inside the generated chunk. The optional `max_fullness` skips a roll when the destination cell of that material is already at least that full, so large sources such as underground lakes stop seeding at a set density instead of overfilling.
 
 | Gameplay rule family | New interactions |
 |---|---|
@@ -203,9 +202,15 @@ The separate `block_to_atmosphere/moving_water.json` rule rolls a 0.5% chance pe
 
 ## Cave visibility
 
-Ordinary rock and dripstone seed cave mist with `placement: "cave_interior"`. A successful roll follows an exposed face up to eight additional blocks into connected air in the same chunk. The destination must be at least eight blocks below the column’s ocean floor height. Ordinary rock rolls at 9.5% for 240 units, and dripstone rolls at 14% for 200. This also covers caves inside mountains above Y 40.
+Cave fog is ordinary vapor, so it uses the same cells, sync, rendering, drift and condensation as vapor everywhere else. Only damp caves get it; a dry cave stays clear.
 
-Loaded Overworld chunks, including older chunks, can gradually accumulate mist through the two `sampled_cave` block-source presets for air and cave air. Each samples one underground position per scheduled check (80 ticks by default, subject to the shared scheduler budget). A matching cell below 25% mist fullness receives 180 units. Change the amount, interval or chance in the datapack to tune replenishment.
+`worldgen_block_to_atmosphere/cave_water_vapor.json` seeds vapor from cave water with `placement: "cave_interior"`. A successful roll (25%, 48 units) follows an exposed water face up to eight additional blocks into connected air in the same chunk. The destination must be at least eight blocks below the column’s ocean floor height, and the roll is skipped once that cell is 35% full. This covers aquifers, cave pools, lush caves and dripstone caves with water.
+
+Loaded Overworld chunks, including older chunks, keep damp caves topped up through `block_to_atmosphere/cave_water_vapor.json`. It samples one underground position per scheduled check (20 ticks, subject to the shared scheduler budget). When that position is water and its cell is below 25% vapor fullness, the cell receives 48 vapor units. The water itself is not drained. Vapor that later condenses returns to the cave as water.
+
+Vapor that reaches the top of an enclosed cave pools at the ceiling, because it can only rise into air. A vapor cell whose top is at least eight blocks below the surface of its column never starts local rain or lightning, so cave fog stays fog. The vapor's own condensation still forms water in the cave.
+
+Existing worlds keep whatever cave mist they already stored; newly generated and newly sampled caves follow these rules. Cave mist is still released by its event sources (breaking dripstone, cave spider deaths).
 
 ## Feeding cloud banks from surface blocks
 

@@ -49,6 +49,45 @@ jobs:
           path: forge/build/libs/*.jar
           if-no-files-found: error
 
+  # Dry run of the two release.yml steps that can stop a release before it publishes. This job has
+  # read-only contents access and no publishing token, so it cannot tag, release or upload.
+  release-check:
+    if: github.event_name == 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      # Full history and tags: the plan covers fragments added since the last release tag.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Plan the release this change would produce on main
+        run: |
+          python3 scripts/next_version.py
+          if [ -f release-version.txt ]; then
+            python3 scripts/changelog.py validate --changelog release-changelog.md --version-file release-version.txt
+            { echo "Merging this to main would release:"; echo; cat release-notes.md; } | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Download mod jar
+        uses: actions/download-artifact@v4
+        with:
+          name: dynamic-atmosphere
+          path: artifact
+
+      - name: Release startup check with every required mod, and without Flowing Fluids
+        run: |
+          jar=$(ls artifact/dynamicatmosphere-*.jar | grep -v -- '-sources' | head -n1)
+          sha256sum "$jar"
+          python3 scripts/smoke-server.py "$jar" --verify-smoke
+
   # Isolated production-jar boots for the required Layered Blocks dependency: boots with only the
   # built jar plus its required mods (Flowing Fluids, Layered Blocks), checks the layered-dirt
   # states Dust writes, then boots without Layered Blocks and requires NeoForge's
@@ -77,9 +116,3 @@ jobs:
           echo "Booting $jar"
           sha256sum "$jar"
           python3 scripts/boot-layered-blocks.py "$jar"
-
-      # The same boot the release runs before publishing, so a PR shows it still passes.
-      - name: Release startup check with every required mod
-        run: |
-          jar=$(ls artifact/dynamicatmosphere-*.jar | grep -v -- '-sources' | head -n1)
-          python3 scripts/smoke-server.py "$jar" --verify-smoke

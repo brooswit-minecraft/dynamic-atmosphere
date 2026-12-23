@@ -1,8 +1,14 @@
-"""CI-only production-jar boot check with every required mod installed.
+"""CI-only production-jar boot checks with the required Flowing Fluids and Layered Blocks mods.
 
-Flowing Fluids and Layered Blocks (mod ID ``layeredslopes``) are both required dependencies, so
-NeoForge refuses to start without either one; the check boots once with both pinned jars. The
-Layered Blocks pin is read from gradle.properties so the release check uses the jar the build used.
+1. Boots a clean dedicated server with the jar, the pinned Flowing Fluids and the pinned Layered
+   Blocks (mod ID ``layeredslopes``; its pin is read from gradle.properties so the release check
+   uses the jar the build used). It must reach ready, and with ``--verify-smoke`` a real fire must
+   produce Smoke.
+2. Removes Flowing Fluids and boots the same server again. NeoForge must refuse to start and name
+   ``flowing_fluids`` as the missing dependency; any other failure fails the check. The Layered
+   Blocks missing-dependency boot lives in scripts/boot-layered-blocks.py.
+
+Usage: python3 scripts/smoke-server.py <dynamicatmosphere jar> [--verify-smoke]
 """
 import hashlib
 import os
@@ -23,6 +29,7 @@ FLOWING_FLUIDS_URL = "https://cdn.modrinth.com/data/s1I3BT95/versions/k37oVEnG/f
 FLOWING_FLUIDS_SHA512 = (
     "c903f5a9d67e860ef641869e54fe6d6a6ee0ae5285e754ac465160e63b15512453d374ead3d288fa9bb67c9050a6d6b8f2db7c1b7bc06e398a9a3969e9409c29"
 )
+FORMATTING = re.compile("\u00a7.|\x1b\\[[0-9;]*m")
 
 
 def pinned(url, sha512):
@@ -41,7 +48,19 @@ def layered_blocks_pin(repo_root):
     return properties["layeredslopes_version"], properties["layeredslopes_sha512"]
 
 
-def boot(root, verify_smoke=False):
+def is_ready(line):
+    return 'Done (' in line and 'For help, type "help"' in line
+
+
+def missing_dependency_error(log, mod):
+    """The line where NeoForge says Dynamic Atmosphere needs mod, if it also says mod is absent."""
+    text = [FORMATTING.sub("", line).strip() for line in log]
+    required = [line for line in text if re.search(rf"\bdynamicatmosphere requires {re.escape(mod)}\b", line)]
+    absent = any(re.search(rf"\b{re.escape(mod)} is not installed\b", line) for line in text)
+    return required[0] if required and absent else None
+
+
+def start_server(root):
     process = subprocess.Popen(
         ["bash", "run.sh", "nogui"], cwd=root, stdin=subprocess.PIPE,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True,
@@ -55,13 +74,28 @@ def boot(root, verify_smoke=False):
         lines.put(None)
 
     threading.Thread(target=read_output, daemon=True).start()
+    return process, lines
+
+
+def stop_server(process):
+    if process.poll() is None:
+        os.killpg(process.pid, signal.SIGTERM)
+        try:
+            process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            os.killpg(process.pid, signal.SIGKILL)
+            process.wait()
+
+
+def boot(root, verify_smoke=False):
+    process, lines = start_server(root)
     try:
         deadline = time.monotonic() + 180
         while True:
             line = lines.get(timeout=max(0.01, deadline - time.monotonic()))
             if line is None:
                 raise RuntimeError("Server exited before reaching ready")
-            if 'Done (' in line and 'For help, type "help"' in line:
+            if is_ready(line):
                 break
         if verify_smoke:
             process.stdin.write(
@@ -95,13 +129,32 @@ def boot(root, verify_smoke=False):
         if process.wait(timeout=45) != 0:
             raise RuntimeError("Server did not shut down cleanly")
     finally:
-        if process.poll() is None:
-            os.killpg(process.pid, signal.SIGTERM)
+        stop_server(process)
+
+
+def boot_refuses_without(root, mod):
+    """Boots once and requires NeoForge to stop by itself over the missing required mod."""
+    process, lines = start_server(root)
+    log = []
+    try:
+        deadline = time.monotonic() + 180
+        while True:
             try:
-                process.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                os.killpg(process.pid, signal.SIGKILL)
-                process.wait()
+                line = lines.get(timeout=max(0.01, deadline - time.monotonic()))
+            except queue.Empty:
+                raise RuntimeError(f"Server neither started nor stopped without {mod}") from None
+            if line is None:
+                break
+            log.append(line)
+            if is_ready(line):
+                raise RuntimeError(f"Server started without its required dependency {mod}")
+        process.wait(timeout=45)
+    finally:
+        stop_server(process)
+    error = missing_dependency_error(log, mod)
+    if error is None:
+        raise RuntimeError(f"Server stopped, but not with a missing-dependency error naming {mod}")
+    print(f"Refused to start without {mod}: {error}", flush=True)
 
 
 if __name__ == "__main__":
@@ -122,7 +175,8 @@ if __name__ == "__main__":
         )
         (root / "mods").mkdir(exist_ok=True)
         shutil.copy2(jar, root / "mods" / jar.name)
-        (root / "mods" / "flowing_fluids.jar").write_bytes(pinned(FLOWING_FLUIDS_URL, FLOWING_FLUIDS_SHA512))
+        fluid = root / "mods" / "flowing_fluids.jar"
+        fluid.write_bytes(pinned(FLOWING_FLUIDS_URL, FLOWING_FLUIDS_SHA512))
         version, sha512 = layered_blocks_pin(Path(__file__).resolve().parent.parent)
         (root / "mods" / f"layeredslopes-{version}.jar").write_bytes(pinned(
             f"https://github.com/brooswit-minecraft/layered-blocks/releases/download/v{version}/layeredslopes-{version}.jar",
@@ -130,4 +184,7 @@ if __name__ == "__main__":
         ))
         print(f"Booting with Flowing Fluids 1.0.6 and Layered Blocks {version}", flush=True)
         boot(root, verify_smoke="--verify-smoke" in sys.argv)
-        print("Production-jar startup check with every required mod passed", flush=True)
+        fluid.unlink()
+        print("Booting without Flowing Fluids, which must be refused", flush=True)
+        boot_refuses_without(root, "flowing_fluids")
+        print("Production-jar startup checks passed with every required mod, and refused without Flowing Fluids", flush=True)

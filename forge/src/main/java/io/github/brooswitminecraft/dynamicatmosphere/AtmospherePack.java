@@ -61,7 +61,7 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
     enum NearbyFluid { WATER, LAVA }
     record WorldgenRule(String material, List<ResourceLocation> blocks, int amount, double chance,
                         SeedPlacement placement, ResourceLocation dimension, net.minecraft.tags.TagKey<net.minecraft.world.level.biome.Biome> biomeTag,
-                        int minY, int maxY, NearbyFluid nearbyFluid) {
+                        int minY, int maxY, NearbyFluid nearbyFluid, double maxFullness) {
         static WorldgenRule parse(JsonObject json) {
             var blocks = new LinkedHashSet<ResourceLocation>();
             if (json.has("block")) blocks.add(ResourceLocation.parse(GsonHelper.getAsString(json,"block")));
@@ -82,7 +82,8 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
                 decimal(json,"chance_per_check",1,0,1), SeedPlacement.valueOf(
                     GsonHelper.getAsString(json,"placement","above_air").toUpperCase(Locale.ROOT)),
                 json.has("dimension") ? ResourceLocation.parse(GsonHelper.getAsString(json,"dimension")) : null, biomeTag, min, max, json.has("nearby_fluid")
-                    ? NearbyFluid.valueOf(GsonHelper.getAsString(json, "nearby_fluid").toUpperCase(Locale.ROOT)) : null);
+                    ? NearbyFluid.valueOf(GsonHelper.getAsString(json, "nearby_fluid").toUpperCase(Locale.ROOT)) : null,
+                decimal(json,"max_fullness",Double.MAX_VALUE,0,Double.MAX_VALUE));
         }
     }
     record Snapshot(Map<String, Material> materials, List<Rule> rules, Map<ResourceLocation, NaturalSpawnRule> spawns,

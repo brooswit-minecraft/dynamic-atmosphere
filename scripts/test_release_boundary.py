@@ -42,6 +42,13 @@ class ReleaseBoundaryTest(unittest.TestCase):
                         names.index("name: Build and test"),
                         "the dependency check must stop a release before anything is built or published")
 
+    def test_pull_request_checks_cannot_publish(self):
+        ci = (Path(__file__).parents[1] / ".github/workflows/ci.yml").read_text()
+        self.assertEqual(re.findall(r"^ *permissions:.*\n((?: +\S.*\n)+)", ci, flags=re.MULTILINE),
+                         ["  contents: read\n"])
+        for forbidden in ("secrets.", "secrets:", "github.token", "gh release", "rinth"):
+            self.assertNotIn(forbidden, ci)
+
 
 if __name__ == "__main__":
     unittest.main()
