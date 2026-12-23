@@ -33,7 +33,6 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
-import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
@@ -211,8 +210,6 @@ final class ForgeAtmospherePrototype {
     /** MINECRAFT-435: same resumable-across-ticks shape as {@link #portalScanProgress}, for glowstone. */
     private final Map<ChunkKey, Integer> glowstoneScanCursor = new HashMap<>();
     private final NetherLavaRain.Budget<ResourceKey<Level>> lavaRainBudget = new NetherLavaRain.Budget<>();
-    /** Lava rain drops still in the world, so each can be cleared once its lifetime is over. */
-    private final NetherLavaRain.DropLedger<ResourceKey<Level>, BlockPos> lavaDrops = new NetherLavaRain.DropLedger<>();
     /** MINECRAFT-435: same resumable-across-ticks shape as {@link #portalScanProgress}, for fire/smoke. */
 
     /**
@@ -658,12 +655,6 @@ final class ForgeAtmospherePrototype {
     void onServerTick(ServerTickEvent.Post event) {
         entityWindQa.tick();
         tick(event.getServer(), event.getServer().tickRateManager().runsNormally());
-        if (event.getServer().tickRateManager().runsNormally()) reclaimLavaDrops(event.getServer(), false);
-    }
-
-    /** Clears every tracked lava rain drop before the worlds are saved, so none outlives the server. */
-    void onServerStopping(ServerStoppingEvent event) {
-        reclaimLavaDrops(event.getServer(), true);
     }
 
     /**
@@ -857,7 +848,6 @@ final class ForgeAtmospherePrototype {
         portalScanProgress.clear();
         glowstoneScanCursor.clear();
         lavaRainBudget.clear();
-        lavaDrops.clear();
 
         obsidianPortalEmissionQueue.clear();
         materialHookProgress.values().forEach(Map::clear);
@@ -1542,7 +1532,9 @@ final class ForgeAtmospherePrototype {
      * at least {@link NetherLavaRain#MIN_DROP} blocks down catches it; walls, ledges, fluid and long
      * drops stop the shower. Every shower spends fog and shows falling lava to nearby players. A
      * rarer, per-dimension-budgeted shower also writes one flowing (never source) lava block into
-     * the air on the floor, which vanilla dries on its next fluid tick; a fluid mod that keeps it gets it cleared after its tracked lifetime (see {@link #reclaimLavaDrops}). No other block is ever replaced.
+     * the air on the floor, under the bounded finite policy of {@link NetherLavaRain#mayDeposit}:
+     * vanilla dries it on its next fluid tick, Flowing Fluids keeps it as a small finite puddle.
+     * Nothing ever removes lava, and no block other than air is ever written.
      */
     private boolean rainNetherFog(
         ServerLevel level,
@@ -1588,22 +1580,19 @@ final class ForgeAtmospherePrototype {
                 if (!level.hasChunkAt(landing.offset(dx, 0, dz))) return false;
             }
         }
-        if (!level.getBlockState(landing).isAir() || !lavaDrops.hasRoom(level.dimension())
-            || !lavaDropContained(level, landing)) return false;
+        boolean air = level.getBlockState(landing).isAir();
+        if (!NetherLavaRain.mayDeposit(air, air && lavaDepositContained(level, landing),
+            air ? lavaWithinSpacing(level, landing) : 0)) return false;
         if (!lavaRainBudget.tryTake(level.dimension(), serverTicks, config.maxLavaDepositsPerMinute())) return false;
-        if (!level.setBlockAndUpdate(landing, net.minecraft.world.level.material.Fluids.FLOWING_LAVA
-            .getFlowing(NetherLavaRain.DROP_AMOUNT, false).createLegacyBlock())) return false;
-        lavaDrops.track(level.dimension(), landing.immutable(), serverTicks);
-        return true;
+        return level.setBlockAndUpdate(landing, net.minecraft.world.level.material.Fluids.FLOWING_LAVA
+            .getFlowing(NetherLavaRain.DROP_AMOUNT, false).createLegacyBlock());
     }
 
     /**
-     * A drop goes only where whatever it becomes stays in its own box: every block of the box at
-     * the landing's height is either air on a sturdy, dry floor or a solid, dry block (a wall), and
-     * no lava at all is within {@link NetherLavaRain#CLEAR_RADIUS}. Flowing Fluids keeps a drop's
-     * lava and spreads it, so this is what lets the clean-up later tell the drop's lava from any other.
+     * Every block of the deposit's area at the landing's height is either air on a sturdy, dry floor
+     * or a solid, dry block (a wall), so the finite lava it becomes stays on that floor.
      */
-    private static boolean lavaDropContained(ServerLevel level, BlockPos landing) {
+    private static boolean lavaDepositContained(ServerLevel level, BlockPos landing) {
         BlockPos.MutableBlockPos probe = new BlockPos.MutableBlockPos();
         int r = NetherLavaRain.DROP_RADIUS;
         for (int dx = -r; dx <= r; dx++) {
@@ -1617,89 +1606,22 @@ final class ForgeAtmospherePrototype {
                 if (!floor.getFluidState().isEmpty() || !floor.isFaceSturdy(level, probe, Direction.UP)) return false;
             }
         }
-        return lavaNear(level, landing).total() == 0;
-    }
-
-    /** Lava amount (8 per source) inside a drop's box and whether any lava stands in the ring just outside it. */
-    private record DropLava(int total, boolean source, boolean ring) { }
-
-    private static DropLava lavaNear(ServerLevel level, BlockPos landing) {
-        BlockPos.MutableBlockPos probe = new BlockPos.MutableBlockPos();
-        int inner = NetherLavaRain.DROP_RADIUS, outer = NetherLavaRain.CLEAR_RADIUS;
-        int total = 0;
-        boolean source = false, ring = false;
-        for (int dx = -outer; dx <= outer; dx++) {
-            for (int dz = -outer; dz <= outer; dz++) {
-                boolean inBox = Math.abs(dx) <= inner && Math.abs(dz) <= inner;
-                for (int dy = -1; dy <= 1; dy++) {
-                    probe.set(landing.getX() + dx, landing.getY() + dy, landing.getZ() + dz);
-                    var fluid = level.getFluidState(probe);
-                    if (!fluid.is(FluidTags.LAVA)) continue;
-                    if (!inBox) ring = true;
-                    else {
-                        total += fluid.getAmount();
-                        source |= fluid.isSource();
-                    }
-                }
-            }
-        }
-        return new DropLava(total, source, ring);
-    }
-
-    /**
-     * Clears tracked lava rain drops whose lifetime is over ({@code all}: every one, when the server
-     * stops). Under Flowing Fluids a drop keeps its lava and spreads it within its box; that lava is
-     * removed only when it can all be the drop's own (see {@link NetherLavaRain#reclaim}). Other lava
-     * is never touched: a drop that met any is just forgotten. A drop whose area is not loaded waits.
-     */
-    private void reclaimLavaDrops(MinecraftServer server, boolean all) {
-        int lifetime = all ? -1 : tuning().netherFog().lavaDropLifetimeTicks();
-        for (var dimension : lavaDrops.keys()) {
-            ServerLevel level = server.getLevel(dimension);
-            var due = lavaDrops.due(dimension, serverTicks, lifetime);
-            if (level == null) continue;
-            var waiting = new ArrayList<NetherLavaRain.DropLedger.Drop<BlockPos>>();
-            for (var drop : due) {
-                BlockPos landing = drop.pos();
-                if (!lavaDropAreaLoaded(level, landing)) {
-                    waiting.add(drop);
-                    continue;
-                }
-                var lava = lavaNear(level, landing);
-                if (NetherLavaRain.reclaim(NetherLavaRain.DROP_AMOUNT, lava.total(), lava.source(), lava.ring())
-                    != NetherLavaRain.Reclaim.RECLAIM) continue;
-                clearDropLava(level, landing);
-            }
-            for (int i = waiting.size() - 1; i >= 0; i--) lavaDrops.keep(dimension, waiting.get(i));
-        }
-    }
-
-    private static boolean lavaDropAreaLoaded(ServerLevel level, BlockPos landing) {
-        for (int dx = -16; dx <= 16; dx += 16) {
-            for (int dz = -16; dz <= 16; dz += 16) {
-                if (!level.hasChunkAt(landing.offset(dx, 0, dz))) return false;
-            }
-        }
         return true;
     }
 
-    private static void clearDropLava(ServerLevel level, BlockPos landing) {
+    /** Blocks holding lava of any origin within {@link NetherLavaRain#SPACING_RADIUS}, one block up or down. */
+    private static int lavaWithinSpacing(ServerLevel level, BlockPos landing) {
         BlockPos.MutableBlockPos probe = new BlockPos.MutableBlockPos();
-        int r = NetherLavaRain.DROP_RADIUS;
+        int r = NetherLavaRain.SPACING_RADIUS, found = 0;
         for (int dx = -r; dx <= r; dx++) {
             for (int dz = -r; dz <= r; dz++) {
                 for (int dy = -1; dy <= 1; dy++) {
-                    probe.set(landing.getX() + dx, landing.getY() + dy, landing.getZ() + dz);
-                    var fluid = level.getFluidState(probe);
-                    if (!fluid.is(FluidTags.LAVA) || fluid.isSource()) continue;
-                    if (level.getBlockState(probe).getBlock() instanceof LiquidBlock) {
-                        level.setBlockAndUpdate(probe, Blocks.AIR.defaultBlockState());
-                        level.sendParticles(ParticleTypes.SMOKE, probe.getX() + 0.5, probe.getY() + 0.3,
-                            probe.getZ() + 0.5, 2, 0.2, 0.05, 0.2, 0);
-                    }
+                    if (level.getFluidState(probe.set(landing.getX() + dx, landing.getY() + dy, landing.getZ() + dz))
+                        .is(FluidTags.LAVA)) found++;
                 }
             }
         }
+        return found;
     }
 
     /**
