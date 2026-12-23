@@ -22,7 +22,6 @@ import java.util.List;
  */
 final class NetherRainQa {
     static final int DEFAULT_TICKS = 200;
-    static final int BOX = 2;
     static final int MAX_LINES = 16;
     static final int MAX_WATCHES = 4;
 
@@ -54,7 +53,7 @@ final class NetherRainQa {
         var watch = new Watch(source, level, pos, level.getGameTime(), ticks);
         watch.lastBlock = describe(level.getBlockState(pos));
         watch.lastLava = lavaAround(level, pos);
-        String first = "t+0 " + watch.lastBlock + ", lava in 5x5x5 box=" + watch.lastLava;
+        String first = "t+0 " + watch.lastBlock + ", lava in drop box=" + watch.lastLava;
         watch.lines.add(first);
         watches.add(watch);
         return first;
@@ -114,13 +113,14 @@ final class NetherRainQa {
         return BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
     }
 
-    /** Total lava fluid amount (8 per source) in the 5x5x5 box centred on {@code pos}. */
+    /** Total lava fluid amount (8 per source) in the drop's own box: 9x9 wide, one block above and below. */
     static int lavaAround(ServerLevel level, BlockPos pos) {
         int total = 0;
+        int r = NetherLavaRain.DROP_RADIUS;
         BlockPos.MutableBlockPos probe = new BlockPos.MutableBlockPos();
-        for (int dx = -BOX; dx <= BOX; dx++)
-            for (int dy = -BOX; dy <= BOX; dy++)
-                for (int dz = -BOX; dz <= BOX; dz++) {
+        for (int dx = -r; dx <= r; dx++)
+            for (int dy = -1; dy <= 1; dy++)
+                for (int dz = -r; dz <= r; dz++) {
                     probe.set(pos.getX() + dx, pos.getY() + dy, pos.getZ() + dz);
                     if (!level.hasChunkAt(probe)) continue;
                     FluidState fluid = level.getFluidState(probe);
