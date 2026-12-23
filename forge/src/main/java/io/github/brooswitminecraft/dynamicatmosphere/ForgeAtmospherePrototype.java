@@ -399,6 +399,20 @@ final class ForgeAtmospherePrototype {
         return capacity > 0 ? (double)cell.amount()/capacity : 0;
     }
 
+    record PackCell(int amount, int capacity) { }
+
+    /** Current amount and capacity of {@code material}'s cell at {@code pos}; capacity 0 when unavailable. */
+    PackCell packCell(ServerLevel level, BlockPos pos, String material) {
+        if (!material.equals("dynamicatmosphere:vapor") && !material.equals("dynamicatmosphere:smoke"))
+            return materialState(level, AtmosphereMaterial.fromId(material), pos)
+                .map(state -> new PackCell(state.amount(), state.capacity())).orElse(new PackCell(0, 0));
+        var key = cellKey(level,pos);
+        boolean smoke = material.equals("dynamicatmosphere:smoke");
+        var cell = (smoke ? smokeGrid : grid).get(key);
+        int capacity = smoke ? smokeCapacityAt(level,key) : capacityAt(level,key);
+        return new PackCell(cell == null ? 0 : cell.amount(), Math.max(0, capacity));
+    }
+
     boolean emitPack(ServerLevel level, BlockPos pos, String material, int amount) {
         return switch (material) {
             case "dynamicatmosphere:vapor" -> emitVapor(level,pos,amount);
