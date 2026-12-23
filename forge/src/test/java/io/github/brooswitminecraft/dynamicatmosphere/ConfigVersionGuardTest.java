@@ -173,7 +173,7 @@ class ConfigVersionGuardTest {
     }
 
     private static void writeCompleteServerFile(Path file, boolean withMarker) {
-        try (CommentedFileConfig config = CommentedFileConfig.of(file)) {
+        try (CommentedFileConfig config = CommentedFileConfig.builder(file).sync().build()) {
             DynamicAtmosphereServerConfig.SPEC.correct(config);
             if (withMarker) config.set("configVersion", CURRENT);
             config.save();
@@ -181,7 +181,7 @@ class ConfigVersionGuardTest {
     }
 
     private static void editServerFile(Path file, double gravelChance, int syncInterval) {
-        try (CommentedFileConfig config = CommentedFileConfig.of(file)) {
+        try (CommentedFileConfig config = CommentedFileConfig.builder(file).sync().build()) {
             config.load();
             config.set("dust.gravelChance", gravelChance);
             config.set("runtime.syncIntervalTicks", syncInterval);
@@ -191,7 +191,7 @@ class ConfigVersionGuardTest {
 
     /** What NeoForge's ConfigTracker.loadConfig does on load: correct an incorrect file and write it back. */
     private static void neoForgeLoad(Path file) {
-        try (CommentedFileConfig config = CommentedFileConfig.of(file)) {
+        try (CommentedFileConfig config = CommentedFileConfig.builder(file).sync().build()) {
             config.load();
             if (!DynamicAtmosphereServerConfig.SPEC.isCorrect(config)) {
                 DynamicAtmosphereServerConfig.SPEC.correct(config);
@@ -209,7 +209,7 @@ class ConfigVersionGuardTest {
     }
 
     private static Object readKey(Path file, String key) {
-        try (CommentedFileConfig config = CommentedFileConfig.of(file)) {
+        try (CommentedFileConfig config = CommentedFileConfig.builder(file).sync().build()) {
             config.load();
             return config.get(key);
         }

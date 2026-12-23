@@ -165,7 +165,9 @@ public final class ConfigVersionGuard {
     }
 
     private static void migrateServerFile(Path file, int storedVersion, int currentVersion) {
-        try (CommentedFileConfig config = CommentedFileConfig.of(file)) {
+        // sync(): night-config's default save() is asynchronous and debounced, and close() does not
+        // flush it, so NeoForge could load the file before the migrated values were written.
+        try (CommentedFileConfig config = CommentedFileConfig.builder(file).sync().build()) {
             config.load();
             config.set(LEGACY_MARKER, storedVersion);
             DynamicAtmosphereServerConfig.migrateServerTuning(config);

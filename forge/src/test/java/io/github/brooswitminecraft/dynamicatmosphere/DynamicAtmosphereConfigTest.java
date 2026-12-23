@@ -259,7 +259,7 @@ class DynamicAtmosphereConfigTest {
             // correct() must run, exactly like a real load.
             java.nio.file.Files.writeString(file, "");
 
-            try (var config = com.electronwill.nightconfig.core.file.CommentedFileConfig.of(file)) {
+            try (var config = com.electronwill.nightconfig.core.file.CommentedFileConfig.builder(file).sync().build()) {
                 config.load();
                 assertFalse(DynamicAtmosphereServerConfig.SPEC.isCorrect(config),
                     "sanity: an empty file must be missing defined keys");
