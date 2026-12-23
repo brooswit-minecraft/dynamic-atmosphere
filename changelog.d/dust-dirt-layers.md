@@ -5,4 +5,4 @@ bump: minor
 
 ### Added
 - Layered Blocks 0.7.0 or newer (mod ID `layeredslopes`) is now a required dependency on both server and client. Without it NeoForge refuses to start and names the missing mod.
-- Releases now refuse to publish to Modrinth unless every required mod dependency has a Modrinth project, so a Modrinth install can't leave out a jar NeoForge needs. Layered Blocks needs the `LAYERED_BLOCKS_MODRINTH_PROJECT_ID` repository variable until it is published there.
+- Releases are published only as GitHub releases, which continue automatically on each release merge to `main`. Modrinth publishing is turned off and Dynamic Atmosphere is no longer listed there. Each release now attaches the jar's `.sha512` checksum, checks both files back from GitHub, and its notes explain how to install the mod and its two required mods by hand.
