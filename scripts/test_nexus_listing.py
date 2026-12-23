@@ -37,6 +37,8 @@ class NexusListingTest(unittest.TestCase):
 
     def test_own_page_is_blank_or_a_mod_number(self):
         self.assertRegex(self.settings["nexus_mod_id"], r"^([1-9][0-9]*)?$")
+        # A file ID without its page, or the page without its file, is a half-finished edit.
+        self.assertEqual(bool(self.settings["nexus_mod_id"]), bool(self.settings["nexus_file_id"]))
 
     def test_requirements_are_the_jars_own(self):
         self.assertEqual({mod: version for mod, (version, _) in self.rows.items()}, required_mods())
@@ -52,9 +54,10 @@ class NexusListingTest(unittest.TestCase):
             url = link.split(": ", 1)[1]
             self.assertRegex(self.description, rf"\[url={re.escape(url)}\][^\[]+\[/url\] {re.escape(version)} or newer", mod)
 
-    def test_no_workflow_touches_nexus(self):
-        for workflow in (ROOT / ".github/workflows").glob("*.y*ml"):
-            self.assertNotIn("nexus", workflow.read_text(encoding="utf-8").lower(), workflow.name)
+    def test_only_the_publish_workflow_can_read_the_nexus_key(self):
+        readers = {workflow.name for workflow in (ROOT / ".github/workflows").glob("*.y*ml")
+                   if "NEXUSMODS_API_KEY" in workflow.read_text(encoding="utf-8")}
+        self.assertEqual(readers, {"nexus-publish.yml"})
 
 
 if __name__ == "__main__":

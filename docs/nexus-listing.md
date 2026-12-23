@@ -2,7 +2,8 @@
 
 Text to paste when the account's owner creates the page by hand. Follow
 [nexus-release-checklist.md](nexus-release-checklist.md) for the order, the terms, the AI tags and the checks.
-This mod has no Nexus page yet, and nothing in this repository sends anything to Nexus.
+This mod has no Nexus page yet. New files can be sent there by a
+workflow that is off, see [publishing-setup.md](publishing-setup.md). It never changes the page's text.
 
 `scripts/test_nexus_listing.py` fails if the requirements below stop matching the mod's own metadata.
 
