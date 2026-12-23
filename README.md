@@ -654,12 +654,10 @@ tick, no restart):
 
 DarkAroundMe is not required and is not loaded by Dynamic Atmosphere.
 
-To identify a volume that still shows in a dark scene, run the client-only command
-`/dynamicatmosphereclient probe [radius]` (radius in 4-block cells, default 1, up to 4). It
-lists each atmosphere material the client holds around your eyes, marked either self-lit (Glow
-Gas, which stays visible on purpose) or non-emissive (vapor and every other material), with the
-block and sky light at that cell and how much of its colour is kept. A little skylight leaking
-in (sky 1 or 2) keeps a faint share of the colour, just as it does for the blocks there.
+A volume that still shows in a dark scene is either Glow Gas, which is self-lit and stays visible
+on purpose, or another material with a little light at its cell: skylight leaking in (sky 1 or 2)
+keeps a faint share of the colour, just as it does for the blocks there. QA can tell the two apart
+with the probe in the [test-only QA fixture](#test-only-qa-fixture).
 
 ## Persistent Visual Cache
 
@@ -684,8 +682,8 @@ limits, not limits on authoritative chunk-persisted simulation. Disconnect and
 dimension changes clear live session state without discarding persisted visual
 history belonging to another scope.
 
-Operators can run `/dynamicatmosphere status` to inspect runtime counters and
-`/dynamicatmosphere demo` as a player to add material nearby for visual testing.
+Operators can run `/dynamicatmosphere status` and `/dynamicatmosphere smoke status` to inspect
+runtime counters.
 `/dynamicatmosphere delete-material-data` is a temporary permission-level-2
 administrative/console command. It only prints a warning until the operator runs
 the literal `/dynamicatmosphere delete-material-data confirm`; confirmation
@@ -935,6 +933,25 @@ The jar is `forge/build/libs/dynamicatmosphere-<version>.jar`.
 - `forge/` contains the Minecraft adapter and packages the engine's compiled
   classes directly into the shipped jar. Runtime material grids use the Forge
   adapter; the additive pure-Java definition foundation remains separate.
+
+### Test-only QA fixture
+
+Test tools are not in the released mod. `./gradlew build` puts them in separate companion mods under
+`forge/build/fixtures`, and CI keeps those jars as build artifacts only; no release includes them.
+Each one works only with the Dynamic Atmosphere build of the same version.
+
+`dynamicatmosphere-qa-fixture` adds, for operators (permission level 2):
+
+- `/qafixture demo` adds a full cell of Vapor around the player.
+- `/qafixture wind probe`, `wind crosswind <x> <z> [radius]`, `wind clear` and `wind measure <ticks>`
+  read, replace and measure the current that pushes players.
+- `/qafixture wind entities crosswind <x> <z> [radius]`, `clear` and `measure <ticks> [radius]` do the
+  same for items, projectiles, mobs and other entities.
+
+On the client, `/qafixtureclient probe [radius]` (radius in 4-block cells, default 1, up to 4) lists
+each atmosphere material held around your eyes, whether it is self-lit, the light at that cell and
+how much of its colour is kept. A test crosswind starts and stops in one step at the edge of its
+radius; a simulated current is blended across cells.
 
 ## Installing from GitHub releases
 

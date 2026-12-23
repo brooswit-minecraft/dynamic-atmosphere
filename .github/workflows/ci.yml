@@ -54,7 +54,15 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: dust-fixture
-          path: forge/build/fixtures/*.jar
+          path: forge/build/fixtures/dynamicatmosphere-dust-fixture-*.jar
+          if-no-files-found: error
+
+      # Test-only QA tools (demo, crosswinds, wind measurements, client probe); never released.
+      - name: Upload test-only QA fixture
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-fixture
+          path: forge/build/fixtures/dynamicatmosphere-qa-fixture-*.jar
           if-no-files-found: error
 
   # Dry run of the two release.yml steps that can stop a release before it publishes. This job has
@@ -124,11 +132,18 @@ jobs:
           name: dust-fixture
           path: fixture
 
+      - name: Download test-only QA fixture
+        uses: actions/download-artifact@v4
+        with:
+          name: qa-fixture
+          path: qa-fixture
+
       - name: Boot with and without Layered Blocks, and deposit Dust for real
         run: |
           jar=$(ls artifact/dynamicatmosphere-*.jar | grep -v -- '-sources' | head -n1)
           fixture=$(ls fixture/dynamicatmosphere-dust-fixture-*.jar | head -n1)
+          qa_fixture=$(ls qa-fixture/dynamicatmosphere-qa-fixture-*.jar | head -n1)
           echo "Booting $jar"
-          sha256sum "$jar" "$fixture"
-          if unzip -l "$jar" | grep -i dustfixture; then echo "::error::The mod jar contains the Dust fixture"; exit 1; fi
-          python3 scripts/boot-layered-blocks.py "$jar" --dust-fixture "$fixture"
+          sha256sum "$jar" "$fixture" "$qa_fixture"
+          if unzip -l "$jar" | grep -iE 'dust_?fixture|qa_?fixture|EntityWindQa'; then echo "::error::The mod jar contains test-only code"; exit 1; fi
+          python3 scripts/boot-layered-blocks.py "$jar" --dust-fixture "$fixture" --qa-fixture "$qa_fixture"

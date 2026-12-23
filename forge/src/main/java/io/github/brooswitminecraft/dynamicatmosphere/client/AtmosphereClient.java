@@ -260,12 +260,6 @@ public final class AtmosphereClient {
         if (!deltas.isEmpty()) SAVER.submit(cacheNamespace, deltas);
     }
 
-    /** Every client atmosphere cache with its render material: vapor first, then the other materials. */
-    static void forEachCache(java.util.function.BiConsumer<AtmosphereRenderMaterial, AtmosphereClientCache> visitor) {
-        visitor.accept(AtmosphereRenderMaterial.VAPOR, SESSION.cache());
-        MATERIALS.forEach((material, session) -> visitor.accept(material, session.cache()));
-    }
-
     public static int cachedCellCount() {
         return SESSION.cache().size();
     }

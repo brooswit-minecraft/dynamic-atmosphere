@@ -1,9 +1,6 @@
 package io.github.brooswitminecraft.dynamicatmosphere;
 
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.DoubleArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.logging.LogUtils;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -71,20 +68,14 @@ final class ForgeAtmospherePrototype {
         return DynamicAtmosphereServerConfig.snapshot();
     }
 
-    private static final int DEMO_PARTICLE_CAP = 24;
     private static final int UNKNOWN_VIEW_RADIUS = -1;
-    private static final int[][] DEMO_CELL_OFFSETS = {
-        {0, 0, 0}, {1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}
-    };
 
     private long serverTicks;
     private final PlayerWindSender playerWind = new PlayerWindSender();
-    private final EntityWindQa entityWindQa = new EntityWindQa();
     private long producerCycles;
     private long producerChecks;
     private long producerSamples;
     private int producerLastCycleChunks;
-    private long particlesSent;
     private long gridEmissions;
     private long rainEmissions;
     private long darkGroundEmissions;
@@ -364,16 +355,17 @@ final class ForgeAtmospherePrototype {
         }
         if (entity.isSpectator() || entity.isPassenger()) return;
         // Players never reach here: their push runs on their own client (PlayerWind) above.
-        var current = entityWindQa.currentAt(entity, level);
-        if (current == null) {
-            var pos = entity.blockPosition();
-            var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
-            current = chunk == null ? Vec3.ZERO
-                : AtmosphereMomentum.current(chunk, AtmosphereMomentum.index(pos.getX(), pos.getY(), pos.getZ()));
-        }
+        var current = currentAt(entity, level);
         // Ease velocity along the current, preserving perpendicular motion, with limits by entity kind.
-        boolean pushed = current.lengthSqr() >= 1.0e-8 && EntityWindTargets.apply(entity, current, level.getGameTime());
-        entityWindQa.observe(entity, level, pushed);
+        if (current.lengthSqr() >= 1.0e-8) EntityWindTargets.apply(entity, current, level.getGameTime());
+    }
+
+    /** The simulated current in this entity's cell; zero in still air or an unloaded chunk. */
+    private static Vec3 currentAt(net.minecraft.world.entity.Entity entity, ServerLevel level) {
+        var pos = entity.blockPosition();
+        var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
+        return chunk == null ? Vec3.ZERO
+            : AtmosphereMomentum.current(chunk, AtmosphereMomentum.index(pos.getX(), pos.getY(), pos.getZ()));
     }
 
     void vaporRainCandidates(ServerLevel level, int x, int z, int minY, int height, java.util.BitSet target) {
@@ -653,7 +645,6 @@ final class ForgeAtmospherePrototype {
     }
 
     void onServerTick(ServerTickEvent.Post event) {
-        entityWindQa.tick();
         tick(event.getServer(), event.getServer().tickRateManager().runsNormally());
     }
 
@@ -806,7 +797,6 @@ final class ForgeAtmospherePrototype {
         producerChecks = 0;
         producerSamples = 0;
         producerLastCycleChunks = 0;
-        particlesSent = 0;
         gridEmissions = 0;
         rainEmissions = 0;
         darkGroundEmissions = 0;
@@ -880,75 +870,12 @@ final class ForgeAtmospherePrototype {
         dispatcher.register(Commands.literal("dynamicatmosphere")
             .requires(source -> source.hasPermission(AtmosphericDumpSafety.REQUIRED_PERMISSION_LEVEL))
             .then(Commands.literal("status").executes(context -> status(context.getSource())))
-            .then(Commands.literal("demo").executes(context -> demo(context.getSource())))
             .then(Commands.literal("delete-material-data")
                 .executes(context -> explainDeleteMaterialData(context.getSource()))
                 .then(Commands.literal(AtmosphericDumpSafety.CONFIRM_LITERAL)
                     .executes(context -> deleteLoadedMaterialData(context.getSource()))))
             .then(Commands.literal("smoke")
-                .then(Commands.literal("status").executes(context -> smokeStatus(context.getSource()))))
-            // QA tools for the player wind push: a steady in-memory crosswind seen only by the
-            // player push (never saved, never touches the simulated currents), a probe of the
-            // local sample, and a timed displacement measurement.
-            .then(Commands.literal("wind")
-                .then(Commands.literal("probe").executes(context -> {
-                    var player = context.getSource().getPlayerOrException();
-                    return windFeedback(context.getSource(), playerWind.probe(player, player.serverLevel()));
-                }))
-                .then(Commands.literal("crosswind")
-                    .then(Commands.argument("x", DoubleArgumentType.doubleArg(-1, 1))
-                        .then(Commands.argument("z", DoubleArgumentType.doubleArg(-1, 1))
-                            .executes(context -> windFeedback(context.getSource(), playerWind.setCrosswind(
-                                context.getSource().getPlayerOrException(),
-                                DoubleArgumentType.getDouble(context, "x"), DoubleArgumentType.getDouble(context, "z"),
-                                PlayerWindSender.DEFAULT_CROSSWIND_RADIUS)))
-                            .then(Commands.argument("radius", DoubleArgumentType.doubleArg(4, 512))
-                                .executes(context -> windFeedback(context.getSource(), playerWind.setCrosswind(
-                                    context.getSource().getPlayerOrException(),
-                                    DoubleArgumentType.getDouble(context, "x"), DoubleArgumentType.getDouble(context, "z"),
-                                    DoubleArgumentType.getDouble(context, "radius"))))))))
-                .then(Commands.literal("clear")
-                    .executes(context -> windFeedback(context.getSource(), playerWind.clearCrosswind())))
-                .then(Commands.literal("measure")
-                    .then(Commands.argument("ticks", IntegerArgumentType.integer(20, 1200))
-                        .executes(context -> {
-                            var player = context.getSource().getPlayerOrException();
-                            return windFeedback(context.getSource(), playerWind.startMeasure(player,
-                                player.serverLevel(), IntegerArgumentType.getInteger(context, "ticks")));
-                        })))
-                // QA tools for the non-player push: a steady in-memory crosswind seen only by
-                // non-player entities (never saved, never touches the simulated currents or the
-                // player push) and a timed per-entity displacement measurement.
-                .then(Commands.literal("entities")
-                    .then(Commands.literal("crosswind")
-                        .then(Commands.argument("x", DoubleArgumentType.doubleArg(-1, 1))
-                            .then(Commands.argument("z", DoubleArgumentType.doubleArg(-1, 1))
-                                .executes(context -> windFeedback(context.getSource(), entityWindQa.setCrosswind(
-                                    context.getSource().getLevel(), context.getSource().getPosition(),
-                                    DoubleArgumentType.getDouble(context, "x"), DoubleArgumentType.getDouble(context, "z"),
-                                    EntityWindQa.DEFAULT_CROSSWIND_RADIUS)))
-                                .then(Commands.argument("radius", DoubleArgumentType.doubleArg(4, 512))
-                                    .executes(context -> windFeedback(context.getSource(), entityWindQa.setCrosswind(
-                                        context.getSource().getLevel(), context.getSource().getPosition(),
-                                        DoubleArgumentType.getDouble(context, "x"), DoubleArgumentType.getDouble(context, "z"),
-                                        DoubleArgumentType.getDouble(context, "radius"))))))))
-                    .then(Commands.literal("clear")
-                        .executes(context -> windFeedback(context.getSource(), entityWindQa.clearCrosswind())))
-                    .then(Commands.literal("measure")
-                        .then(Commands.argument("ticks", IntegerArgumentType.integer(20, 1200))
-                            .executes(context -> windFeedback(context.getSource(), entityWindQa.startMeasure(
-                                context.getSource(), context.getSource().getLevel(),
-                                IntegerArgumentType.getInteger(context, "ticks"), EntityWindQa.DEFAULT_MEASURE_RADIUS)))
-                            .then(Commands.argument("radius", DoubleArgumentType.doubleArg(2, 128))
-                                .executes(context -> windFeedback(context.getSource(), entityWindQa.startMeasure(
-                                    context.getSource(), context.getSource().getLevel(),
-                                    IntegerArgumentType.getInteger(context, "ticks"),
-                                    DoubleArgumentType.getDouble(context, "radius"))))))))));
-    }
-
-    private static int windFeedback(CommandSourceStack source, String message) {
-        source.sendSuccess(() -> Component.literal(message), false);
-        return 1;
+                .then(Commands.literal("status").executes(context -> smokeStatus(context.getSource())))));
     }
 
     /**
@@ -1093,9 +1020,7 @@ final class ForgeAtmospherePrototype {
                 + ", pressureAttempts=" + pressureAttempts + "/" + ForgeAtmospherePressure.MAX_BREAKS_PER_PASS
                 + ", pressureSearchLimits=" + pressureSearchLimits
                 + ", payloads=" + payloadsSent
-                + ", particles=" + particlesSent
                 + ", " + playerWind.status()
-                + ", " + entityWindQa.status()
                 + ". Server authoritative; no passive decay; six-neighbor spreading with air-space capacity."), false);
         return 1;
     }
@@ -1123,31 +1048,6 @@ final class ForgeAtmospherePrototype {
         if (cell == null) return false;
         int capacity = capacityAt(level, key);
         return capacity > 0 && (long) cell.amount() * 2 > capacity;
-    }
-
-    private int demo(CommandSourceStack source) throws CommandSyntaxException {
-        ServerPlayer player = source.getPlayerOrException();
-        AtmosphereGrid.CellKey<ResourceKey<Level>> center = cellKey(player.serverLevel(), player.blockPosition());
-        int populated = 0;
-        for (int[] offset : DEMO_CELL_OFFSETS) {
-            AtmosphereGrid.CellKey<ResourceKey<Level>> key = new AtmosphereGrid.CellKey<>(
-                center.dimension(), center.x() + offset[0], center.y() + offset[1], center.z() + offset[2]);
-            int capacity = capacityAt(player.serverLevel(), key);
-            if (capacity > 0 && grid.set(key, AtmosphereGrid.MAX_AMOUNT, serverTicks, capacity)) {
-                populated++;
-            }
-        }
-        sendCloudParticles(
-            player, player.getX(), player.getY() + 1.2, player.getZ(), DEMO_PARTICLE_CAP, 2.5, 0.7, 2.5, 0.02);
-        syncPlanner.reset(player.getUUID());
-        flushDirtyChunks();
-        syncPlayer(player);
-        flushDirtyChunks();
-        int populatedCells = populated;
-        source.sendSuccess(() -> Component.literal(
-            "Dynamic Atmosphere demo filled " + populatedCells
-                + " loaded grid cells and emitted " + DEMO_PARTICLE_CAP + " vanilla cloud particles."), false);
-        return populated;
     }
 
     private void beginProducerCycle() {
@@ -2600,13 +2500,6 @@ final class ForgeAtmospherePrototype {
         return totalBudget - remaining;
     }
 
-    /** A generous one-off budget for the disposable {@code demo} command, which already resets explicitly. */
-    private static final int DEMO_SYNC_BUDGET = 1 << 20;
-
-    private void syncPlayer(ServerPlayer player) {
-        syncPlayer(player, syncView(player), DEMO_SYNC_BUDGET, new HashMap<>());
-    }
-
     /**
      * Returns {@code key}'s cached cell list if it is still valid -- same {@code incarnation}
      * (see {@code ChunkState.incarnation}'s doc), same {@code amountRevision} (see {@code
@@ -3493,25 +3386,6 @@ final class ForgeAtmospherePrototype {
     ) {
         return new BlockPos(key.x() * material.cellSize(), key.y() * material.cellSize(),
             key.z() * material.cellSize());
-    }
-
-    private int sendCloudParticles(
-        ServerPlayer player,
-        double x,
-        double y,
-        double z,
-        int count,
-        double spreadX,
-        double spreadY,
-        double spreadZ,
-        double speed
-    ) {
-        if (player.serverLevel().sendParticles(
-            player, ParticleTypes.CLOUD, false, x, y, z, count, spreadX, spreadY, spreadZ, speed)) {
-            particlesSent += count;
-            return count;
-        }
-        return 0;
     }
 
     private enum SourceKind {

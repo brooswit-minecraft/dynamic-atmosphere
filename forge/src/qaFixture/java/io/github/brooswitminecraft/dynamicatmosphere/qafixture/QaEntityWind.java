@@ -1,5 +1,6 @@
-package io.github.brooswitminecraft.dynamicatmosphere;
+package io.github.brooswitminecraft.dynamicatmosphere.qafixture;
 
+import io.github.brooswitminecraft.dynamicatmosphere.EntityWind;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -16,18 +17,16 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * QA tools for the non-player wind push, behind {@code /dynamicatmosphere wind entities}.
+ * Test tools for the non-player wind push, behind {@code /qafixture wind entities}.
  *
  * <p>A steady in-memory crosswind that only the non-player push sees, so arrows, items and mobs
  * can be compared with the wind off and on without waiting for a real current. It is never saved
  * and never touches the simulated currents, spreading, particles or the player push (the player
- * crosswind in {@link PlayerWindSender} is separate). A timed measurement records how far each
+ * crosswind in {@link QaPlayerWind} is separate). A timed measurement records how far each
  * nearby non-player entity moved and on how many ticks it was pushed, and notes when a projectile
  * stopped (lodged) and how far it moved after that.
  */
-final class EntityWindQa {
-    static final double DEFAULT_CROSSWIND_RADIUS = 48;
-    static final double DEFAULT_MEASURE_RADIUS = 24;
+public final class QaEntityWind {
     static final int MAX_TRACKED = 64;
     static final int MAX_LISTED = 12;
 
@@ -60,33 +59,36 @@ final class EntityWindQa {
         }
     }
 
-    private PlayerWind.Crosswind crosswind;
-    private Measure measure;
+    private static Crosswind crosswind;
+    private static Measure measure;
+    private static boolean lastPushed;
 
-    String setCrosswind(ServerLevel level, Vec3 center, double x, double z, double radius) {
-        crosswind = new PlayerWind.Crosswind(level.dimension().location().toString(), center.x, center.z, radius, x, z);
+    static void reset() {
+        crosswind = null;
+        measure = null;
+    }
+
+    static String setCrosswind(ServerLevel level, Vec3 center, double x, double z, double radius) {
+        crosswind = new Crosswind(level.dimension().location().toString(), center.x, center.z, radius, x, z);
         return String.format(Locale.ROOT,
             "QA entity crosswind on: (%.3f, %.3f) within %.0f blocks of %.1f, %.1f in %s. "
-                + "Non-player push only (players use /dynamicatmosphere wind crosswind); not saved.",
+                + "Non-player push only (players use /qafixture wind crosswind); not saved.",
             crosswind.x(), crosswind.z(), radius, crosswind.centerX(), crosswind.centerZ(), crosswind.dimension());
     }
 
-    String clearCrosswind() {
+    static String clearCrosswind() {
         boolean had = crosswind != null;
         crosswind = null;
         return had ? "QA entity crosswind off." : "No QA entity crosswind was on.";
     }
 
-    /** The QA current for this entity's cell, or {@code null} where the QA crosswind does not reach. */
-    Vec3 currentAt(Entity entity, ServerLevel level) {
+    /** The test current for this entity's cell, or {@code null} where the QA crosswind does not reach. */
+    public static Vec3 currentOverride(Entity entity, ServerLevel level) {
         var wind = crosswind;
-        if (wind == null) return null;
-        var pos = entity.blockPosition();
-        if (!wind.covers(level.dimension().location().toString(), pos.getX() >> 2, pos.getZ() >> 2)) return null;
-        return new Vec3(wind.x(), 0, wind.z());
+        return wind == null || !wind.covers(level, entity.blockPosition()) ? null : new Vec3(wind.x(), 0, wind.z());
     }
 
-    String startMeasure(CommandSourceStack source, ServerLevel level, int ticks, double radius) {
+    static String startMeasure(CommandSourceStack source, ServerLevel level, int ticks, double radius) {
         var center = source.getPosition();
         var next = new Measure(source, level, center, radius, level.getGameTime(), ticks);
         for (var entity : level.getEntities((Entity) null, new net.minecraft.world.phys.AABB(
@@ -107,8 +109,15 @@ final class EntityWindQa {
         return position.distanceToSqr(center) <= radius * radius;
     }
 
+    /** Called with the result of the mod's own push for this entity, when it ran at all this tick. */
+    public static void pushed(boolean pushed) {
+        lastPushed = pushed;
+    }
+
     /** Called after each non-player entity's wind step, whether or not it was pushed. */
-    void observe(Entity entity, ServerLevel level, boolean pushed) {
+    public static void observe(Entity entity, ServerLevel level) {
+        boolean pushed = lastPushed;
+        lastPushed = false;
         var active = measure;
         if (active == null || active.level != level) return;
         var track = active.tracks.get(entity);
@@ -120,7 +129,7 @@ final class EntityWindQa {
             active.tracks.put(entity, track);
         }
         if (pushed) track.pushedTicks++;
-        var kind = EntityWindTargets.classify(entity);
+        EntityWind.Kind kind = Hidden.WIND_KIND.read(entity);
         if (kind != EntityWind.Kind.NONE) {
             track.kind = kind;
         } else if (track.kind == EntityWind.Kind.PROJECTILE && track.lodgedAt == null) {
@@ -130,14 +139,14 @@ final class EntityWindQa {
     }
 
     /** Finishes a measurement once its time is up. Call once per server tick. */
-    void tick() {
+    static void tick() {
         var active = measure;
         if (active == null || active.level.getGameTime() < active.endTick) return;
         measure = null;
         report(active);
     }
 
-    private void report(Measure active) {
+    private static void report(Measure active) {
         var wind = crosswind;
         double wl = wind == null ? 0 : Math.hypot(wind.x(), wind.z());
         double ux = wl > 1.0e-6 ? wind.x() / wl : 0, uz = wl > 1.0e-6 ? wind.z() / wl : 0;
@@ -178,7 +187,5 @@ final class EntityWindQa {
         source.sendSuccess(() -> Component.literal(message), false);
     }
 
-    String status() {
-        return "entityWindQa=" + (crosswind == null ? "off" : "crosswind") + (measure == null ? "" : "+measuring");
-    }
+    private QaEntityWind() { }
 }
