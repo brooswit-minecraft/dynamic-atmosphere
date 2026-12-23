@@ -65,6 +65,27 @@ class BootLayeredBlocksTest(unittest.TestCase):
             self.assertEqual(world.read_text(), global_file.read_text())
             self.assertIn("gravelChance = 1.0", world.read_text())
 
+    def test_version_marker_survives_when_the_full_file_lost_it(self):
+        # NeoForge's correction drops configVersion from the full file; without it the mod resets
+        # the config to defaults and the overrides never apply.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            world = root / "world" / "serverconfig" / "dynamicatmosphere-server.toml"
+            world.parent.mkdir(parents=True)
+            world.write_text("configVersion = 6\n")
+            global_file = root / "config" / "dynamicatmosphere-server.toml"
+            global_file.parent.mkdir()
+            global_file.write_text("[runtime]\n\tsimulationIntervalTicks = 200\n\tgameplayIntervalTicks = 800\n"
+                                   "[dust]\n\tgravelChance = 0.0625\n\tdissipationChance = 0.015625\n")
+            boot.override_server_config(root, boot.CONFIG_OVERRIDES)
+            for path in (world, global_file):
+                self.assertTrue(path.read_text().startswith("configVersion = 6\n"), path)
+                self.assertIn("gravelChance = 1.0", path.read_text())
+
+    def test_missing_version_marker_everywhere_fails(self):
+        with self.assertRaises(RuntimeError):
+            boot.with_config_version("[dust]\n\tgravelChance = 1.0\n", ["[dust]\n"])
+
 
 if __name__ == "__main__":
     unittest.main()

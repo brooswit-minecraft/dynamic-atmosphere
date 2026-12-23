@@ -101,6 +101,24 @@ def apply_config_overrides(path, overrides):
     path.write_text("\n".join(lines) + "\n")
 
 
+CONFIG_VERSION = re.compile(r"^configVersion\s*=\s*(\d+)\s*$", re.MULTILINE)
+
+
+def with_config_version(text, sources):
+    """Keeps the top-level configVersion marker in the written file.
+
+    NeoForge's config correction drops keys outside the spec, and configVersion deliberately is
+    one, so the full file can lose it. Without it the mod's version guard reads version 0, resets
+    the file to defaults and the test-only overrides are silently discarded.
+    """
+    if CONFIG_VERSION.search(text.split("[", 1)[0]):
+        return text
+    versions = {match.group(1) for source in sources for match in CONFIG_VERSION.finditer(source.split("[", 1)[0])}
+    if len(versions) != 1:
+        raise RuntimeError(f"Expected one configVersion among the server config files, found {sorted(versions)}")
+    return f"configVersion = {versions.pop()}\n" + text
+
+
 def override_server_config(root, overrides):
     """Applies overrides to the server config NeoForge will load.
 
@@ -121,7 +139,7 @@ def override_server_config(root, overrides):
     except RuntimeError:
         print(f"--- {full[0].relative_to(root)}\n{full[0].read_text()}", flush=True)
         raise
-    text = full[0].read_text()
+    text = with_config_version(full[0].read_text(), [path.read_text() for path in present])
     for path in present:
         path.write_text(text)
         print(f"Applied test-only config overrides to {path.relative_to(root)}", flush=True)
@@ -256,6 +274,10 @@ def boot_deposits_dirt_layer(root):
     x, y, z = CELL
     try:
         server.wait_ready("for the Dust deposition check")
+        reset = [line.strip() for line in server.log if "configVersion mismatch" in line]
+        if reset:
+            raise RuntimeError("The mod reset the test-only server config, so its overrides were not applied: "
+                               + reset[0])
         server.send("forceload add 0 0")
         for command in (SEAL, HOLLOW):
             if not server.run(command, FILLED).group(1):
