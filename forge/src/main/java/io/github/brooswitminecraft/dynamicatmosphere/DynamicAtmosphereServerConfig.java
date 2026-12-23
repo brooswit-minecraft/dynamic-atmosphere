@@ -29,6 +29,10 @@ public final class DynamicAtmosphereServerConfig {
     private static final IntOption MOMENTUM_TRACER_INTERVAL;
     static int momentumTracerInterval() { return MOMENTUM_TRACER_INTERVAL.get(); }
     static int momentumHalfLife() { return MOMENTUM_HALF_LIFE.get(); }
+    private static final BooleanOption PLAYER_PUSH;
+    private static final DoubleOption PLAYER_PUSH_STRENGTH;
+    static boolean playerPush() { return PLAYER_PUSH.get(); }
+    static double playerPushStrength() { return PLAYER_PUSH_STRENGTH.get(); }
     private static final DoubleOption VAPOR_HOME_BIAS;
     private static final IntOption CHUNK_IMPORTS;
     private static final IntOption PRODUCER_CHUNKS;
@@ -211,6 +215,14 @@ public final class DynamicAtmosphereServerConfig {
         builder.push("momentum");
         MOMENTUM_TRACER_INTERVAL = integer(builder, "particleIntervalTicks", 6, 0, Integer.MAX_VALUE);
         MOMENTUM_HALF_LIFE = integer(builder, "halfLifeTicks", 24000, 1, Integer.MAX_VALUE);
+        builder.comment("Whether air currents push players. Players' own clients apply the push; turning",
+            "this off stops only the player push (currents, spreading, particles and other entities",
+            "are unchanged). Reloads live when the file is saved; no restart needed.");
+        PLAYER_PUSH = bool(builder, "playerPush", true);
+        builder.comment("Scale for the current that pushes players, 0 to 1. 1 gives a noticeable drift (about",
+            "half a block a second standing still in a full current, about two in the air); 0.25",
+            "gives half that push. Hard limits on push and drift speed hold at any value. Reloads live.");
+        PLAYER_PUSH_STRENGTH = decimal(builder, "playerPushStrength", 1.0, 0, 1);
         builder.pop();
         builder.push("verticalMovement");
         // MINECRAFT-1 (B1): a thin cell drifts toward its material's preferred resting height

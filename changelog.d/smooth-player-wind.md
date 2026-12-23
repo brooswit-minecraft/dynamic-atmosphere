@@ -1,0 +1,7 @@
+bump: patch
+
+### Fixed
+- Air currents no longer make player movement jerky or rubber-band. The server used to rewrite a player's velocity and force it back to their game on every tick the current applied, replacing their own movement. Now each player's own game adds a smoothed push once per movement step, and the server never corrects player movement for wind. The push blends across cell edges instead of stepping, acts only horizontally, fades in and out over half a second, and eases off as the player nears its top drift speed. Weak currents still push (a quarter-strength current pushes at half strength). Standing in a full current drifts you about half a block a second on the ground and about two in the air; walking into it keeps about 80% of your speed. Creative flight, Spectator and riders get no push. New server settings momentum.playerPush (default true) and momentum.playerPushStrength (0 to 1, default 1) turn off or scale only the player push and reload without a restart. Currents, spreading, particles and other entities are unchanged. Network protocol bumped to 20, so clients and servers must both update.
+
+### Added
+- Operator commands to test the player push: `/dynamicatmosphere wind probe` shows the current at your position and what the push will do, `wind crosswind <x> <z> [radius]` sets a steady in-memory test current around you that only the player push sees, `wind clear` removes it, and `wind measure <ticks>` reports how far you moved and how much of that was along the current.
