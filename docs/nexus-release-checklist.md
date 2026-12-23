@@ -10,15 +10,15 @@ AI rules apply in full from January 2, 2027.
 ## Before the first page
 
 - [ ] The release exists on GitHub and is the one to list.
-- [ ] Layered Blocks 0.7.0 or newer has its own Nexus page, published and working. Dynamic Atmosphere needs it.
+- [x] Layered Blocks 0.7.0 or newer is on Nexus, as this mod needs: [mod 1624](https://www.nexusmods.com/minecraft/mods/1624) has 0.8.0.
 - [ ] The account's owner has read Nexus's terms and [file submission guidelines][rules].
 - [ ] Every claim in the description is true of this version. Nexus prohibits misleading descriptions.
 
 ## Get the exact file
 
 - [ ] Download `dynamicatmosphere-<version>.jar` from the GitHub release. Don't rebuild it.
-- [ ] Check its sha256 against the one GitHub shows beside the file. For 1.3.0-alpha.1 it is
-      `0897fe2a947744ea6e8e262e4c334cc0eb74f8041a6797c47c25cba93268e005`.
+- [ ] Check its sha256 against the one GitHub shows beside the file. For 1.4.0-alpha.1 it is
+      `1008a43e6952fee951a3a7d92baa72b2c31132051cb842707faf5e25fa803180`.
 - [ ] If the upload form takes a `.jar`, upload that file as it is. If it wants an archive, put only the
       untouched jar in a `.zip`. Nexus recommends zip or 7z over rar, and refuses password-protected files.
       Nexus also refuses "additional archives inside the mod structure". If it quarantines the zip because of
@@ -26,12 +26,16 @@ AI rules apply in full from January 2, 2027.
 
 ## Fill in the page
 
+Paste the fields, requirements, summary and description from [nexus-listing.md](nexus-listing.md), which follows
+the points below.
+
 - [ ] Game: Minecraft. Name: Dynamic Atmosphere. Version: the same as on GitHub.
 - [ ] Say "Minecraft 1.21.1, NeoForge 21.1 or newer, on the server and every client" near the top.
 - [ ] Required mods: Layered Blocks 0.7.0 or newer, and Flowing Fluids 1.0.6 or newer for NeoForge 1.21.1. List
-      both as requirements, each linked to its own official page. Don't upload either jar here.
+      both as requirements, each linked to its own official page: Layered Blocks as Nexus mod 1624, Flowing
+      Fluids as an off-site requirement. Don't upload either jar here.
 - [ ] Near the top, say that the mod can damage builds and change terrain, that this is on by default, and that
-      worlds should be backed up first. `modrinth/body.md` has the wording, but describes 0.20.1-alpha.1.
+      worlds should be backed up first.
 - [ ] Changelog: the GitHub release notes, without their Installation part. License: MIT. Link the
       GitHub repository as the source.
 - [ ] Every release so far is a GitHub prerelease. Keep "alpha" in the file's name, version and description,
@@ -47,7 +51,7 @@ Nexus requires disclosure and allows AI-made mods when the tag is right. Its [AI
 - [ ] **AI-Generated Content: yes.** Nexus uses it where "AI produced the majority of the code", which is
       the case for this mod.
 - [ ] **AI Media: yes** if the page text or any picture was made with AI. Nexus counts "AI promotional art,
-      thumbnails, videos, mod page descriptions". The listing text in `modrinth/body.md` was written with AI.
+      thumbnails, videos, mod page descriptions". The text in `docs/nexus-listing.md` was written with AI.
 - [ ] **AI Assisted: no.** That tag is for "Developer-led code, content, or mod assets, with limited AI
       involvement" and asks for evidence of it.
 - [ ] Say it in the description too, for example: "Most of this mod's code and this page's text were written
@@ -58,10 +62,12 @@ Nexus requires disclosure and allows AI-made mods when the tag is right. Its [AI
 - [ ] The account's owner reads the whole page, then publishes it.
 - [ ] After the virus scan, download the file from the page and compare the jar's sha256 again.
 - [ ] Install that download and both required mods on a clean NeoForge 1.21.1 server and client, and start both.
-- [ ] Add the page's link to the README in a pull request.
+- [ ] In a pull request, add the page's link to the README and its number to `nexus_mod_id` in
+      `distribution.properties`.
 
 ## Each later release
 
+- [ ] Update the version, file and SHA-256 in [nexus-listing.md](nexus-listing.md).
 - [ ] Repeat "Get the exact file" and "Publish and check".
 - [ ] Upload the new version, move the previous main file to old files, and add the changelog.
 - [ ] Check that the tags and requirements are still right.
