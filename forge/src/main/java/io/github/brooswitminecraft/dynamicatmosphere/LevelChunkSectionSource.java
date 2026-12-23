@@ -17,11 +17,16 @@ import java.util.function.Predicate;
  * testing boundary for this kind of code, but it is now only index arithmetic with no
  * resumption/boundedness logic of its own to get wrong.
  */
-record LevelChunkSectionSource(LevelChunkSection[] sections, Predicate<BlockState> paletteGate)
+record LevelChunkSectionSource(LevelChunkSection[] sections, Predicate<LevelChunkSection> sectionGate)
     implements BoundedChunkScanner.SectionSource<BlockState> {
 
     static LevelChunkSectionSource of(LevelChunk chunk, Predicate<BlockState> paletteGate) {
-        return new LevelChunkSectionSource(chunk.getSections(), paletteGate);
+        return gated(chunk, section -> section.maybeHas(paletteGate));
+    }
+
+    /** Uses a whole-section gate, such as a block palette check combined with a biome palette check. */
+    static LevelChunkSectionSource gated(LevelChunk chunk, Predicate<LevelChunkSection> sectionGate) {
+        return new LevelChunkSectionSource(chunk.getSections(), sectionGate);
     }
 
     @Override
@@ -31,7 +36,7 @@ record LevelChunkSectionSource(LevelChunkSection[] sections, Predicate<BlockStat
 
     @Override
     public boolean mayMatch(int sectionIndex) {
-        return sections[sectionIndex].maybeHas(paletteGate);
+        return sectionGate.test(sections[sectionIndex]);
     }
 
     @Override

@@ -1,0 +1,16 @@
+{
+  "on": "ongoing",
+  "blocks": [
+    "minecraft:blackstone",
+    "minecraft:gilded_blackstone",
+    "minecraft:gravel"
+  ],
+  "material": "dynamicatmosphere:basalt_fume",
+  "placement": "above",
+  "exposed_above": true,
+  "biome": "#minecraft:is_nether",
+  "chance_per_check": 0.01,
+  "amount": 2,
+  "max_fullness": 0.25,
+  "check_interval_ticks": 300
+}

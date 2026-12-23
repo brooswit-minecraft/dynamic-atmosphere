@@ -1,0 +1,14 @@
+{
+  "on": "ongoing",
+  "blocks": [
+    "minecraft:warped_fungus",
+    "minecraft:warped_roots"
+  ],
+  "material": "dynamicatmosphere:warped_spores",
+  "placement": "at_block",
+  "biome": "#minecraft:is_nether",
+  "chance_per_check": 0.04,
+  "amount": 3,
+  "max_fullness": 0.3,
+  "check_interval_ticks": 300
+}

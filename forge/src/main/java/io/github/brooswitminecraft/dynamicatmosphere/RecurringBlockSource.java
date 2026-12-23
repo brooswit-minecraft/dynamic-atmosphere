@@ -7,13 +7,15 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.GsonHelper;
+import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
 
 record RecurringBlockSource(String material, Set<Block> blocks, List<TagKey<Block>> tags,
                             Map<String, Set<String>> state, String multiplier, boolean above,
-                            int interval, double chance, double amount, Kinetics kinetics) {
+                            int interval, double chance, double amount, Kinetics kinetics,
+                            TagKey<Biome> biome, boolean exposedAbove, double maxFullness) {
     record Point(double load, double amount) {}
     record Kinetics(double minRpm, List<Point> curve) {
         double yield(float rpm, float stress, float capacity) {
@@ -76,7 +78,28 @@ record RecurringBlockSource(String material, Set<Block> blocks, List<TagKey<Bloc
             Set.copyOf(blocks),List.copyOf(tags),Map.copyOf(filters),GsonHelper.getAsString(json,"amount_property",""),
             placement.equals("above"), AtmospherePack.integer(json,"check_interval_ticks",0,1,Integer.MAX_VALUE),
             AtmospherePack.decimal(json,"chance_per_check",1,0,1),
-            AtmospherePack.decimal(json,"amount",1,0,AtmosphereGrid.MAX_STORED_AMOUNT), kinetics);
+            AtmospherePack.decimal(json,"amount",1,0,AtmosphereGrid.MAX_STORED_AMOUNT), kinetics,
+            biome(json), GsonHelper.getAsBoolean(json,"exposed_above",false),
+            AtmospherePack.decimal(json,"max_fullness",1,0,1));
+    }
+
+    private static TagKey<Biome> biome(JsonObject json) {
+        if (!json.has("biome")) return null;
+        String value = GsonHelper.getAsString(json, "biome");
+        if (!value.startsWith("#")) throw new IllegalArgumentException("Recurring biome filter must be a #tag");
+        return TagKey.create(Registries.BIOME, ResourceLocation.parse(value.substring(1)));
+    }
+
+    /**
+     * Clamps an emission to the headroom left under this rule's own fill limit, so a cell that
+     * starts just below {@code max_fullness} tops up to it and never past it. Without a limit the
+     * units pass through unchanged.
+     */
+    int capped(int units, int amount, int capacity) {
+        if (maxFullness >= 1) return units;
+        if (capacity <= 0) return 0;
+        int limit = (int) Math.floor(maxFullness * capacity);
+        return Math.max(0, Math.min(units, limit - amount));
     }
 
     boolean matches(BlockState block) {

@@ -21,7 +21,7 @@ class AtmospherePackTest {
         try (var manager = new net.minecraft.server.packs.resources.MultiPackResourceManager(
                 net.minecraft.server.packs.PackType.SERVER_DATA, List.of(pack))) {
             var snapshot = new AtmospherePack(null).prepare(manager,net.minecraft.util.profiling.InactiveProfiler.INSTANCE);
-            assertEquals(65, snapshot.materials().size());
+            assertEquals(66, snapshot.materials().size());
             assertEquals(131, snapshot.worldgen().size());
             assertEquals(7, snapshot.clouds().size());
             var silt = snapshot.worldgen().stream().filter(r -> r.material().equals("dynamicatmosphere:drowned_silt") && r.blocks().contains(net.minecraft.resources.ResourceLocation.withDefaultNamespace("mossy_stone_bricks")))
@@ -53,6 +53,7 @@ class AtmospherePackTest {
             assertEquals(0.576, wear.kinetics().yield(-32, 50, 100));
             assertEquals(1.024, wear.kinetics().yield(32, 100, 100));
             assertEquals(0, wear.kinetics().yield(0, 100, 100));
+            assertNetherCoverage(snapshot);
             var burning = snapshot.recurring().stream().filter(r -> r.blocks().contains(
                 net.minecraft.world.level.block.Blocks.FURNACE)).findFirst().orElseThrow();
             var furnace = net.minecraft.world.level.block.Blocks.FURNACE.defaultBlockState();
@@ -261,5 +262,104 @@ class AtmospherePackTest {
         grid.emit(key,10,2);
         grid.clear();
         assertEquals(List.of(true,false,true,false),changes);
+    }
+
+    /**
+     * Every natural Nether ground and organic block has an explicit ambient source, Nether-only by
+     * biome tag so the Nether Depths overlay counts, and every basalt variant stays inert.
+     */
+    private static void assertNetherCoverage(AtmospherePack.Snapshot snapshot) {
+        var nether = net.minecraft.tags.BiomeTags.IS_NETHER;
+        var expected = new LinkedHashMap<String, String>();
+        for (var b : List.of("crimson_fungus","crimson_roots","weeping_vines","weeping_vines_plant","nether_wart",
+                "crimson_nylium","crimson_stem","crimson_hyphae","nether_wart_block")) expected.put(b, "crimson_spores");
+        for (var b : List.of("warped_fungus","warped_roots","warped_nylium","warped_stem","warped_hyphae","warped_wart_block"))
+            expected.put(b, "warped_spores");
+        for (var b : List.of("twisting_vines","twisting_vines_plant","nether_sprouts")) expected.put(b, "twisting_spores");
+        for (var b : List.of("soul_sand","soul_soil")) expected.put(b, "soul_mist");
+        for (var b : List.of("blackstone","gilded_blackstone","gravel")) expected.put(b, "basalt_fume");
+        for (var b : List.of("nether_quartz_ore","nether_gold_ore","ancient_debris")) expected.put(b, "brimstone");
+        expected.put("magma_block", "emberfall");
+        expected.put("shroomlight", "glow_gas");
+        expected.put("bone_block", "chalk_dust");
+        expected.forEach((id, material) -> {
+            var state = net.minecraft.core.registries.BuiltInRegistries.BLOCK
+                .get(net.minecraft.resources.ResourceLocation.withDefaultNamespace(id)).defaultBlockState();
+            var rules = snapshot.recurring().stream().filter(r -> r.matches(state)).toList();
+            assertEquals(1, rules.size(), id);
+            var rule = rules.getFirst();
+            assertEquals("dynamicatmosphere:" + material, rule.material(), id);
+            assertEquals(nether, rule.biome(), id);
+            assertTrue(rule.maxFullness() < .4, id);
+            int limit = (int) Math.floor(rule.maxFullness() * AtmosphereGrid.MAX_AMOUNT);
+            assertEquals(3, rule.capped(3, 0, AtmosphereGrid.MAX_AMOUNT), id);
+            assertEquals(1, rule.capped(3, limit - 1, AtmosphereGrid.MAX_AMOUNT), id);
+            assertEquals(0, rule.capped(3, limit, AtmosphereGrid.MAX_AMOUNT), id);
+            assertEquals(300, rule.interval(), id);
+        });
+        var floor = snapshot.recurring().stream()
+            .filter(r -> r.matches(net.minecraft.world.level.block.Blocks.CRIMSON_NYLIUM.defaultBlockState())).findFirst().orElseThrow();
+        assertTrue(floor.exposedAbove());
+        assertTrue(floor.above());
+        for (var basalt : List.of(net.minecraft.world.level.block.Blocks.BASALT,
+                net.minecraft.world.level.block.Blocks.POLISHED_BASALT, net.minecraft.world.level.block.Blocks.SMOOTH_BASALT))
+            assertTrue(snapshot.recurring().stream().noneMatch(r -> r.matches(basalt.defaultBlockState())), basalt.toString());
+        assertTrue(snapshot.recurring().stream().filter(r -> r.biome() == null)
+            .noneMatch(r -> r.material().equals("dynamicatmosphere:twisting_spores")));
+        assertLayeredNetherFloors(snapshot);
+        var removed = snapshot.rules().stream().filter(r -> r.id().getPath().equals("twisting_vines_removed_twisting_spores"))
+            .findFirst().orElseThrow();
+        assertEquals("dynamicatmosphere:twisting_spores", removed.material());
+    }
+    /**
+     * Layered Block Generation swaps natural Nether floors for Layered Blocks variants. Each colored
+     * floor family gets one matching rule over its own optional tag, only for floor-anchored layers,
+     * with the same Nether biome gate, exposure and cap as the full-block rule. The tags list exact
+     * ids (never a registry-wide match), all optional so the pack loads without Layered Blocks, and
+     * never name basalt.
+     */
+    private static void assertLayeredNetherFloors(AtmospherePack.Snapshot snapshot) {
+        var expected = new LinkedHashMap<String, List<String>>();
+        expected.put("soul", List.of("dynamicterrain:layered_soul_sand", "dynamicterrain:layered_soul_soil"));
+        expected.put("ashen", List.of("dynamicterrain:layered_blackstone", "dynamicterrain:layered_gravel"));
+        expected.put("magma", List.of("dynamicterrain:layered_magma_block"));
+        var full = Map.of("soul", net.minecraft.world.level.block.Blocks.SOUL_SAND,
+            "ashen", net.minecraft.world.level.block.Blocks.BLACKSTONE,
+            "magma", net.minecraft.world.level.block.Blocks.MAGMA_BLOCK);
+        expected.forEach((family, ids) -> {
+            var tag = net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.BLOCK,
+                net.minecraft.resources.ResourceLocation.parse("dynamicatmosphere:layered_nether_" + family + "_floor"));
+            var rules = snapshot.recurring().stream().filter(r -> r.tags().contains(tag)).toList();
+            assertEquals(1, rules.size(), family);
+            var layered = rules.getFirst();
+            var vanilla = snapshot.recurring().stream()
+                .filter(r -> r.matches(full.get(family).defaultBlockState())).findFirst().orElseThrow();
+            assertEquals(List.of(tag), layered.tags(), family);
+            assertTrue(layered.blocks().isEmpty(), family);
+            assertEquals(Map.of("anchor", Set.of("floor")), layered.state(), family);
+            assertEquals(vanilla.material(), layered.material(), family);
+            assertEquals(net.minecraft.tags.BiomeTags.IS_NETHER, layered.biome(), family);
+            assertTrue(layered.above() && layered.exposedAbove(), family);
+            assertEquals(vanilla.maxFullness(), layered.maxFullness(), family);
+            assertEquals(vanilla.chance(), layered.chance(), family);
+            assertEquals(vanilla.amount(), layered.amount(), family);
+            assertEquals(300, layered.interval(), family);
+            var path = "/data/dynamicatmosphere/tags/block/layered_nether_" + family + "_floor.json";
+            try (var in = AtmospherePackTest.class.getResourceAsStream(path)) {
+                assertNotNull(in, path);
+                var json = com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(in,
+                    java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+                var ids2 = new java.util.ArrayList<String>();
+                for (var v : json.getAsJsonArray("values")) {
+                    var entry = v.getAsJsonObject();
+                    assertFalse(entry.get("required").getAsBoolean(), path);
+                    ids2.add(entry.get("id").getAsString());
+                }
+                assertEquals(ids, ids2, path);
+                assertTrue(ids2.stream().noneMatch(id -> id.contains("basalt")), path);
+            } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        });
     }
 }

@@ -1,0 +1,14 @@
+{
+  "on": "ongoing",
+  "blocks": [
+    "minecraft:bone_block"
+  ],
+  "material": "dynamicatmosphere:chalk_dust",
+  "placement": "above",
+  "exposed_above": true,
+  "biome": "#minecraft:is_nether",
+  "chance_per_check": 0.02,
+  "amount": 3,
+  "max_fullness": 0.3,
+  "check_interval_ticks": 300
+}
