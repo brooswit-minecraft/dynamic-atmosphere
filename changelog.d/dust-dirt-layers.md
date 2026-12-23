@@ -5,5 +5,4 @@ bump: minor
 
 ### Added
 - Layered Blocks 0.7.0 or newer (mod ID `layeredslopes`) is now a required dependency on both server and client. Without it NeoForge refuses to start and names the missing mod.
-- Operator commands `/dynamicatmosphere dust status <pos>` and `/dynamicatmosphere dust emit <pos> <amount>` read one Dust cell and add Dust to it through the normal Dust producer path, for testing.
 - Releases now refuse to publish to Modrinth unless every required mod dependency has a Modrinth project, so a Modrinth install can't leave out a jar NeoForge needs. Layered Blocks needs the `LAYERED_BLOCKS_MODRINTH_PROJECT_ID` repository variable until it is published there.

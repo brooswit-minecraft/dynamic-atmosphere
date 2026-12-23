@@ -776,7 +776,6 @@ final class ForgeAtmospherePrototype {
 
     void onRegisterCommands(RegisterCommandsEvent event) {
         registerCommands(event.getDispatcher());
-        DustCommands.register(event.getDispatcher());
     }
 
     void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {

@@ -5,14 +5,16 @@ and its required mods, then:
 
 1. Boots with Flowing Fluids and Layered Blocks (mod ID ``layeredslopes``) and checks that the
    exact layered-dirt states Dust deposits exist, floor and ceiling anchored.
+   That boot also confirms the shipped jar has no Dust probe command.
 2. Turns on a test-only server config (deposit chance 1, no Dust dissipation, short simulation
-   and gameplay intervals), boots again, makes one sealed Dust cell overfull through the normal
-   Dust producer boundary, and lets the real simulation deposit: exactly one floor dirt layer,
-   Dust debited by exactly the deposit cost, and no gravel.
+   and gameplay intervals), adds the test-only Dust fixture mod, boots again, makes one sealed
+   Dust cell overfull through the public Dust producer boundary, and lets the real simulation
+   deposit: exactly one floor dirt layer, Dust debited by exactly the deposit cost, and no gravel.
+   The fixture is removed again afterwards.
 3. Removes Layered Blocks, boots again, and requires NeoForge to refuse to start with a
    missing-dependency error that names ``layeredslopes``.
 
-Usage: python3 scripts/boot-layered-blocks.py <dynamicatmosphere jar>
+Usage: python3 scripts/boot-layered-blocks.py <dynamicatmosphere jar> --dust-fixture <fixture jar>
 """
 import hashlib
 import os
@@ -62,6 +64,7 @@ CONFIG_OVERRIDES = {
     "runtime": {"simulationIntervalTicks": "20", "gameplayIntervalTicks": "20"},
     "dust": {"gravelChance": "1.0", "dissipationChance": "0.0"},
 }
+NO_SUCH_COMMAND = r"Unknown or incomplete command|Incorrect argument for command"
 DUST_STATUS = re.compile(r"Dust cell at -?\d+,-?\d+,-?\d+: amount=(\d+), capacity=(\d+)")
 FILLED = re.compile(r"Successfully filled (\d+) block|No blocks were filled")
 
@@ -223,6 +226,8 @@ def boot_with_layered_blocks(root):
                 if expected in line:
                     print(f"Verified: {command}", flush=True)
                     break
+        server.run(f"dynamicatmosphere dust status {CELL[0]} {CELL[1]} {CELL[2]}", NO_SUCH_COMMAND)
+        print("Verified: the shipped jar has no Dust probe command", flush=True)
         server.send("stop")
         if server.process.wait(timeout=60) != 0:
             raise RuntimeError("Server did not shut down cleanly")
@@ -234,7 +239,7 @@ def boot_with_layered_blocks(root):
 
 
 def dust_status(server):
-    match = server.run(f"dynamicatmosphere dust status {CELL[0]} {CELL[1]} {CELL[2]}", DUST_STATUS)
+    match = server.run(f"dustfixture status {CELL[0]} {CELL[1]} {CELL[2]}", DUST_STATUS)
     return int(match.group(1)), int(match.group(2))
 
 
@@ -260,7 +265,7 @@ def boot_deposits_dirt_layer(root):
             raise RuntimeError(f"The sealed Dust cell has no capacity ({capacity})")
         target = overfull_target(capacity)
         # The producer boundary adds exactly the emitted amount to the cell.
-        server.run(f"dynamicatmosphere dust emit {x} {y} {z} {target - start}", r"Dust emitted")
+        server.run(f"dustfixture emit {x} {y} {z} {target - start}", r"Dust emitted")
         before = target
         print(f"Dust before deposition: amount={before}, capacity={capacity}", flush=True)
         deadline = time.monotonic() + 90
@@ -320,8 +325,14 @@ def boot_without_layered_blocks(root):
         print(f"  {line}", flush=True)
 
 
+def parse_args(argv):
+    if len(argv) != 3 or argv[1] != "--dust-fixture":
+        raise SystemExit(__doc__)
+    return Path(argv[0]).resolve(), Path(argv[2]).resolve()
+
+
 def main():
-    jar = Path(sys.argv[1]).resolve()
+    jar, fixture = parse_args(sys.argv[1:])
     repo_root = Path(__file__).resolve().parent.parent
     version, sha512 = layered_blocks_pin(repo_root)
     layered_blocks = download(
@@ -347,8 +358,10 @@ def main():
         (mods / f"layeredslopes-{version}.jar").write_bytes(layered_blocks)
         print(f"Booting with Flowing Fluids 1.0.6 and Layered Blocks {version}", flush=True)
         boot_with_layered_blocks(root)
-        print("Booting again to run one real Dust deposition", flush=True)
+        print(f"Booting again with the test-only {fixture.name} to run one real Dust deposition", flush=True)
+        shutil.copy2(fixture, mods / fixture.name)
         boot_deposits_dirt_layer(root)
+        (mods / fixture.name).unlink()
         (mods / f"layeredslopes-{version}.jar").unlink()
         print("Booting again without Layered Blocks", flush=True)
         boot_without_layered_blocks(root)

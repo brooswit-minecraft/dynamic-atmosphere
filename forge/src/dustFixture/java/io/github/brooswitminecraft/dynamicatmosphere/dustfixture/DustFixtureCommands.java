@@ -1,7 +1,9 @@
-package io.github.brooswitminecraft.dynamicatmosphere;
+package io.github.brooswitminecraft.dynamicatmosphere.dustfixture;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
+import io.github.brooswitminecraft.dynamicatmosphere.AtmosphereMaterial;
+import io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereMod;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
@@ -10,30 +12,31 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 
 /**
- * Operator-only Dust probe for runtime checks: read one Dust cell, or add Dust to it through the
- * same loaded-only producer boundary every Dust source uses. It keeps no state of its own; the
+ * Test-only Dust probe for CI boot checks: read one Dust cell, or add Dust to it through the
+ * public loaded-only producer boundary every Dust source uses. It keeps no state of its own; the
  * simulation then processes the cell exactly as it would after any other emission.
  */
-final class DustCommands {
-    static final int MAX_EMIT = 1_000_000;
+public final class DustFixtureCommands {
+    public static final String ROOT = "dustfixture";
+    public static final int MAX_EMIT = 1_000_000;
+    private static final int OPERATOR = 2;
 
-    static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
-        dispatcher.register(Commands.literal("dynamicatmosphere")
-            .requires(source -> source.hasPermission(AtmosphericDumpSafety.REQUIRED_PERMISSION_LEVEL))
-            .then(Commands.literal("dust")
-                .then(Commands.literal("status")
-                    .then(Commands.argument("pos", BlockPosArgument.blockPos())
-                        .executes(context -> status(context.getSource(),
-                            BlockPosArgument.getLoadedBlockPos(context, "pos")))))
-                .then(Commands.literal("emit")
-                    .then(Commands.argument("pos", BlockPosArgument.blockPos())
-                        .then(Commands.argument("amount", IntegerArgumentType.integer(1, MAX_EMIT))
-                            .executes(context -> emit(context.getSource(),
-                                BlockPosArgument.getLoadedBlockPos(context, "pos"),
-                                IntegerArgumentType.getInteger(context, "amount"))))))));
+    public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+        dispatcher.register(Commands.literal(ROOT)
+            .requires(source -> source.hasPermission(OPERATOR))
+            .then(Commands.literal("status")
+                .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                    .executes(context -> status(context.getSource(),
+                        BlockPosArgument.getLoadedBlockPos(context, "pos")))))
+            .then(Commands.literal("emit")
+                .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                    .then(Commands.argument("amount", IntegerArgumentType.integer(1, MAX_EMIT))
+                        .executes(context -> emit(context.getSource(),
+                            BlockPosArgument.getLoadedBlockPos(context, "pos"),
+                            IntegerArgumentType.getInteger(context, "amount")))))));
     }
 
-    static String describe(BlockPos pos, int amount, int capacity) {
+    public static String describe(BlockPos pos, int amount, int capacity) {
         return "Dust cell at " + pos.getX() + "," + pos.getY() + "," + pos.getZ()
             + ": amount=" + amount + ", capacity=" + capacity;
     }
@@ -60,5 +63,5 @@ final class DustCommands {
         return 1;
     }
 
-    private DustCommands() { }
+    private DustFixtureCommands() { }
 }

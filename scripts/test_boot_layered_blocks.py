@@ -36,6 +36,13 @@ class BootLayeredBlocksTest(unittest.TestCase):
         self.assertIn("\tgravelChance = 1.0\n\tdissipationChance = 0.0\n", result)
         self.assertIn("\tsimulationIntervalTicks = 20\n\tgameplayIntervalTicks = 20\n", result)
 
+    def test_the_dust_fixture_jar_is_required(self):
+        jar, fixture = boot.parse_args(["da.jar", "--dust-fixture", "fixture.jar"])
+        self.assertEqual((jar.name, fixture.name), ("da.jar", "fixture.jar"))
+        for argv in ([], ["da.jar"], ["da.jar", "fixture.jar"], ["da.jar", "--dust-fixture"]):
+            with self.subTest(argv=argv), self.assertRaises(SystemExit):
+                boot.parse_args(argv)
+
     def test_missing_config_key_fails_loudly(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "server.toml"

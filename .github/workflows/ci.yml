@@ -49,6 +49,14 @@ jobs:
           path: forge/build/libs/*.jar
           if-no-files-found: error
 
+      # Test-only companion mod for the boot check below; never part of the mod jar or a release.
+      - name: Upload test-only Dust fixture
+        uses: actions/upload-artifact@v4
+        with:
+          name: dust-fixture
+          path: forge/build/fixtures/*.jar
+          if-no-files-found: error
+
   # Dry run of the two release.yml steps that can stop a release before it publishes. This job has
   # read-only contents access and no publishing token, so it cannot tag, release or upload.
   release-check:
@@ -110,9 +118,17 @@ jobs:
           name: dynamic-atmosphere
           path: artifact
 
+      - name: Download test-only Dust fixture
+        uses: actions/download-artifact@v4
+        with:
+          name: dust-fixture
+          path: fixture
+
       - name: Boot with and without Layered Blocks, and deposit Dust for real
         run: |
           jar=$(ls artifact/dynamicatmosphere-*.jar | grep -v -- '-sources' | head -n1)
+          fixture=$(ls fixture/dynamicatmosphere-dust-fixture-*.jar | head -n1)
           echo "Booting $jar"
-          sha256sum "$jar"
-          python3 scripts/boot-layered-blocks.py "$jar"
+          sha256sum "$jar" "$fixture"
+          if unzip -l "$jar" | grep -i dustfixture; then echo "::error::The mod jar contains the Dust fixture"; exit 1; fi
+          python3 scripts/boot-layered-blocks.py "$jar" --dust-fixture "$fixture"
