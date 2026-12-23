@@ -89,6 +89,39 @@ final class AtmosphereSyncPlanner<P, D> {
     }
 
     /**
+     * Nearby vapor first: on an ordinary delta plan, moves the readable chunks within one chunk
+     * of the player's own chunk (at most nine) to the front of {@code chunks}, keeping the
+     * relative order of both groups. {@link #planChunks} emits changed cells in input order, so
+     * within a NEW ordinary delta plan a change next to the player goes out in that plan's first
+     * paced drain instead of behind the rest of the view (previously up to nine turns at 1024
+     * operations). It does not preempt a plan already queued: a nearby change made while an
+     * earlier backlog is still draining waits until the caller plans again. A full snapshot
+     * (first plan, dimension or view-distance change, or a cleared view) keeps the
+     * subscription's own order. Reorders in place; no budget, cadence or batching change.
+     */
+    List<ChunkCells> nearbyFirst(P player, D dimension, int viewRadius, List<ChunkCells> chunks,
+                                 int centerX, int centerZ) {
+        if (wouldForceResetChunked(player, dimension, viewRadius)) return chunks;
+        var near = new ArrayList<ChunkCells>(9);
+        int far = 0;
+        for (int i = 0; i < chunks.size(); i++) {
+            ChunkCells entry = chunks.get(i);
+            if (Math.abs((long) entry.chunk().x() - centerX) <= 1
+                && Math.abs((long) entry.chunk().z() - centerZ) <= 1) {
+                near.add(entry);
+            } else {
+                if (far != i) chunks.set(far, entry);
+                far++;
+            }
+        }
+        if (!near.isEmpty()) {
+            chunks.subList(far, chunks.size()).clear();
+            chunks.addAll(0, near);
+        }
+        return chunks;
+    }
+
+    /**
      * MINECRAFT-436 review: the original intended implementation required ordinary sync to
      * "process changes plus subscription-entry/exit information rather than rebuilding every
      * visible material map" per player per tick. This is the chunk-revision-aware planner engine
