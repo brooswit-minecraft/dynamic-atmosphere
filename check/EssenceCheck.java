@@ -168,7 +168,12 @@ final class EssenceCheck {
 
     static void watch(ForgeAtmospherePrototype p) {
         for (var cell : cells) {
-            if (cell.kind.equals("fading")) { last.put(cell, amount(p, cell.name, cell)); continue; }
+            if (cell.kind.equals("fading")) {
+                int now = amount(p, cell.name, cell);
+                if (cell.name.endsWith("pollen") && now != last.getOrDefault(cell, 400)) say("POLLEN " + (ticks - started) + " " + now);
+                last.put(cell, now);
+                continue;
+            }
             for (var color : AtmospherePack.current.colors().colors()) {
                 int amount = amount(p, AtmospherePack.current.colors().essence(color), cell);
                 if (!color.equals(cell.color)) { want(amount == 0, cell.kind + " " + cell.name + " holds " + color); continue; }
@@ -194,7 +199,7 @@ final class EssenceCheck {
                 else want(left > 60 && left < 220, cell.name + " is at " + left); // about 11 turns: 400 * 0.9^11 = 125
             }
         }
-        want(faded > 25, "only " + faded + " flower cells ever lost essence");
+        want(faded == 25, "only " + faded + " flower cells ever lost essence");
         say("EMIT flowers=" + most.size() + " peaks=" + new TreeSet<>(most.values()) + " cells_that_faded=" + faded);
     }
 

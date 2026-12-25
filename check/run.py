@@ -32,7 +32,7 @@ version, sha512 = smoke.layered_blocks_pin(repo)
 source = repo / "forge/src/main/resources/data/dynamicatmosphere/atmosphere"
 pack = work / "world/datapacks/check"
 for path in sorted(source.glob("*/*.json")):
-    if not (path.parent.name.endswith("_to_atmosphere") or path.parent.name in ("block_to_cloud_atmosphere", "atmosphere_to_block")):
+    if path.parent.name in ("materials", "color_graph"):
         continue
     target = pack / "data/dynamicatmosphere/atmosphere" / path.parent.name / path.name
     target.parent.mkdir(parents=True, exist_ok=True)
