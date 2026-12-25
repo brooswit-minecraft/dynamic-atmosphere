@@ -134,11 +134,7 @@ record FlowerEcology(Action action, TagKey<Block> species, Block grass, double g
 
     private static boolean place(ServerLevel level, BlockPos pos, Block flower) {
         var state = flower.defaultBlockState();
-        return DynamicAtmosphereMod.packRules().quietly(() -> {
-            if (!level.setBlockAndUpdate(pos, state)) return false;
-            if (flower instanceof DoublePlantBlock)
-                level.setBlockAndUpdate(pos.above(), state.setValue(DoublePlantBlock.HALF, DoubleBlockHalf.UPPER));
-            return true;
-        });
+        var top = flower instanceof DoublePlantBlock ? state.setValue(DoublePlantBlock.HALF, DoubleBlockHalf.UPPER) : null;
+        return DynamicAtmosphereMod.packRules().quietly(() -> ExactChange.apply(level, pos, state, top));
     }
 }
