@@ -167,7 +167,7 @@ DROPS_REPORT = re.compile(r"Drop step \S+: moved=(\d+), loaded=(\d+), problems=(
 LAYERS_AREA = "forceload add 144 48 256 176"
 # The shipped rules that trade a layer for gas, and gas for a layer or for Glowing.
 LAYER_RULES = ("glowstone_emits_layers", "slime_emits_layers", "glow_settles", "slime_settles")
-GLOW_RULE = "glow_outline"
+GLOW_RULES = ("glow_outline", "glowstone_gas_outline")
 # Nothing else may add or use the gases whose exact amounts are measured. Smoke's chance is also Slime's.
 LAYERS_CONFIG = {"smoke": {"dissipationChance": "0.0"}, "slime": {"undergroundEmission": "0"},
                  "slimePrecipitation": {"rainChance": "0.0"}}
@@ -177,8 +177,8 @@ LAYERS_ANSWER = r"Layer (check: .*|cells .*)"
 # Twelve by twelve chunks of newly generated Nether, and the ones around them that load too.
 NATURAL_AREA = "execute in minecraft:the_nether run forceload add 1600 1600 1791 1791"
 NATURAL_CHUNKS = 16 * 16  # these, and the two rows around them
-NATURAL_LEAST = 200 * 16 * 64  # Glow Gas in 200 glowstone blocks
-NATURAL_REPORT = re.compile(r"Natural glowstone: chunks=(\d+), waiting=(\d+), generated=(\d+), gas=(\d+), now=(\d+)")
+NATURAL_LEAST = 200 * 16 * 64  # gas in 200 glowstone blocks
+NATURAL_REPORT = re.compile(r"Natural glowstone: chunks=(\d+), waiting=(\d+), generated=(\d+), gas=(\d+), now=(\d+), free=(\d+)")
 NATURAL_ANSWER = r"Natural glowstone(: .*| failed: .*)"
 
 
@@ -220,7 +220,7 @@ def layers_pack(jar):
     for name, family, rule, content in shipped_rules(jar):
         if rule in LAYER_RULES:
             files[name] = {**content, "chance_per_check": 1, "check_interval_ticks": 40}
-        elif rule != GLOW_RULE and (family.endswith("_to_atmosphere") or family.startswith("atmosphere_to_")):
+        elif rule not in GLOW_RULES and (family.endswith("_to_atmosphere") or family.startswith("atmosphere_to_")):
             files[name] = {"enabled": False}
     missing = [rule for rule in LAYER_RULES if not any(name.endswith(f"/{rule}.json") for name in files)]
     if missing:
@@ -229,12 +229,15 @@ def layers_pack(jar):
 
 
 def natural_pack(jar):
-    """The test datapack: every shipped rule that names glowstone, its paid source made quick, and every other rule off."""
+    """The test datapack: every shipped rule for glowstone and for either glowing gas, its paid source made quick, and the rest off.
+
+    Glowing is off too: it uses the gas up, and here every unit has to be found again.
+    """
     files = {}
     for name, family, rule, content in shipped_rules(jar):
         if not family.endswith("_to_atmosphere") and not family.startswith("atmosphere_to_"):
             continue
-        if "glowstone" not in json.dumps(content):
+        if "glow" not in json.dumps(content) or family == "atmosphere_to_effect_entity":
             files[name] = {"enabled": False}
         elif content.get("takes_layer"):
             files[name] = {**content, "chance_per_check": 1, "check_interval_ticks": 40}
@@ -564,10 +567,10 @@ def natural_state(server):
 
 
 def require_natural(state, made):
-    """All glowstone and Glow Gas together, after some was given off, is still exactly what was generated."""
-    chunks, waiting, _, gas, now = state
-    if chunks != NATURAL_CHUNKS or waiting or made < NATURAL_LEAST or gas < 64 or now != made:
-        raise RuntimeError(f"Natural glowstone does not add up to {made}: chunks, waiting, generated, gas, now = {state}")
+    """All glowstone and its gas together is still exactly what was generated, however much free Glow Gas there is."""
+    chunks, waiting, _, gas, now, free = state
+    if chunks != NATURAL_CHUNKS or waiting or made < NATURAL_LEAST or gas < 64 or free < 1 or now != made:
+        raise RuntimeError(f"Natural glowstone does not add up to {made}: chunks, waiting, generated, gas, now, free = {state}")
 
 
 def boot_keeps_natural_glowstone(root):
@@ -599,7 +602,7 @@ def boot_keeps_natural_glowstone(root):
         finally:
             server.stop()
         print(f"Natural glowstone{' after a restart' if restarted else ''}: {made // 1024} blocks generated in {state[0]} new "
-              f"Nether chunks, {state[3]} Glow Gas in the air, all of it paid for in layers", flush=True)
+              f"Nether chunks, {state[3]} of its gas in the air, all paid for in layers, beside {state[5]} free Glow Gas", flush=True)
 
 
 def drops(server, step, patience=0, moved=0, loaded=None):

@@ -60,12 +60,12 @@ All presets below start at rate 1 in clear air. Positive adjustments apply above
 | frog | reed_pollen (+0.24) | mangrove_tannin (+0.16) | saltpan_haze (-0.3) |
 | mooshroom | spores (+0.22) | meadow_haze (+0.08) | ash (-0.28) |
 | turtle | sea_spray (+0.2) | reef_mist (+0.1) | exhaust (-0.26) |
-| cod | kelp_bloom (+0.22) | sea_spray (+0.12) | slime (-0.3) |
+| cod | kelp_bloom (+0.22) | sea_spray (+0.12) | slime, slime_block_gas (-0.3 each) |
 | salmon | drip_spray (+0.25) | glacial_breath (+0.1) | bog_gas (-0.25) |
 | tropical_fish | reef_mist (+0.32) | kelp_bloom (+0.12) | drowned_silt (-0.32) |
 | pufferfish | reef_mist (+0.22) | sea_spray (+0.1) | drowned_silt (-0.25) |
 | squid | drowned_silt (+0.2) | kelp_bloom (+0.12) | thermal_steam (-0.3) |
-| glow_squid | glow_gas (+0.25) | cave_mist (+0.12) | thermal_steam (-0.28) |
+| glow_squid | glow_gas, glowstone_gas (+0.25 each) | cave_mist (+0.12) | thermal_steam (-0.28) |
 | dolphin | sea_spray (+0.2) | reef_mist (+0.12) | drowned_silt (-0.25) |
 | axolotl | lush_spores (+0.25) | drip_spray (+0.12) | saltpan_haze (-0.3) |
 | drowned | drowned_silt (+0.28) | mangrove_tannin (+0.12) | thermal_steam (-0.18) |

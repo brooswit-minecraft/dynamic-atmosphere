@@ -87,8 +87,8 @@ final class AtmosphericEvents {
     }
 
     /**
-     * Nine slimeballs craft into a slime block, whose sixteen layers give {@code slime_emits_layers}
-     * back their gas. A slimeball never costs less than its share of that, so no crafting makes slime.
+     * Nine slimeballs craft into a slime block, whose sixteen layers {@code slime_emits_layers} turns
+     * into gas. A slimeball never costs less than its share of that, so crafting makes no more gas than it used.
      */
     static final int SLIMEBALL_MIN_COST = 36;
 

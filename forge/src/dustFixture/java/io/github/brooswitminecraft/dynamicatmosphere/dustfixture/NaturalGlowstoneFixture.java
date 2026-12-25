@@ -15,15 +15,15 @@ import net.neoforged.neoforge.event.level.ChunkEvent;
 
 /**
  * The glowstone the Nether itself generates. It is counted while a new chunk loads, before Dynamic
- * Atmosphere has seen the chunk, and from then on its layers and all the Glow Gas there is must add up
- * to that same count.
+ * Atmosphere has seen the chunk, and from then on its layers and all the gas made of them must add up
+ * to that same count, whatever free Glow Gas drifts among them.
  */
 final class NaturalGlowstoneFixture {
-    private static final String GAS = "dynamicatmosphere:glow_gas";
+    private static final String GAS = "dynamicatmosphere:glowstone_gas", FREE = "dynamicatmosphere:glow_gas";
     private static final int UNITS = 64;
     /**
      * The chunks the boot check keeps loaded, 100 to 111 each way, and the two rows around them the game loads
-     * with them. A chunk beyond may come and go; Glow Gas that got out there would still be missing here.
+     * with them. A chunk beyond may come and go; gas that got out there would still be missing here.
      */
     private static final int FIRST = 100 - 2, LAST = 111 + 2;
     /** Layers of glowstone each of these chunks held when it loaded. */
@@ -39,9 +39,9 @@ final class NaturalGlowstoneFixture {
         if (event.getLevel() instanceof ServerLevel level && level.dimension() == Level.NETHER) LOADED.remove(event.getChunk().getPos().toLong());
     }
 
-    /** {@code generated} and {@code now} are in units of Glow Gas; {@code waiting} counts live chunks not yet seeded. */
+    /** {@code generated} and {@code now} are in units of gas; {@code waiting} counts live chunks not yet seeded. */
     static String check(ServerLevel nether) {
-        int generated = 0, layers = 0, waiting = 0, gas = 0;
+        int generated = 0, layers = 0, waiting = 0;
         for (var entry : LOADED.entrySet()) {
             var chunk = nether.getChunkSource().getChunkNow(ChunkPos.getX(entry.getKey()), ChunkPos.getZ(entry.getKey()));
             if (chunk == null) throw new IllegalStateException("Chunk " + new ChunkPos(entry.getKey()) + " is gone");
@@ -50,9 +50,15 @@ final class NaturalGlowstoneFixture {
             if (nether.isPositionEntityTicking(chunk.getPos().getWorldPosition())
                 && FallingLiquidFixture.invoke("ForgeAtmosphereStorage", "seedCursor", chunk) != null) waiting++;
         }
-        for (var cell : ((AtmosphereGrid<?>) WeatheringFixture.call("packGrid", GAS)).cells()) gas += cell.amount();
+        int gas = all(GAS);
         return "chunks=" + LOADED.size() + ", waiting=" + waiting + ", generated=" + generated + ", gas=" + gas
-            + ", now=" + (layers * UNITS + gas);
+            + ", now=" + (layers * UNITS + gas) + ", free=" + all(FREE);
+    }
+
+    private static int all(String material) {
+        int gas = 0;
+        for (var cell : ((AtmosphereGrid<?>) WeatheringFixture.call("packGrid", material)).cells()) gas += cell.amount();
+        return gas;
     }
 
     private static int layers(LevelChunk chunk) {

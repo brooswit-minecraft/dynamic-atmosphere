@@ -1,5 +1,5 @@
 {
-  "material": "dynamicatmosphere:slime",
+  "material": "dynamicatmosphere:slime_block_gas",
   "replace": "minecraft:air",
   "block": "dynamicterrain:layered_slime_block",
   "required": false,
