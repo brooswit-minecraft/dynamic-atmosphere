@@ -9,6 +9,7 @@ Files belong in `data/<namespace>/atmosphere/atmosphere_to_block/`. Override by 
 * `exposed_to` accepts `air`, `water`, or the default `any`. At least one of the six neighboring blocks must provide the requested exposure. Waterlogged neighbors count as water.
 * `min_temperature` and `max_temperature` are inclusive. Adjusted biome temperature uses `daily_temperature_variation` (default 0.25).
 * `copy_properties: true` carries shared block properties to a replacement, including facing, stair shape, slab type and waterlogging when supported by both blocks.
+* `also_convert` lists further `replace` and `block` pairs for the same rule. They share its one check, chance and cost, so a success still changes one position. An unknown block fails the pack, unless its pair says `"required": false`, as in tags; such a pair is skipped while either block is missing. It cannot be combined with `increment_property` or `fluid_units`.
 * `increment_property` advances one integer property on the same block by one step, retaining all other state. A full snow layer or mature crop cannot consume material for another increment.
 * Fluid-unit rules retain their separate transfer behavior. Site and state-editing options apply to ordinary block rules.
 
@@ -91,6 +92,12 @@ A cold avalanche cloud can build up a snow layer that is already on the ground. 
 | crystal_bloom | small_amethyst_bud → medium_amethyst_bud | 0.65 | 2% | 96 | 360 | copy_properties=true |
 | crystal_bloom | medium_amethyst_bud → large_amethyst_bud | 0.65 | 2% | 96 | 360 | copy_properties=true |
 | crystal_bloom | large_amethyst_bud → amethyst_cluster | 0.65 | 2% | 96 | 360 | copy_properties=true |
+| vapor | cobblestone and stone_bricks, with their slabs, stairs, walls and layers → mossy | 0.5 | 5% | 33 | 1200 | exposed_to=air, copy_properties=true |
+| smoke | stone_bricks, deepslate_bricks, deepslate_tiles, nether_bricks, polished_blackstone_bricks and their layers → cracked | 0.25 | 5% | 33 | 1200 | exposed_to=air, copy_properties=true |
+
+### Vapor moss and smoke cracks
+
+`vapor_moss.json` and `smoke_cracks.json` also reach blocks that players built. A cell that stays thick enough changes one exposed block about every 20 minutes on average, and each change takes 33 units, about 6% of a full open cell. The block has to share the material's four-block cell. The layered pairs come from Layered Blocks and keep their layer count and floor or ceiling side; pairs that the installed release lacks are skipped. To keep builds unchanged, override a file with `{"enabled":false}`.
 
 ## Vapor condensation
 
