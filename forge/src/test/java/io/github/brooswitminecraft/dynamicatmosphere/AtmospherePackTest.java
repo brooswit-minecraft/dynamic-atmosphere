@@ -26,8 +26,9 @@ class AtmospherePackTest {
             for (var color : snapshot.colors().colors()) {
                 var essence = snapshot.colors().essence(color);
                 assertEquals(0.1, snapshot.materials().get(essence).dissipation(), essence);
-                assertEquals(1, snapshot.recurring().stream().filter(r -> r.material().equals(essence)).count(), essence);
+                assertEquals(2, snapshot.recurring().stream().filter(r -> r.material().equals(essence)).count(), essence);
             }
+            assertOlderRulesKeepTheirTurns(snapshot);
             assertEquals(0, snapshot.materials().get("dynamicatmosphere:pollen").dissipation());
             assertEquals(129, snapshot.worldgen().size());
             // What may settle as glowstone or slime comes from their own layers alone.
@@ -290,6 +291,26 @@ class AtmospherePackTest {
         }
     }
 
+    /** Glowstone Gas and Slime Block Gas must stay able to become the layers they came from. */
+    @Test void aPaidOnlyMaterialNeverTurnsIntoAnEssenceNorIsMadeAsOne(@org.junit.jupiter.api.io.TempDir java.nio.file.Path root) throws Exception {
+        if (net.neoforged.fml.loading.LoadingModList.get() == null)
+            net.neoforged.fml.loading.LoadingModList.of(List.of(),List.of(),List.of(),List.of(),Map.of());
+        net.minecraft.SharedConstants.tryDetectVersion();
+        net.minecraft.server.Bootstrap.bootStrap();
+        var folder = java.nio.file.Files.createDirectories(root.resolve("data/test/atmosphere"));
+        java.nio.file.Files.createDirectories(folder.resolve("materials"));
+        var graph = java.nio.file.Files.createDirectories(root.resolve("data/dynamicatmosphere/atmosphere/color_graph"));
+        java.nio.file.Files.writeString(graph.resolve("dyes.json"), "{\"essences\":{\"red\":\"test:dye\"},\"links\":[]}");
+        for (var paid : List.of("neither", "gas", "dye")) {
+            for (var name : List.of("gas", "dye")) java.nio.file.Files.writeString(folder.resolve("materials/" + name + ".json"),
+                "{\"color\":\"#FFFFFF\",\"paid_only\":" + name.equals(paid) + "}");
+            org.junit.jupiter.api.function.Executable powder = () -> load(root, folder, "atmosphere_to_essence/powder",
+                "{\"essence\":\"test:dye\",\"cost_on_success\":8");
+            if (paid.equals("neither")) assertDoesNotThrow(powder);
+            else assertTrue(assertThrows(IllegalArgumentException.class, powder, paid).getMessage().contains("paid_only"), paid);
+        }
+    }
+
     @Test void heightBandsAreOptionalAndRejectInvalidRanges() {
         var empty = JsonParser.parseString("{}").getAsJsonObject();
         assertEquals(64, AtmospherePack.restingHeight(64,AtmospherePack.heightBands(empty),1,-64,319));
@@ -330,6 +351,22 @@ class AtmospherePackTest {
         grid.emit(key,10,2);
         grid.clear();
         assertEquals(List.of(true,false,true,false),changes);
+    }
+
+    /** Rules that move color wait apart, so the older rules' list, and with it their turns, is as if they weren't there. */
+    private static void assertOlderRulesKeepTheirTurns(AtmospherePack.Snapshot snapshot) {
+        var color = Set.of(AtmospherePack.Family.ATMOSPHERE_TO_ESSENCE);
+        var older = new AtmosphereRuleRunner(null);
+        older.configure(new AtmospherePack.Snapshot(snapshot.materials(),
+            snapshot.rules().stream().filter(r -> !color.contains(r.family())).toList(), snapshot.spawns()), 0);
+        var all = new AtmosphereRuleRunner(null);
+        all.configure(snapshot, 0);
+        assertFalse(all.scheduledRules().isEmpty());
+        assertEquals(older.scheduledRules(), all.scheduledRules());
+        assertEquals(List.of(), older.scheduledColorRules());
+        assertEquals(snapshot.rules().stream().filter(r -> color.contains(r.family())).map(AtmospherePack.Rule::id).toList(),
+            all.scheduledColorRules());
+        assertEquals(128, AtmosphereRuleRunner.CHECKS_PER_TICK);
     }
 
     private static AtmospherePack.WorldgenRule silt(AtmospherePack.Snapshot snapshot) {

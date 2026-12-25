@@ -1,0 +1,13 @@
+{
+  "values": [
+    "#c:ores/gold",
+    {
+      "id": "#c:ores/sulfur",
+      "required": false
+    },
+    {
+      "id": "#c:ores/citrine",
+      "required": false
+    }
+  ]
+}

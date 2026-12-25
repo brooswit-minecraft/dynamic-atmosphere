@@ -45,6 +45,7 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
     }
 
     enum Family {
+        ATMOSPHERE_TO_ESSENCE,
         ATMOSPHERE_TO_BLOCK, BLOCK_TO_ATMOSPHERE, BLOCK_TO_CLOUD_ATMOSPHERE, ATMOSPHERE_TO_SPAWN_ENTITY,
         ATMOSPHERE_TO_EFFECT_ENTITY, LIVING_ENTITY_TO_ATMOSPHERE, ENTITY_DEATH_TO_ATMOSPHERE,
         WORLD_EVENT_TO_ATMOSPHERE
@@ -163,6 +164,12 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             throw new IllegalArgumentException("Recurring source references missing material " + rule.material());
         for (var color : colors.colors()) if (!materials.containsKey(colors.essence(color)))
             throw new IllegalArgumentException(color + " references missing material " + colors.essence(color));
+        for (var rule : rules) if (rule.family() == Family.ATMOSPHERE_TO_ESSENCE) {
+            PowderToEssence.check(rule.material(), rule.target().toString(), rule.cost(), colors);
+            // What a layer paid for has to stay able to become that layer again, and essence is given off for free.
+            for (var id : List.of(rule.material(), rule.target().toString())) if (materials.get(id).paidOnly())
+                throw new IllegalArgumentException(rule.id() + " uses " + id + ", which is paid_only");
+        }
         spawns.forEach((id, rule) -> {
             for (var m : rule.modifiers()) if (!materials.containsKey(m.material()))
                 throw new IllegalArgumentException(id + " references missing material " + m.material());
@@ -205,12 +212,14 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             case LIVING_ENTITY_TO_ATMOSPHERE, ENTITY_DEATH_TO_ATMOSPHERE, ATMOSPHERE_TO_SPAWN_ENTITY -> "entity";
             case ATMOSPHERE_TO_EFFECT_ENTITY -> "effect";
             case WORLD_EVENT_TO_ATMOSPHERE -> null;
+            case ATMOSPHERE_TO_ESSENCE -> "essence";
         };
         ResourceLocation target = field == null ? null : ResourceLocation.parse(GsonHelper.getAsString(json,field));
         ResourceLocation match = family == Family.ATMOSPHERE_TO_BLOCK
             ? ResourceLocation.parse(GsonHelper.getAsString(json,"replace","minecraft:air")) : null;
         if (target != null) {
             boolean known = switch(field) {
+                case "essence" -> true; // Checked against the color graph once every file is read.
                 case "block" -> BuiltInRegistries.BLOCK.containsKey(target) || DynamicAtmosphereRegistry.declaresBlock(target);
                 case "entity" -> BuiltInRegistries.ENTITY_TYPE.containsKey(target);
                 default -> BuiltInRegistries.MOB_EFFECT.containsKey(target);
