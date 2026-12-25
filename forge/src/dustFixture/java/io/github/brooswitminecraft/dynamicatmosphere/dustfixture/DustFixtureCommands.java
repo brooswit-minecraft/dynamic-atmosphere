@@ -38,8 +38,7 @@ public final class DustFixtureCommands {
                             IntegerArgumentType.getInteger(context, "amount"))))))
             .then(Commands.literal("weathering")
                 .then(Commands.literal("place").executes(context -> weathering(context.getSource(), "place")))
-                .then(Commands.literal("check").executes(context -> weathering(context.getSource(), "check")))
-                .then(Commands.literal("clear").executes(context -> weathering(context.getSource(), "clear")))));
+                .then(Commands.literal("check").executes(context -> weathering(context.getSource(), "check")))));
     }
 
     private static int weathering(CommandSourceStack source, String action) {
@@ -54,10 +53,6 @@ public final class DustFixtureCommands {
                 case "place" -> {
                     WeatheringFixture.place(level, cells);
                     yield "Weathering cells placed: " + cells.size();
-                }
-                case "clear" -> {
-                    WeatheringFixture.clear(level, cells);
-                    yield "Weathering cells cleared";
                 }
                 default -> {
                     var report = WeatheringFixture.check(level, cells);
