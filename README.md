@@ -228,6 +228,26 @@ Condensed liquid does not appear as blocks in midair. Unless it tops up liquid a
 
 A drop places its levels through Flowing Fluids' own amount setter, into the block it came to rest in, then the one above, then the open blocks beside it. It only ever enters air or the same liquid with room. Levels that don't fit stay in the drop, which tries again once a second. After `fallingLiquid.timeoutTicks` (200), or when it falls out of the world, the unplaced share of the material goes back into the air. Drops of the same liquid, material and rule that form together merge while one can hold all 8 levels. Each dimension holds at most `fallingLiquid.maxPerDimension` (512) drops; at that limit nothing condenses and nothing is spent. Set `fallingLiquid.enabled` to `false` to place condensed liquid in the air at once, as before. `/dynamicatmosphere status` counts drops formed, merged, landed, returned and lost.
 
+### Thrown buckets
+
+Using a filled water or lava bucket throws exactly what it holds, 1 to 8 levels, the way the player faces. It travels as the same small drop, with ordinary gravity and collision, and stops at the first block or liquid it meets. The drop is made first. Only when it really exists does the bucket become an empty one, once; in creative it stays as it is. A throw with no free space, in a protected place, over `bucketThrow.maxPerDimension` or refused by another mod changes nothing.
+
+These uses stay as they were:
+
+- Sneaking pours at once. So does a player whose head is in liquid.
+- A full water bucket aimed at a block that can be waterlogged waterlogs it.
+- Filling an empty bucket, cauldrons, fish and milk buckets, machines that act as a player, and water in ultrawarm dimensions.
+
+Dispensers throw when the block in front is open and dry. Otherwise they fill it as before.
+
+A thrown drop lands like a condensed one, but never merges and asks spawn protection and other mods' block placement rules about every block, as the player who threw it. Where it can't land it waits and tries again once a second:
+
+- **No room, or not allowed:** after `fallingLiquid.timeoutTicks` it becomes gas, 1 Vapor for a level of water. Lava becomes the Nether Fog that would rain the same amount, rounded down to whole units. If the air takes none, it keeps waiting.
+- **Out of the world:** the same, at the lowest block.
+- **Next chunk not running:** it stops at the edge and goes on later. It never loads a chunk.
+
+Server config `bucketThrow`: `enabled` (true), `dispensers` (true), `speed` (0.75 blocks per tick), `maxPerDimension` (256). This needs Flowing Fluids switched on for the liquid; without it buckets pour as usual.
+
 ## Ten Materials
 
 `0.19.0-alpha.1` enabled all seven independent materials, each with chunk-persisted
