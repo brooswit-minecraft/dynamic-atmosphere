@@ -10,6 +10,9 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.EmptyBlockGetter;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -120,6 +123,18 @@ class DirtLayerDepositionTest {
         AtomicInteger restores = new AtomicInteger();
         assertFalse(DirtLayerDeposition.commit(() -> true, () -> false, restores::incrementAndGet));
         assertEquals(1, restores.get());
+    }
+
+    /** Layered Blocks gives its layers no water state, but one that held any would be left alone. */
+    @Test
+    void anythingHoldingAFluidIsNeverAPlaceForALayer() {
+        ForgeCapacityBlockClassifierTest.bootstrap();
+        var pos = new BlockPos(0, 64, 0);
+        var host = Blocks.OAK_SLAB;
+        var wet = host.defaultBlockState().setValue(BlockStateProperties.WATERLOGGED, true);
+        assertEquals(Spot.other(), BlockDeposition.spot(EmptyBlockGetter.INSTANCE, pos, wet, host));
+        assertEquals(Spot.other(), BlockDeposition.spot(EmptyBlockGetter.INSTANCE, pos, Blocks.WATER.defaultBlockState(), host));
+        assertEquals(Spot.air(null), BlockDeposition.spot(EmptyBlockGetter.INSTANCE, pos, Blocks.AIR.defaultBlockState(), host));
     }
 
     @Test
