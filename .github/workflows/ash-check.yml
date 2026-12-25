@@ -1,0 +1,27 @@
+name: Ash layer build check
+
+# Throwaway check. This branch is never merged and nothing here releases anything.
+on:
+  push:
+    branches: [claude/ash-layers-check]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ash-check
+  cancel-in-progress: true
+
+jobs:
+  jars:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - run: ./gradlew build --no-daemon --continue
