@@ -92,12 +92,8 @@ No wildflower is light blue, gray or black, so a step to one of those colors gro
 | `nearby_radius`, `max_nearby` | 4, 4 | 4, 4 | No growth where this many wildflowers are this close |
 | `min_light` | 8 | 8 | Lowest light level to grow in |
 
-<<<<<<< HEAD
-`source_becomes` in a `<color>_flowers.json` rule sets what an emitting block turns into: `block`, `chance`, and `only`, the tag of blocks it applies to. It works for any ongoing block source except vapor, smoke and kinetic ones. Such a rule always counts a two-block plant once, so the whole plant changes together.
+`source_becomes` in a `<color>_flowers.json` rule sets what an emitting block turns into: `block`, a one-block grass plant as above, `chance`, and `only`, the tag of blocks it applies to. It works for any ongoing block source except vapor, smoke and kinetic ones. Such a rule always counts a two-block plant once, so the whole plant changes together.
 
 ## Wool and sheep
 
 Essence also recolors wool blocks and sheep along these links: see [wool and sheep](wool-and-sheep.md).
-=======
-`source_becomes` in a `<color>_flowers.json` rule sets what an emitting block turns into: `block`, a one-block grass plant as above, `chance`, and `only`, the tag of blocks it applies to. It works for any ongoing block source except vapor, smoke and kinetic ones. Such a rule always counts a two-block plant once, so the whole plant changes together.
->>>>>>> claude/flower-spreading

@@ -101,7 +101,8 @@ public final class WoolColors {
         } finally {
             ourBlock = null;
         }
-        if (next == original) forget(chunk, pos);
+        // It is another block now when something took its place for good; that has no color to go back to.
+        if (next == original || color(chunk.getBlockState(pos)) != next) forget(chunk, pos);
         else {
             chunk.getData(CHUNK.get()).put(pos, original, next);
             chunk.setUnsaved(true);
