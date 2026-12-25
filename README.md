@@ -20,6 +20,7 @@ Put one JSON file per material or interaction in `data/<namespace>/atmosphere/<d
 | `atmosphere_to_wool` | material, toward | Recolor wool and sheep one color link at a time, or back to their original color ([wool and sheep](docs/wool-and-sheep.md)) |
 | `atmosphere_to_spawn_entity` | material, entity | Spawn the named entity inside the cell |
 | `atmosphere_to_effect_entity` | material, effect | Apply a potion effect to living entities whose eyes are in the cell |
+| `atmosphere_to_item` | material, item, cost_per_item | Drop a short-lived item on a floor of the cell (needs Dynamic Despawn); see [Atmosphere to item](docs/atmosphere-items.md) |
 | `living_entity_to_atmosphere` | material, entity | Emit on a living entity tick, movement or sprint |
 | `entity_death_to_atmosphere` | material, entity | Emit once on death |
 | `world_event_to_atmosphere` | material | Emit at an explosion |
@@ -404,15 +405,15 @@ and migrated chunks are saved in the new format.
   up on success. Waterlogged hosts are not replaced. Above capacity, a 1/16 roll
   deposits one Layered Blocks dirt layer (`dynamicterrain:layered_dirt`): a new
   one-layer stack on a full dry floor face or, over open air, under a full dry ceiling
-  face, or one more layer on an existing dirt layer stack that still has such a face and
-  has room. It never rests on plants or partial blocks. It never writes over other
+  face or else on a full dry wall, or one more layer on an existing dirt layer stack that
+  still has such a face and has room. It never rests on plants or partial blocks. It never writes over other
   blocks or fluids, never adds to a full stack, and consumes 25% of current Dust,
   rounded down with a minimum of 1 unit, only on successful placement. The config
   key keeps its old name, `dust.gravelChance`. Gravel placed by earlier versions
-  stays as it is. Requires Layered Blocks 0.12.0 or newer (mod ID `layeredslopes`)
+  stays as it is. Requires Layered Blocks 0.13.0 or newer (mod ID `layeredslopes`)
   on both sides.
   Dust that stays thick also weathers its surroundings slowly: thin dirt layers settle
-  on floors and roofs, dry grass turns to dirt and then coarse dirt, exposed stone and
+  on floors, roofs and walls, dry grass turns to dirt and then coarse dirt, exposed stone and
   sandstone turn smooth, and dirt at wet or vapor-rich sites turns to mud. See
   [Dust weathering](docs/atmosphere-to-block.md#dust-weathering).
   Independently, a 1/64 processed-turn roll dissipates up to 40 Dust units.
@@ -1040,7 +1041,7 @@ required mod is missing.
    `dynamicatmosphere-<version>.jar.sha512`. In that folder, run
    `sha512sum -c dynamicatmosphere-<version>.jar.sha512`; it must print `OK`.
 2. Download Layered Blocks (mod ID `layeredslopes`) from its official GitHub
-   release, at the version the release notes name (0.12.0 or newer today):
+   release, at the version the release notes name (0.13.0 or newer today):
    https://github.com/brooswit-minecraft/layered-blocks/releases
 3. Download Flowing Fluids 1.0.6 or newer for NeoForge 1.21.1 from its official
    project page: https://modrinth.com/mod/s1I3BT95

@@ -4,11 +4,14 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.github.brooswitminecraft.layeredslopes.Anchor;
 import io.github.brooswitminecraft.layeredslopes.LayeredBlock;
+import io.github.brooswitminecraft.layeredslopes.LayeredMaterials;
+import io.github.brooswitminecraft.layeredslopes.LayeredSideBlock;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -17,7 +20,9 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
 
 /**
@@ -59,6 +64,7 @@ final class LayerExchangeFixture {
         for (var trade : List.of(glowstone, slime, unknown)) {
             emitting(cells, trade);
             settling(cells, trade);
+            walls(cells, trade);
         }
         // Adding to it and taking from it are both refused, so nothing may be spent or given.
         var stubborn = refusing.layer().defaultBlockState().setValue(LayeredBlock.LAYERS, 2);
@@ -87,16 +93,16 @@ final class LayerExchangeFixture {
 
     private static void emitting(List<Cell> cells, Trade trade) {
         var full = trade.full().defaultBlockState();
-        emit(cells, "full block on the floor", trade, room(BEDROCK, full, AIR), Anchor.FLOOR, 16);
-        emit(cells, "full block under the ceiling", trade, room(AIR, full, BEDROCK), Anchor.CEILING, 16);
+        emit(cells, "full block on the floor", trade, room(BEDROCK, full, AIR), layers(trade, Anchor.FLOOR, 1), 16);
+        emit(cells, "full block under the ceiling", trade, room(AIR, full, BEDROCK), layers(trade, Anchor.CEILING, 1), 16);
         for (var anchor : Anchor.values()) for (int layers : new int[] {1, 2, 3, 15, 16}) {
             var state = layers(trade, anchor, layers);
             boolean floor = anchor == Anchor.FLOOR;
-            emit(cells, layers + " layers, " + anchor, trade, room(floor ? BEDROCK : AIR, state, floor ? AIR : BEDROCK), anchor, layers);
+            emit(cells, layers + " layers, " + anchor, trade, room(floor ? BEDROCK : AIR, state, floor ? AIR : BEDROCK), layers(trade, anchor, 1), layers);
         }
         same(cells, "hanging free", trade, room(AIR, full, AIR), 0);
         var buried = room(BEDROCK, full, BEDROCK);
-        for (int side : new int[] {index(0, 1, 1), index(2, 1, 1), index(1, 1, 0), index(1, 1, 2)}) buried[side] = BEDROCK;
+        beside(buried, 1, BEDROCK);
         same(cells, "buried", trade, buried, 0);
         // One unit too much gas for a whole layer's worth to fit under the limit.
         var state = layers(trade, Anchor.FLOOR, 5);
@@ -107,14 +113,14 @@ final class LayerExchangeFixture {
             layers(trade, Anchor.FLOOR, 4), (int) (trade.emitLimit() * capacity(at)), 0, null);
     }
 
-    /** Layer by layer until the next one no longer fits, or none is left. */
-    private static void emit(List<Cell> cells, String name, Trade trade, BlockState[] room, Anchor anchor, int layers) {
+    /** Layer by layer until the next one no longer fits, or none is left; {@code one} is how the last one looks. */
+    private static void emit(List<Cell> cells, String name, Trade trade, BlockState[] room, BlockState one, int layers) {
         int limit = (int) (trade.emitLimit() * capacity(room)), gas = 0, left = layers;
         while (left > 0 && gas + trade.units() <= limit) {
             gas += trade.units();
             left--;
         }
-        add(cells, name, trade, room, 0, left == 0 ? AIR : left == layers ? room[TARGET] : layers(trade, anchor, left), gas, 0, null);
+        add(cells, name, trade, room, 0, left == 0 ? AIR : left == layers ? room[TARGET] : one.setValue(LayeredBlock.LAYERS, left), gas, 0, null);
     }
 
     private static void settling(List<Cell> cells, Trade trade) {
@@ -126,6 +132,7 @@ final class LayerExchangeFixture {
         settle(cells, "second ceiling layer", trade, room(AIR, layers(trade, Anchor.CEILING, 1), BEDROCK), layers(trade, Anchor.CEILING, 2));
         for (var room : List.of(floor, ceiling)) same(cells, "too thin", trade, room, (int) Math.ceil(trade.settleFrom() * capacity(room)) - 1);
         var most = room(BEDROCK, layers(trade, Anchor.FLOOR, trade.most()), WEB);
+        beside(most, 1, WEB); // a full stack is a wall and a floor itself
         same(cells, "full stack", trade, most, thick(trade, most));
         for (var poor : List.of(WEB, Blocks.OAK_SLAB.defaultBlockState(), Blocks.WHITE_CARPET.defaultBlockState())) {
             var room = room(poor, AIR, BEDROCK);
@@ -152,6 +159,52 @@ final class LayerExchangeFixture {
         add(cells, name, trade, room, start, after, start - trade.cost(), 0, null);
     }
 
+    /** The same on walls, which come last: a floor or a ceiling is used before them. */
+    private static void walls(List<Cell> cells, Trade trade) {
+        for (var wall : Direction.Plane.HORIZONTAL) {
+            var one = side(trade, wall, 1);
+            settle(cells, "new layer on the " + wall + " wall", trade, wallRoom(wall, BEDROCK, AIR, AIR, AIR), one);
+            settle(cells, "second layer on the " + wall + " wall", trade, wallRoom(wall, BEDROCK, AIR, one, AIR), side(trade, wall, 2));
+            for (int layers : wall.getAxis() == Direction.Axis.X ? new int[] {1, 16} : new int[] {2, 3, 15})
+                emit(cells, layers + " layers on the " + wall + " wall", trade, wallRoom(wall, BEDROCK, AIR, side(trade, wall, layers), AIR), one, layers);
+        }
+        var wall = Direction.EAST;
+        settle(cells, "floor before wall", trade, wallRoom(wall, BEDROCK, BEDROCK, AIR, AIR), layers(trade, Anchor.FLOOR, 1));
+        settle(cells, "ceiling before wall", trade, wallRoom(wall, BEDROCK, AIR, AIR, BEDROCK), layers(trade, Anchor.CEILING, 1));
+        var thin = wallRoom(wall, BEDROCK, AIR, AIR, AIR);
+        same(cells, "too thin for a wall", trade, thin, (int) Math.ceil(trade.settleFrom() * capacity(thin)) - 1);
+        var most = wallRoom(wall, BEDROCK, WEB, side(trade, wall, trade.most()), WEB);
+        same(cells, "full stack on a wall", trade, most, thick(trade, most));
+        // The back of stairs is a whole face. Dry it holds a layer, with water in it it doesn't.
+        var stairs = Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, wall.getOpposite());
+        settle(cells, "on the back of stairs", trade, wallRoom(wall, stairs, AIR, AIR, AIR), side(trade, wall, 1));
+        for (var poor : List.of(stairs.setValue(BlockStateProperties.WATERLOGGED, true), Blocks.OAK_SLAB.defaultBlockState(),
+                Blocks.OAK_FENCE.defaultBlockState(), layers(trade, Anchor.FLOOR, 5))) {
+            var room = wallRoom(wall, poor, AIR, AIR, AIR);
+            same(cells, "beside " + poor, trade, room, thick(trade, room));
+        }
+    }
+
+    /** One place that touches {@code against} on one side, and no other wall, floor or ceiling anywhere. */
+    static BlockState[] wallRoom(Direction wall, BlockState against, BlockState below, BlockState target, BlockState above) {
+        var room = new BlockState[64];
+        for (int x = 0; x < 4; x++) for (int z = 0; z < 4; z++)
+            if (Math.abs(x - 1) + Math.abs(z - 1) == 1) column(room, x, z, WEB, WEB, WEB, WEB);
+            else column(room, x, z, AIR, WEB, AIR, AIR);
+        column(room, 1, 1, below, target, above, WEB);
+        room[index(1 + wall.getStepX(), 1, 1 + wall.getStepZ())] = against;
+        return room;
+    }
+
+    private static BlockState side(Trade trade, Direction wall, int layers) {
+        return LayeredMaterials.sideOf(trade.layer()).orElseThrow().defaultBlockState()
+            .setValue(LayeredSideBlock.SUPPORT, wall).setValue(LayeredSideBlock.LAYERS, layers);
+    }
+
+    private static void beside(BlockState[] room, int y, BlockState state) {
+        for (var side : Direction.Plane.HORIZONTAL) room[index(1 + side.getStepX(), y, 1 + side.getStepZ())] = state;
+    }
+
     /** Pigs in the gas: every start or renewal of Glowing is paid for, from a layer's own gas too. */
     private static void glowing(List<Cell> cells, Trade trade, Glow glow) {
         var layer = pen(layers(trade, Anchor.FLOOR, 1));
@@ -167,18 +220,21 @@ final class LayerExchangeFixture {
         var room = new BlockState[64];
         for (int x = 0; x < 4; x++) for (int z = 0; z < 4; z++) {
             boolean inside = x > 1 || z > 1;
-            column(room, x, z, inside ? WEB : BEDROCK, inside ? AIR : BEDROCK, inside && x + z > 2 ? AIR : inside ? WEB : BEDROCK, inside ? WEB : BEDROCK);
+            var rest = inside ? WEB : BEDROCK;
+            // Cobweb beside the bedrock, so nothing can settle on that either.
+            var free = x + z > 2 ? AIR : rest;
+            column(room, x, z, rest, free, free, rest);
         }
         column(room, 1, 1, BEDROCK, state, WEB, WEB);
         return room;
     }
 
-    /** One column to work in; the rest of the cell is open but offers no floor, ceiling or stack. */
+    /** One column to work in; the rest of the cell is open but offers no floor, ceiling, wall or stack. */
     private static BlockState[] room(BlockState below, BlockState target, BlockState above) {
         var room = new BlockState[64];
         for (int x = 0; x < 4; x++) for (int z = 0; z < 4; z++) column(room, x, z, WEB, AIR, AIR, WEB);
         column(room, 1, 1, below, target, above, above.isAir() ? WEB : BEDROCK);
-        if (below.isAir()) room[index(1, 0, 1)] = AIR;
+        if (!above.isAir()) beside(room, 2, WEB); // or the ceiling's own sides would be walls
         return room;
     }
 

@@ -75,7 +75,8 @@ class AtmospherePackTest {
             assertEquals(AtmospherePack.SeedPlacement.ABOVE_AIR, sandDust.placement());
             assertEquals(0.12, sandDust.chance());
             assertEquals(25, sandDust.amount());
-            assertEquals(EnumSet.allOf(AtmospherePack.Family.class), snapshot.rules().stream()
+            // Item drops are there for datapacks: no shipped rule makes them, so none can compete with a layer.
+            assertEquals(EnumSet.complementOf(EnumSet.of(AtmospherePack.Family.ATMOSPHERE_TO_ITEM)), snapshot.rules().stream()
                 .map(AtmospherePack.Rule::family).collect(java.util.stream.Collectors.toSet()));
             var wear = snapshot.recurring().stream().filter(r -> r.kinetics() != null).findFirst().orElseThrow();
             assertEquals(300, wear.interval());
@@ -272,6 +273,14 @@ class AtmospherePackTest {
         for (boolean paidOnly : new boolean[] {false, true}) {
             java.nio.file.Files.writeString(folder.resolve("materials/gas.json"), "{\"color\":\"#FFFFFF\",\"paid_only\":" + paidOnly + "}");
             assertDoesNotThrow(() -> load(root, folder, "block_to_atmosphere/paid", ongoing + ",\"takes_layer\":true"));
+            // What items are made of has to have been a block, too.
+            org.junit.jupiter.api.function.Executable item = () -> load(root, folder, "atmosphere_to_item/item",
+                "{\"item\":\"minecraft:slime_block\",\"cost_per_item\":320");
+            if (paidOnly) assertDoesNotThrow(item);
+            else assertTrue(assertThrows(IllegalArgumentException.class, item).getMessage().contains("paid_only"));
+            // Air is a registered item, but a drop of it would take gas for nothing.
+            if (paidOnly) assertTrue(assertThrows(IllegalArgumentException.class, () -> load(root, folder, "atmosphere_to_item/item",
+                "{\"item\":\"minecraft:air\",\"cost_per_item\":320")).getMessage().contains("Air"));
             for (var source : sources.entrySet()) {
                 if (!paidOnly) assertDoesNotThrow(() -> load(root, folder, source.getKey(), source.getValue()), source.getKey());
                 else assertTrue(assertThrows(IllegalArgumentException.class, () -> load(root, folder, source.getKey(), source.getValue()),
