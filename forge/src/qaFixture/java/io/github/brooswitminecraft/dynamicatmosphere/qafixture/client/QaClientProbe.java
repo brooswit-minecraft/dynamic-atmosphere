@@ -39,11 +39,28 @@ public final class QaClientProbe {
     @SubscribeEvent
     public static void registerCommands(RegisterClientCommandsEvent event) {
         event.getDispatcher().register(Commands.literal(ROOT)
+            .then(Commands.literal("illumination").executes(context -> illumination(context.getSource())))
             .then(Commands.literal("probe")
                 .executes(context -> probe(context.getSource(), 1))
                 .then(Commands.argument("radius", IntegerArgumentType.integer(0, 4))
                     .executes(context -> probe(context.getSource(),
                         IntegerArgumentType.getInteger(context, "radius"))))));
+    }
+
+    private static int illumination(CommandSourceStack source) {
+        var mc=Minecraft.getInstance();
+        var level=mc.level;if(level==null||mc.player==null)return 0;
+        var p=mc.gameRenderer.getMainCamera().getBlockPosition();
+        var staticLight=io.github.brooswitminecraft.dynamicatmosphere.client.lighting.WorldIlluminationClient.sample(level,p);
+        int d=io.github.brooswitminecraft.dynamicatmosphere.client.DynamicIlluminationClient.light(level,p);
+        int rgb=io.github.brooswitminecraft.dynamicatmosphere.client.DynamicIlluminationClient.color(level,p);
+        var fog=io.github.brooswitminecraft.dynamicatmosphere.client.WorldFogIllumination.camera(level,p);
+        int nativePacked=net.minecraft.client.renderer.LightTexture.pack(level.getBrightness(net.minecraft.world.level.LightLayer.BLOCK,p),level.getBrightness(net.minecraft.world.level.LightLayer.SKY,p));
+        int terrainPacked=io.github.brooswitminecraft.dynamicatmosphere.client.DynamicIlluminationClient.packed(level,p,nativePacked);
+        send(source,String.format("ILLUMINATION VISUAL mode=%s block=%06x/%s sky=%06x/%s dynamic=%d/%06x fog=%d/%06x native=%x terrain=%x",
+            staticLight.mode(),staticLight.blockRgb(),staticLight.blockComplete(),staticLight.skyRgb(),staticLight.skyComplete(),d,rgb,
+            fog.dynamicBrightness(),fog.rgb(),nativePacked,terrainPacked));
+        return 1;
     }
 
     private static int probe(CommandSourceStack source, int radius) {

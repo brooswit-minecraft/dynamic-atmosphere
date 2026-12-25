@@ -37,6 +37,8 @@ final class QaIllumination {
                     case "wetprobe" -> {BlockPos p=BlockPos.containing(source.getX(),source.getY()+.15,source.getZ());require(level.getFluidState(p).is(net.minecraft.tags.FluidTags.WATER),"source actually underwater at "+p+" / "+level.getBlockState(p));require(DynamicIllumination.gameplayLight(level,p)==0,"submerged torch extinguished");}
                     case "airborne" -> {source.discard();for(int y=1;y<=4;y++)for(int x=-4;x<=-2;x++)for(int z=-1;z<=1;z++)level.setBlockAndUpdate(at(x,y,z),Blocks.AIR.defaultBlockState());drop(at(-3,4,0));source.setNoGravity(false);}
                     case "fallprobe" -> {require(source.onGround(),"dropped torch really landed");require(light(-3,1,0)>=13,"landed source emits");}
+                    case "vapor" -> require(io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereMod.emitVapor(level,at(-3,2,3),io.github.brooswitminecraft.dynamicatmosphere.AtmosphereGridLayout.FULL_CELL),"vapor emitted into sealed fixture");
+                    case "glow" -> require(io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereMod.emitMaterial(level,io.github.brooswitminecraft.dynamicatmosphere.AtmosphereMaterial.GLOW_GAS,at(-3,2,3),io.github.brooswitminecraft.dynamicatmosphere.AtmosphereGridLayout.FULL_CELL),"glow gas emitted into sealed fixture");
                     case "remove" -> { source.discard(); require(light(-3,1,0)==0,"removal clears source"); }
                     default -> throw new IllegalArgumentException("unknown probe");
                 }

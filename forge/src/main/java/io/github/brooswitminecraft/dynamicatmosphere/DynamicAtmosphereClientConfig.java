@@ -79,7 +79,8 @@ public final class DynamicAtmosphereClientConfig {
     private static final StringOption DYNAMIC_ITEM_COLORS;
     public static String dynamicItemColors() {return DYNAMIC_ITEM_COLORS.get();}
     private static final ModConfigSpec.EnumValue<DynamicPropagation> DYNAMIC_PROPAGATION;
-    private static final ModConfigSpec.EnumValue<AtmosphereIllumination> ATMOSPHERE_ILLUMINATION;
+    private static final ModConfigSpec.EnumValue<AtmosphereIllumination> ATMOSPHERE_ILLUMINATION, BLOCK_FOG_ILLUMINATION, SKY_FOG_ILLUMINATION;
+    private static final BooleanOption FOG_COLOR_ABSORPTION;
     public static boolean dynamicLightRendering() { return DYNAMIC_LIGHT_RENDERING.get(); }
     public static int dynamicLightInterval() { return DYNAMIC_UPDATE_INTERVAL.get(); }
     public static int dynamicLightDistance() { return DYNAMIC_SOURCE_DISTANCE.get(); }
@@ -92,6 +93,16 @@ public final class DynamicAtmosphereClientConfig {
     public static AtmosphereIllumination dynamicAtmosphereIllumination() {
         try { return ATMOSPHERE_ILLUMINATION.get(); } catch(IllegalStateException ignored) { return AtmosphereIllumination.PER_VOLUME; }
     }
+    public static AtmosphereIllumination blockFogIllumination() {
+        try { return BLOCK_FOG_ILLUMINATION.get(); } catch(IllegalStateException ignored) { return AtmosphereIllumination.PER_VOLUME; }
+    }
+    public static AtmosphereIllumination skyFogIllumination() {
+        try { return SKY_FOG_ILLUMINATION.get(); } catch(IllegalStateException ignored) { return AtmosphereIllumination.PER_VOLUME; }
+    }
+    public static boolean staticFogIlluminationEnabled() {
+        return blockFogIllumination()!=AtmosphereIllumination.OFF || skyFogIllumination()!=AtmosphereIllumination.OFF;
+    }
+    public static boolean fogColorAbsorption() { return FOG_COLOR_ABSORPTION.get(); }
     private static volatile Snapshot cached;
 
     static {
@@ -225,8 +236,14 @@ public final class DynamicAtmosphereClientConfig {
         DYNAMIC_PROPAGATION = builder.defineEnum("propagation", DynamicPropagation.OBSTRUCTION_AWARE);
         builder.comment("Client-only source-specific RGB tints for enhanced/colored lighting. Comma-separated namespace:item=RRGGBB; unknown luminous items default to white. Does not alter server light strength.");
         DYNAMIC_ITEM_COLORS = string(builder,"itemLightColors",DEFAULT_DYNAMIC_ITEM_COLORS);
-        builder.comment("Contribution of dynamic lights to existing pitch-black fog/volume shading. OFF: none; BASIC: camera-level uniform; PER_VOLUME: each centre; PER_SAMPLE: centre and octant samples in coarse volumes.");
+        builder.comment("Dynamic-light contribution to fog independently of terrain mode. OFF: none; BASIC: camera-level uniform; PER_VOLUME: each centre; PER_SAMPLE: centre and octant samples in coarse volumes.");
         ATMOSPHERE_ILLUMINATION = builder.defineEnum("dynamicFogIllumination", AtmosphereIllumination.PER_VOLUME);
+        builder.comment("Custom placed-block light contribution to fog: OFF keeps native darkness baseline only; BASIC samples the camera; PER_VOLUME samples each centre; PER_SAMPLE additionally samples coarse-volume octants.");
+        BLOCK_FOG_ILLUMINATION = builder.defineEnum("placedBlockFogIllumination",AtmosphereIllumination.PER_VOLUME);
+        builder.comment("Custom sky-light contribution to fog, independent of terrain lighting and placed-block/dynamic fog modes.");
+        SKY_FOG_ILLUMINATION = builder.defineEnum("skyFogIllumination",AtmosphereIllumination.PER_VOLUME);
+        builder.comment("Absorption multiplies fog material colour by the incident light hue; off blends scattered light hue into the material instead.");
+        FOG_COLOR_ABSORPTION = bool(builder,"fogColorAbsorption",true);
         builder.comment("Uncached far source fields (beyond half maxSourceDistance) are built at half the update frequency.");
         DYNAMIC_DISTANCE_THROTTLE = bool(builder,"distanceBasedUpdateThrottle", true);
         builder.comment("Keep a stationary visual field until an item/opacity/chunk changes. Off refreshes stationary fields round-robin within the same bounded build budget.");

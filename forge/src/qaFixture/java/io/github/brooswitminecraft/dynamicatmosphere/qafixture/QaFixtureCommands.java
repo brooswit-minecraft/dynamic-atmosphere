@@ -42,6 +42,8 @@ public final class QaFixtureCommands {
                 .then(Commands.literal("wetprobe").executes(context -> QaIllumination.run(context.getSource(), "wetprobe")))
                 .then(Commands.literal("airborne").executes(context -> QaIllumination.run(context.getSource(), "airborne")))
                 .then(Commands.literal("fallprobe").executes(context -> QaIllumination.run(context.getSource(), "fallprobe")))
+                .then(Commands.literal("vapor").executes(context -> QaIllumination.run(context.getSource(),"vapor")))
+                .then(Commands.literal("glow").executes(context -> QaIllumination.run(context.getSource(),"glow")))
                 .then(Commands.literal("remove").executes(context -> QaIllumination.run(context.getSource(), "remove"))))
             .then(Commands.literal("demo").executes(context -> demo(context.getSource())))
             .then(Commands.literal("wind")

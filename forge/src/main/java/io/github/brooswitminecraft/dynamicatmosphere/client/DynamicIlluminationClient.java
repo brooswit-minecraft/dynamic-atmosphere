@@ -29,7 +29,7 @@ public final class DynamicIlluminationClient {
     private static final LongOpenHashSet dirty=new LongOpenHashSet();
     private static List<LightSourceIndex.Source> selected=List.of();
     private static long revision=-1;
-    private static boolean complete;
+    private static boolean complete, terrainEnabled;
     private static long ticks;
     private static int refreshCursor;
 
@@ -41,20 +41,33 @@ public final class DynamicIlluminationClient {
     public static int color(Level level,BlockPos pos) {
         Snapshot current=snapshot;return level==current.level?current.colors.get(pos.asLong()):0;
     }
+    public static int terrainColor(net.minecraft.world.level.BlockAndTintGetter view,BlockPos pos) {
+        Snapshot current=snapshot;
+        if(!DynamicAtmosphereClientConfig.dynamicLightRendering() || current.level==null || view.getLightEngine()!=current.level.getLightEngine())return 0;
+        return current.colors.get(pos.asLong());
+    }
     public static int packed(Level level,BlockPos pos,int original) {
+        if(!DynamicAtmosphereClientConfig.dynamicLightRendering())return original;
         int block=(original>>4)&15, dynamic=light(level,pos);
         return dynamic<=block?original:(original&~0xf0)|(dynamic<<4);
     }
     @SubscribeEvent public static void tick(ClientTickEvent.Post event) {
         Minecraft minecraft=Minecraft.getInstance(); ClientLevel level=minecraft.level;
+        io.github.brooswitminecraft.dynamicatmosphere.client.lighting.WorldIlluminationClient.setFogDemand(DynamicAtmosphereClientConfig.staticFogIlluminationEnabled());
         if(snapshot.level!=level) {
-            snapshot=new Snapshot(level,new Long2ByteOpenHashMap(),new Long2IntOpenHashMap()); dirty.clear(); selected=List.of(); revision=-1; complete=false; ticks=0; refreshCursor=0;
+            snapshot=new Snapshot(level,new Long2ByteOpenHashMap(),new Long2IntOpenHashMap()); dirty.clear(); selected=List.of(); revision=-1; complete=false; terrainEnabled=false; ticks=0; refreshCursor=0;
         }
         if(level==null||minecraft.player==null)return;
         BlockPos eye= minecraft.gameRenderer.getMainCamera().isInitialized()?minecraft.gameRenderer.getMainCamera().getBlockPosition():minecraft.player.blockPosition();
         var index=DynamicIllumination.index(level);
         int interval=DynamicAtmosphereClientConfig.dynamicLightInterval(); long tick=++ticks;
-        boolean enabled=DynamicAtmosphereClientConfig.dynamicLightRendering() && DynamicAtmosphereServerConfig.dynamicLightsEnabled();
+        boolean terrain=DynamicAtmosphereClientConfig.dynamicLightRendering();
+        boolean fog=DynamicAtmosphereClientConfig.dynamicAtmosphereIllumination()!=DynamicAtmosphereClientConfig.AtmosphereIllumination.OFF;
+        boolean enabled=(terrain||fog) && DynamicAtmosphereServerConfig.dynamicLightsEnabled();
+        if(terrainEnabled!=terrain) {
+            for(long key:snapshot.values.keySet())changed(key);
+            terrainEnabled=terrain;
+        }
         if (revision<0 || IlluminationVisualPolicy.updateDue(tick,interval) || !enabled && !selected.isEmpty()) {
             int range=DynamicAtmosphereClientConfig.dynamicLightDistance(); int limit=DynamicAtmosphereClientConfig.dynamicLightSourceLimit();
             boolean throttle=DynamicAtmosphereClientConfig.dynamicLightThrottle();
@@ -73,20 +86,22 @@ public final class DynamicIlluminationClient {
             if(revision!=nextRevision || !selected.equals(nearest) || !complete) {
                 var merged=index.merged(level,nearest,mayBuild);var next=merged.brightness();var nextColors=merged.colors();
                 var before=snapshot.values;var beforeColors=snapshot.colors;
+                if(terrain) {
                 for(var e:before.long2ByteEntrySet())if(e.getByteValue()!=next.get(e.getLongKey()))changed(e.getLongKey());
                 for(var e:next.long2ByteEntrySet())if(!before.containsKey(e.getLongKey()))changed(e.getLongKey());
                 for(var e:beforeColors.long2IntEntrySet())if(e.getIntValue()!=nextColors.get(e.getLongKey()))changed(e.getLongKey());
                 for(var e:nextColors.long2IntEntrySet())if(!beforeColors.containsKey(e.getLongKey()))changed(e.getLongKey());
+                }
                 snapshot=new Snapshot(level,next,nextColors); revision=nextRevision; selected=List.copyOf(nearest);complete=index.ready(nearest);
             }
         }
         // Pending changed sections are dirtied by distance to the camera rather than rebuilding all terrain.
         if(!dirty.isEmpty()) {
-            int radius=minecraft.options.getEffectiveRenderDistance()+1;
-            int sx=SectionPos.blockToSectionCoord(eye.getX()), sz=SectionPos.blockToSectionCoord(eye.getZ());
-            // Out-of-view slots are remeshed by ViewArea when reused, not marked via its modulo indexing.
-            dirty.removeIf(key->Math.abs(SectionPos.x(key)-sx)>radius || Math.abs(SectionPos.z(key)-sz)>radius ||
-                SectionPos.y(key)<level.getMinSection() || SectionPos.y(key)>=level.getMaxSection());
+            var area=io.github.brooswitminecraft.dynamicatmosphere.client.lighting.ResidentTerrainSection.area(minecraft);
+            if(area==null)return;
+            // ViewArea uses modulo indices; only the exact resident origin may be rebuilt.
+            dirty.removeIf(key->!io.github.brooswitminecraft.dynamicatmosphere.client.lighting.ResidentTerrainSection.contains(
+                area,level,SectionPos.x(key),SectionPos.y(key),SectionPos.z(key)));
             Long[] chosen=dirty.stream().toArray(Long[]::new);
             Arrays.sort(chosen,Comparator.comparingInt(key->SectionPos.of(key).center().distManhattan(eye)));
             // Rare backlog overflow flags excess sections for vanilla's own bounded build scheduler;
