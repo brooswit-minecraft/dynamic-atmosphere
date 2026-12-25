@@ -1,0 +1,17 @@
+{
+  "values": [
+    "#c:ores/redstone",
+    {
+      "id": "#c:ores/ruby",
+      "required": false
+    },
+    {
+      "id": "#c:ores/cinnabar",
+      "required": false
+    },
+    {
+      "id": "#c:ores/garnet",
+      "required": false
+    }
+  ]
+}

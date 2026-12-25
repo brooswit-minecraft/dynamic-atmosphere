@@ -499,7 +499,10 @@ final class ForgeAtmospherePrototype {
         if (cost>0) target.set(key,cell.amount()-cost,serverTicks,capacity);
         boolean waterExchange = rule.exchange()!=null && target==grid && rule.target().toString().equals("minecraft:water");
         if (waterExchange) condensationChecks++;
-        if (AtmosphereRuleRunner.perform(level,origin,rule)) {
+        boolean done = rule.family() == AtmospherePack.Family.ATMOSPHERE_TO_ESSENCE
+            ? PowderToEssence.add(this,level,origin,rule.target().toString(),cost)
+            : AtmosphereRuleRunner.perform(level,origin,rule);
+        if (done) {
             if (waterExchange) {
                 waterBlocksCreated++;
                 materialCondensed += cost;
