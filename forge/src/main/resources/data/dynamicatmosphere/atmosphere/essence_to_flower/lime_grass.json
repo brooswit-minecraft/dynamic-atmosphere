@@ -1,0 +1,14 @@
+{
+  "material": "dynamicatmosphere:lime_essence",
+  "action": "flower_from_grass",
+  "replace": "minecraft:short_grass",
+  "species": "#dynamicatmosphere:essence_wildflowers",
+  "check_interval_ticks": 800,
+  "chance_per_check": 0.25,
+  "cost_on_success": 2,
+  "grow_chance": 1,
+  "tries": 8,
+  "nearby_radius": 4,
+  "max_nearby": 4,
+  "min_light": 8
+}

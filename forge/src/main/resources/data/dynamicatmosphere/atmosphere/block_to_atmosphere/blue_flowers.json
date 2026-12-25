@@ -8,5 +8,10 @@
   "chance_per_check": 0.0125,
   "amount": 8,
   "max_fullness": 0.05,
-  "check_interval_ticks": 300
+  "check_interval_ticks": 300,
+  "source_becomes": {
+    "block": "minecraft:short_grass",
+    "chance": 0.5,
+    "only": "#dynamicatmosphere:essence_wildflowers"
+  }
 }

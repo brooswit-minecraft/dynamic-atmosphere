@@ -487,7 +487,7 @@ final class ForgeAtmospherePrototype {
     }
 
     void applyCellRule(ServerLevel level, AtmosphereGrid.CellKey<ResourceKey<Level>> key,AtmospherePack.Rule rule) {
-        applyCellRule(level,key,rule,() -> AtmosphereRuleRunner.perform(level,new BlockPos(key.x()*4,key.y()*4,key.z()*4),rule));
+        applyCellRule(level,key,rule,null);
     }
 
     /** The limits, chance and cost of a cell rule for an effect at one known place, paid by the cell there. */
@@ -495,6 +495,7 @@ final class ForgeAtmospherePrototype {
         return applyCellRule(level, packCellKey(level,pos,rule.material()), rule, effect);
     }
 
+    /** Without an {@code effect} the rule does its own work somewhere in the cell. */
     private boolean applyCellRule(ServerLevel level, AtmosphereGrid.CellKey<ResourceKey<Level>> key,AtmospherePack.Rule rule,
                                   BooleanSupplier effect) {
         var target = packGrid(rule.material());
@@ -514,7 +515,11 @@ final class ForgeAtmospherePrototype {
         if (cost>0) target.set(key,cell.amount()-cost,serverTicks,capacity);
         boolean waterExchange = rule.exchange()!=null && target==grid && rule.target().toString().equals("minecraft:water");
         if (waterExchange) condensationChecks++;
-        if (effect.getAsBoolean()) {
+        boolean done = effect != null ? effect.getAsBoolean()
+            : rule.family() == AtmospherePack.Family.ATMOSPHERE_TO_ESSENCE
+            ? PowderToEssence.add(this,level,origin,rule.target().toString(),cost)
+            : AtmosphereRuleRunner.perform(level,origin,rule);
+        if (done) {
             if (waterExchange) {
                 waterBlocksCreated++;
                 materialCondensed += cost;

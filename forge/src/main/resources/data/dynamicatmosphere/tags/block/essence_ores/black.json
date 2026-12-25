@@ -1,0 +1,13 @@
+{
+  "values": [
+    "#c:ores/coal",
+    {
+      "id": "#c:ores/graphite",
+      "required": false
+    },
+    {
+      "id": "#c:ores/onyx",
+      "required": false
+    }
+  ]
+}

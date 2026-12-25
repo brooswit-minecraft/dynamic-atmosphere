@@ -85,7 +85,10 @@ final class RecurringSourcePass {
             whole = rule.capped(whole, cell.amount(), cell.capacity());
             if (whole <= 0) return;
         }
-        runtime.emitPack(level,target,rule.material(),whole);
+        var change = rule.change();
+        if (change != null && state.is(change.only()) && level.random.nextDouble() < change.chance())
+            change.emit(runtime,level,pos,state,rule.material(),target,whole);
+        else runtime.emitPack(level,target,rule.material(),whole);
     }
 
     void clear() {
