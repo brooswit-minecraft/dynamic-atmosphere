@@ -232,6 +232,35 @@ final class WoolCheck {
             WoolColors.restore(p, level, chunk, rule("vapor_restores"));
             want(level.getBlockState(pos) == after, "wool " + e.getKey() + " was changed back");
         }
+        // Four recorded blocks in one cell: every visit restores one of them, for one payment.
+        for (var at : BlockPos.betweenClosed(pos, pos.offset(1, 0, 1))) level.setBlockAndUpdate(at, Blocks.WHITE_WOOL.defaultBlockState());
+        for (int i = 0; i < 4; i++) want(WoolColors.recolorOne(level, origin, rule("red_essence")), "four in a cell: no change");
+        int fours = WoolColors.records(chunk) == null ? 0 : WoolColors.records(chunk).size();
+        gas(p, level, key, "vapor", PAID);
+        WoolColors.restore(p, level, chunk, rule("vapor_restores"));
+        int restored = fours - (WoolColors.records(chunk) == null ? 0 : WoolColors.records(chunk).size());
+        want(restored <= 1 && gas(p, key, "vapor") == PAID - 4, "one visit restored " + restored + " blocks for " + (PAID - gas(p, key, "vapor")));
+        gas(p, level, key, "vapor", 0);
+        for (var at : BlockPos.betweenClosed(pos, pos.offset(1, 0, 1))) level.setBlockAndUpdate(at, Blocks.AIR.defaultBlockState());
+        want(WoolColors.records(chunk) == null, "four in a cell: still remembered");
+        // Somebody replaces the wool at the same coordinates of the End while we recolor ours.
+        var end = level.getServer().getLevel(Level.END);
+        var endChunk = end.getChunkAt(pos);
+        end.setBlock(pos, Blocks.WHITE_WOOL.defaultBlockState(), QUIET);
+        want(WoolColors.recolorOne(end, origin, rule("red_essence")) && WoolColors.records(endChunk) != null, "the End: no change");
+        level.setBlockAndUpdate(pos, Blocks.WHITE_WOOL.defaultBlockState());
+        var done = new boolean[1];
+        java.util.function.Consumer<net.neoforged.neoforge.event.level.BlockEvent.NeighborNotifyEvent> replace = event -> {
+            if (done[0] || event.getLevel() != level || !event.getPos().equals(pos)) return;
+            done[0] = true;
+            end.setBlock(pos, Blocks.STONE.defaultBlockState(), QUIET);
+            end.setBlock(pos, Blocks.PINK_WOOL.defaultBlockState(), QUIET);
+        };
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.level.BlockEvent.NeighborNotifyEvent.class, replace);
+        want(WoolColors.recolorOne(level, origin, rule("red_essence")), "beside the End: no change");
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(replace);
+        want(done[0] && WoolColors.records(endChunk) == null, "wool replaced in the End is still remembered");
+        end.setBlock(pos, Blocks.AIR.defaultBlockState(), QUIET);
         // A piston moves recolored wool.
         level.setBlockAndUpdate(pos, Blocks.WHITE_WOOL.defaultBlockState());
         WoolColors.recolorOne(level, origin, rule("red_essence"));
