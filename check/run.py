@@ -82,6 +82,8 @@ def create(root, mods, enabled):
         server.shutdown()
     finally: server.stop()
     lines = [line.split("Create ", 1)[1].strip() for line in server.log if "Create good " in line or "Create BAD " in line or "Create control " in line or "Create result " in line]
+    for line in server.log:
+        if "Create trace " in line: print("TRACE", "on " if enabled else "off", line.split("Create trace ", 1)[1].strip()[:1500], flush=True)
     for line in lines: print("CREATE", "on " if enabled else "off", line, flush=True)
     results[enabled] = [line for line in lines if not line.startswith(("control", "result"))]
     if "bad=0 drops=0" not in answer or len(results[enabled]) != 12: raise RuntimeError(answer)

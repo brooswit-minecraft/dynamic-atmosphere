@@ -153,6 +153,7 @@ final class CreateCheck {
                 var machine = level.getEntitiesOfClass(Entity.class, lane.box()).stream()
                     .filter(entity -> entity.getClass().getName().endsWith("ControlledContraptionEntity")).findFirst().orElse(null);
                 lane.travelled |= machine != null;
+                if (machine != null && (lane.n == 6 || lane.n == 7)) trace(lane, machine);
                 int placed = levels(level, lane);
                 var held = held(level, lane);
                 if (machine != null) held.addAll(carried(machine));
@@ -169,6 +170,21 @@ final class CreateCheck {
             if (lane.seen.isEmpty() || !lane.seen.getLast().equals(state)) lane.seen.add(state);
             if ((placed + units(held) != lane.units || held.size() != 1) && lane.wrong.length() < 200) lane.wrong += " [tick " + time + ": " + state + "]";
         }
+    }
+
+    static void trace(Lane lane, Entity machine) {
+        try {
+            var out = new StringBuilder("Create trace " + lane.name() + " t=" + time + " at " + machine.position().subtract(lane.at(0, 0, 0).getX(), lane.at(0, 0, 0).getY(), lane.at(0, 0, 0).getZ()) + " age " + machine.tickCount);
+            var contraption = machine.getClass().getMethod("getContraption").invoke(machine);
+            for (var pair : (List<?>) contraption.getClass().getMethod("getActors").invoke(contraption)) {
+                var context = pair.getClass().getMethod("getRight").invoke(pair);
+                if (context == null) { out.append(" no context"); continue; }
+                for (var name : new String[] {"position", "motion", "firstMovement", "stall", "disabled", "blockEntityData", "data"}) out.append(" ").append(name).append("=").append(context.getClass().getField(name).get(context));
+                if (context.getClass().getField("temporaryData").get(context) instanceof Player player)
+                    out.append(" player ").append(player.position()).append(" look ").append(player.getXRot()).append("/").append(player.getYRot()).append(" eye ").append(player.getEyeHeight()).append(" selected ").append(player.getInventory().selected).append(" holds ").append(player.getMainHandItem()).append(" reach ").append(player.blockInteractionRange());
+            }
+            System.out.println(out);
+        } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
     }
 
     /** What the deployers of a moving machine hold: their own player's things once they have acted, their saved things before. */
