@@ -921,7 +921,6 @@ def main():
             boot_trades_layers(root)
             print("Booting again to drop items that vanish", flush=True)
             boot_drops_items(root)
-<<<<<<< HEAD
             import os
             despawn = mods / "dynamic-despawn.jar"
             shutil.copy2(os.environ["DESPAWN_JAR"], despawn)
@@ -929,11 +928,6 @@ def main():
             boot_drops_items(root, True)
             despawn.unlink()
         return
-=======
-        print("Booting again to generate natural glowstone", flush=True)
-        with own_world(root, natural_pack(jar)):
-            boot_keeps_natural_glowstone(root)
->>>>>>> claude/vanishing-items
         print("Booting again to run one real Dust deposition", flush=True)
         with own_world(root, overfull_pack(jar)):
             boot_deposits_dirt_layer(root)
