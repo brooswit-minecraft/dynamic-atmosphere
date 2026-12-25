@@ -75,6 +75,7 @@ final class ColorGraph {
 
     /** The color {@code material} is the essence of, or null when it is no essence. */
     String colorOf(String material) { return colorsByEssence.get(material); }
+    boolean isEssence(String material) { return colorsByEssence.containsKey(material); }
 
     /** One link from {@code from} toward {@code target}; {@code from} itself when they are the same. */
     String step(String from, String target) { return steps.get(from).get(target); }
