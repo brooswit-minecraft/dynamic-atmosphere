@@ -216,6 +216,8 @@ final class LayerExchangeFixture {
         for (var pos : BlockPos.betweenClosed(ORIGIN.offset(-4, -4, -4), ORIGIN.offset(SIDE * STEP, STEP, (cells.size() / SIDE + 1) * STEP)))
             level.setBlock(pos, BEDROCK, QUIET);
         for (var cell : cells) {
+            // Cobweb around the room, so only what the room itself holds can carry a layer.
+            for (var pos : BlockPos.betweenClosed(cell.origin().offset(-1, -1, -1), cell.origin().offset(4, 4, 4))) level.setBlock(pos, WEB, QUIET);
             for (int i = 0; i < 64; i++) level.setBlock(cell.pos(i), cell.before()[i], QUIET);
             int capacity = WeatheringFixture.amountAndCapacity(level, cell.pos(), cell.material())[1];
             if (capacity != capacity(cell.before())) throw new IllegalStateException(cell.name() + " holds " + capacity + ", not " + capacity(cell.before()));
