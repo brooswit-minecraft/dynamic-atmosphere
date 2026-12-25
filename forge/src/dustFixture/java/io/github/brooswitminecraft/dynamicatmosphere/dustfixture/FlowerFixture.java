@@ -42,13 +42,14 @@ final class FlowerFixture {
     private static final BlockState LOWER = Blocks.ROSE_BUSH.defaultBlockState(),
         UPPER = LOWER.setValue(DoublePlantBlock.HALF, DoubleBlockHalf.UPPER);
 
-    /** While set, this block turns into a cobweb as soon as it is reported to have become the other one. */
+    /** While set, this block turns into {@link #intruder} as soon as it is reported. */
     private static Block rewritten;
+    private static BlockState intruder = Blocks.COBWEB.defaultBlockState();
 
     static void onNotify(BlockEvent.NeighborNotifyEvent event) {
         if (rewritten != null && event.getState().is(rewritten) && event.getLevel() instanceof ServerLevel level) {
             rewritten = null;
-            level.setBlock(event.getPos(), Blocks.COBWEB.defaultBlockState(), QUIET);
+            level.setBlock(event.getPos(), intruder, QUIET);
         }
     }
 
@@ -64,6 +65,7 @@ final class FlowerFixture {
                 line = "failed: " + e;
             } finally {
                 rewritten = null;
+                intruder = Blocks.COBWEB.defaultBlockState();
                 RefusingBlock.refusals = refusals;
             }
             var text = "Flower check: " + line;
@@ -108,6 +110,13 @@ final class FlowerFixture {
         fill(AtmosphereGrid.MAX_STORED_AMOUNT - 7);
         check("a flower has no room for all its essence", AIR, true, null, () -> emits(source), 0, 0);
         fill(0);
+
+        // What takes the plant's place here also refuses to be put back, so the world did change and the essence stays spent.
+        intruder = DustFixtureMod.REFUSING.get().defaultBlockState();
+        check("a child is replaced for good", AIR, true, Blocks.ROSE_BUSH, () -> cell(spread), 0, -cost);
+        check("a flower from grass is replaced for good", AIR, false, Blocks.ROSE_BUSH, () -> cell(fromGrass), 0, -grassCost);
+        check("the grass from a flower is replaced for good", AIR, true, Blocks.SHORT_GRASS, () -> emits(source), -1, 8);
+        fill(0);
         lay(AIR, AIR);
     }
 
@@ -138,6 +147,9 @@ final class FlowerFixture {
     }
 
     private static boolean expected(Map<BlockPos, BlockState> changed, int plants, boolean spreads) {
+        if (intruder.is(DustFixtureMod.REFUSING.get()))  // it stands alone, without half a flower above it
+            return changed.values().stream().filter(intruder::equals).count() == 1 && changed.size() == (plants < 0 ? 2 : 1)
+                && (spreads && plants == 0 || changed.get(PLANT) == intruder) && (plants == 0 || changed.get(PLANT.above()) == AIR);
         if (plants == 0) return changed.isEmpty();
         if (changed.size() != 2) return false;
         if (plants < 0) return changed.get(PLANT) == GRASS && changed.get(PLANT.above()) == AIR;
