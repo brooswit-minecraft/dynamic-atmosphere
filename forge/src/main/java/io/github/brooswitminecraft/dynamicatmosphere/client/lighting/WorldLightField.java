@@ -7,6 +7,7 @@ import it.unimi.dsi.fastutil.longs.LongArrayFIFOQueue;
 import it.unimi.dsi.fastutil.ints.IntArrayFIFOQueue;
 import java.util.function.IntBinaryOperator;
 import java.util.*;
+import java.util.function.Consumer;
 import java.util.function.ToIntFunction;
 
 /** Client-only static RGB field. A source contributes light to connected transparent voxels. */
@@ -109,6 +110,30 @@ public final class WorldLightField {
             System.arraycopy(values,(y+16)*plane+(z+16)*side+16,result,index(0,y,z),16);
         return result;
     }
+    /** Skylight steps cost >=1 from 15, so 14 bounds every path; one block more covers states that read a neighbour. */
+    static final int SKY_REACH=15;
+    /**
+     * Sections whose {@link #sky} result can depend on the block at p, or on its column's lowest
+     * direct-sky block having moved between the two heights. Everything else would recompute to
+     * exactly the bytes it already has.
+     */
+    static void skyDependents(BlockPos p,int previousDirectY,int directY,int bottom,int top,Consumer<Section> sink) {
+        int cx=p.getX()>>4,cz=p.getZ()>>4,floor=bottom*16,ceiling=top*16-1;
+        // Blocks in [low,high] switched between direct and indirect sky. Heights can be the int extremes.
+        boolean moved=previousDirectY!=directY;
+        int low=Math.max(Math.min(previousDirectY,directY),floor-SKY_REACH);
+        int high=moved?Math.min(Math.max(previousDirectY,directY)-1,ceiling+SKY_REACH):Integer.MIN_VALUE;
+        if(low>high) moved=false;
+        int first=moved?Math.min(p.getY(),low):p.getY(),last=moved?Math.max(p.getY(),high):p.getY();
+        for(int sx=cx-1;sx<=cx+1;sx++) for(int sz=cz-1;sz<=cz+1;sz++) {
+            int reach=SKY_REACH-gap(p.getX(),p.getX(),sx)-gap(p.getZ(),p.getZ(),sz);
+            if(reach<0) continue;
+            for(int sy=Math.max(bottom,(first-reach)>>4);sy<=Math.min(top-1,(last+reach)>>4);sy++)
+                if(gap(p.getY(),p.getY(),sy)<=reach||(moved&&gap(low,high,sy)<=reach)) sink.accept(new Section(sx,sy,sz));
+        }
+    }
+    /** Blocks between the range [low,high] and the section's 16 blocks along one axis. */
+    private static int gap(int low,int high,int section) { return Math.max(0,Math.max(section*16-high,low-(section*16+15))); }
     public static int scale(int rgb,int light) {
         return (((rgb>>16&255)*light/15)<<16)|(((rgb>>8&255)*light/15)<<8)|((rgb&255)*light/15);
     }

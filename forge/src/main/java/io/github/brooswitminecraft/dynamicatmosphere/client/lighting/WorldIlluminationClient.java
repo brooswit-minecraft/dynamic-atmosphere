@@ -61,7 +61,9 @@ public final class WorldIlluminationClient {
     private static int flickerMode; private static long lastFlickerTick=-1;
     private static final Map<Section,byte[]> skyField=new HashMap<>();
     private static final Set<Section> skyPending=new HashSet<>();
-    private static boolean coverageDirty=true;
+    private static final SkylightColumns skyColumns=new SkylightColumns();
+    private static final SectionCoverage coverage=new SectionCoverage();
+    private static boolean skyDropped;
     private static volatile boolean fogDemand;
     public static void setFogDemand(boolean enabled) { fogDemand=enabled; }
     private static boolean selectionDirty, tracking;
@@ -92,13 +94,13 @@ public final class WorldIlluminationClient {
         Section newCenter=Section.at(mc.getCameraEntity()==null?mc.player.blockPosition():mc.getCameraEntity().blockPosition());
         if(!tracking) {center=newCenter;flushDirty(mc,current.work());return;}
         if(!newCenter.equals(center)) {
-            center=newCenter; scanCursor=0; selectionDirty=true; coverageDirty=true;
+            center=newCenter; scanCursor=0; selectionDirty=true;
             order=nearest(center,current.radius(),next.getMinSection(),next.getMaxSection()-1);
             Set<Section> previousWanted=wanted; wanted=Set.copyOf(order);
             for(Section s:field.keySet()) if(previousWanted.contains(s)!=wanted.contains(s)) markDirty(s);
-            discovered.keySet().removeIf(s->!wanted.contains(s)); overflow.retainAll(wanted);
+            forgetDiscovery(s->!wanted.contains(s));
             for(Iterator<Section> it=skyField.keySet().iterator();it.hasNext();) { Section s=it.next(); if(!wanted.contains(s)) {markDirty(s);it.remove();} }
-            skyPending.retainAll(wanted);
+            skyPending.retainAll(wanted);skyColumns.retain(center.x(),center.z(),current.radius()+1);
         }
         int currentFlicker=DynamicAtmosphereClientConfig.lightFlicker().ordinal();
         boolean flickerChanged=currentFlicker!=flickerMode;
@@ -111,25 +113,28 @@ public final class WorldIlluminationClient {
             if(count--<=0 || (propagated&&System.nanoTime()>deadline)) break;
             var view=new LoadedLightView(level);
             Map<Section,byte[]> result=propagate(source,(a,b,dir)->opacity(view,a,b,dir));
-            active.put(source,result); changed.addAll(result.keySet()); coverageDirty=true; propagated=true;
+            active.put(source,result); changed.addAll(result.keySet()); coverage.touch(Section.at(source.pos())); propagated=true;
         }
         // At least one sky section each frame when pending, even after a slow source scan.
         int skyCount=Math.max(1,current.work()/4); boolean skyUpdated=false;
-        for(Section s:order) if(skyPending.contains(s)) {
+        if(!skyPending.isEmpty()) for(Section s:order) if(skyPending.contains(s)) {
             if(!discovered.containsKey(s)||!hasSkyColumns(s)) continue;
             if(skyCount--<=0 || (skyUpdated&&System.nanoTime()>deadline)) break;
             var view=new LoadedLightView(level);
-            byte[] result=level.dimensionType().hasSkyLight()?sky(s,WorldIlluminationClient::lowestSky,(a,b,dir)->opacity(view,a,b,dir)):new byte[4096];
+            byte[] result=level.dimensionType().hasSkyLight()?sky(s,(x,z)->skyColumns.use(x,z,lowestSky(x,z)),(a,b,dir)->opacity(view,a,b,dir)):new byte[4096];
             skyField.put(s,result); skyPending.remove(s); markDirty(s); skyUpdated=true;
+        }
+        // A height that moved without a block event makes earlier sections built from it stale.
+        for(var moved:skyColumns.drainMoved()) {
+            BlockPos at=new BlockPos(moved.x(),Math.clamp(moved.to(),next.getMinBuildHeight(),next.getMaxBuildHeight()-1),moved.z());
+            skyDependents(at,moved.from(),moved.to(),next.getMinSection(),next.getMaxSection(),WorldIlluminationClient::dropSky);
         }
         boolean fieldUpdated=!changed.isEmpty(); if(fieldUpdated) rebuild();
         boolean animationUpdated=animate(next.getGameTime(),e.getPartialTick().getGameTimeDeltaPartialTick(false),current.work(),deadline)||flickerChanged;
         int newDay=Math.max(0,Math.min(15,Math.round((next.getSkyDarken(1)-.2f)/.8f*3)*5));
-        Snapshot previous=snapshot; Set<Section> covered=coverageDirty?coverage():previous.covered;
-        if(coverageDirty) {
-            for(Section s:previous.covered) if(!covered.contains(s)) markDirty(s);
-            for(Section s:covered) if(!previous.covered.contains(s)) markDirty(s);
-        }
+        Snapshot previous=snapshot; Set<Section> flipped=coverage.update(next.getMinSection(),next.getMaxSection(),WorldIlluminationClient::ready);
+        flipped.forEach(WorldIlluminationClient::markDirty);
+        Set<Section> covered=flipped.isEmpty()?previous.covered:Set.copyOf(coverage.covered());
         boolean vision=current.mode()==Mode.REPLACEMENT&&(next.effects().forceBrightLightmap()||
             mc.player.hasEffect(net.minecraft.world.effect.MobEffects.NIGHT_VISION)||
             mc.player.hasEffect(net.minecraft.world.effect.MobEffects.CONDUIT_POWER));
@@ -137,10 +142,10 @@ public final class WorldIlluminationClient {
         if(visionChanged)covered.forEach(WorldIlluminationClient::markNeighborMeshes); // fullbright vertices need normal lightmap or vice versa
         boolean dayChanged=day!=newDay;
         if(dayChanged) { if(current.mode()!=Mode.VANILLA)skyField.keySet().forEach(WorldIlluminationClient::markNeighborMeshes); day=newDay; }
-        if(previous.engine==null||fieldUpdated||animationUpdated||skyUpdated||coverageDirty||dayChanged||visionChanged||previous.wanted!=wanted) {
-            snapshot=new Snapshot(next.getLightEngine(),current,Map.copyOf(field),Map.copyOf(animated),Map.copyOf(skyField),Set.copyOf(covered),wanted,day,vision);
+        if(previous.engine==null||fieldUpdated||animationUpdated||skyUpdated||skyDropped||!flipped.isEmpty()||dayChanged||visionChanged||previous.wanted!=wanted) {
+            snapshot=new Snapshot(next.getLightEngine(),current,Map.copyOf(field),Map.copyOf(animated),Map.copyOf(skyField),covered,wanted,day,vision);
         }
-        coverageDirty=false;
+        skyDropped=false;
         flushDirty(mc,current.work());
     }
     private static void markDirty(Section s) { if(settings!=null&&settings.mode()!=Mode.VANILLA)markNeighborMeshes(s); }
@@ -150,7 +155,7 @@ public final class WorldIlluminationClient {
     }
     private static void resetDiscovery() {
         snapshot=Snapshot.EMPTY;center=null;order=List.of();wanted=Set.of();desired=Set.of();
-        discovered.clear();overflow.clear();active.clear();field.clear();clearFlicker();skyField.clear();skyPending.clear();changed.clear();day=-1;scanCursor=0;coverageDirty=true;selectionDirty=true;
+        discovered.clear();overflow.clear();active.clear();field.clear();clearFlicker();skyField.clear();skyPending.clear();changed.clear();skyColumns.clear();coverage.clear();skyDropped=false;day=-1;scanCursor=0;selectionDirty=true;
     }
     private static void clear() {
         resetDiscovery();settings=null;tracking=false;dirty.clear();
@@ -177,11 +182,13 @@ public final class WorldIlluminationClient {
             BlockPos cp=new BlockPos(center.x()*16+8,center.y()*16+8,center.z()*16+8);
             sources.sort(Comparator.comparingDouble(a->a.pos().distSqr(cp)));
             if(sources.size()>settings.sources()) { overflow.add(s); sources.subList(settings.sources(),sources.size()).clear(); }
-            discovered.put(s,List.copyOf(sources)); selectionDirty=true; coverageDirty=true; skyPending.add(s);
+            discovered.put(s,List.copyOf(sources)); selectionDirty=true; coverage.touch(s);
+            // Skylight is dropped the moment it can be wrong; what is still here needs no second pass.
+            if(!skyField.containsKey(s)) skyPending.add(s);
         }
     }
     private static void select() {
-        selectionDirty=false; coverageDirty=true;
+        selectionDirty=false;
         BlockPos cp=new BlockPos(center.x()*16+8,center.y()*16+8,center.z()*16+8);
         Comparator<Source> rank=Comparator.comparingDouble((Source s)->s.pos().distSqr(cp)).thenComparingLong(s->s.pos().asLong());
         PriorityQueue<Source> nearest=new PriorityQueue<>(rank.reversed());
@@ -191,7 +198,7 @@ public final class WorldIlluminationClient {
         }
         List<Source> sorted=new ArrayList<>(nearest); sorted.sort(rank); desired=new LinkedHashSet<>(sorted);
         for(Iterator<Map.Entry<Source,Map<Section,byte[]>>> it=active.entrySet().iterator();it.hasNext();) {
-            var entry=it.next(); if(!desired.contains(entry.getKey())) { changed.addAll(entry.getValue().keySet()); it.remove(); }
+            var entry=it.next(); if(!desired.contains(entry.getKey())) { changed.addAll(entry.getValue().keySet()); coverage.touch(Section.at(entry.getKey().pos())); it.remove(); }
         }
     }
     private static int opacity(LoadedLightView view,BlockPos from,BlockPos p,Direction dir) {
@@ -251,21 +258,12 @@ public final class WorldIlluminationClient {
         }
         return updated;
     }
-    private static Set<Section> coverage() {
-        // An emitter can affect a neighbour section at distance <=14, so all 27 must be
-        // discovered and fully represented before replacement is permitted here.
-        Set<Section> incomplete=new HashSet<>(overflow);
-        for(var e:discovered.entrySet()) for(Source s:e.getValue()) if(!active.containsKey(s)) { incomplete.add(e.getKey()); break; }
-        Set<Section> complete=new HashSet<>();
-        outer:for(Section s:discovered.keySet()) {
-            for(int dx=-1;dx<=1;dx++) for(int dy=-1;dy<=1;dy++) for(int dz=-1;dz<=1;dz++) {
-                Section near=s.offset(dx,dy,dz);
-                if(near.y()<level.getMinSection() || near.y()>=level.getMaxSection()) continue;
-                if(!discovered.containsKey(near)||incomplete.contains(near)) continue outer;
-            }
-            complete.add(s);
-        }
-        return complete;
+    /** Discovered with every source represented: nothing over the source budget, nothing still queued. */
+    private static boolean ready(Section s) {
+        List<Source> sources=discovered.get(s);
+        if(sources==null||overflow.contains(s))return false;
+        for(Source source:sources) if(!active.containsKey(source))return false;
+        return true;
     }
     private static void flushDirty(Minecraft mc,int limit) {
         var area=ResidentTerrainSection.area(mc);
@@ -284,10 +282,12 @@ public final class WorldIlluminationClient {
         if(!LightEngine.hasDifferentLightProperties(view,p,oldState,newState)&&
             !emitterIdentityChanged(oldState.getLightEmission(view,p),newState.getLightEmission(view,p),oldState.getBlock()==newState.getBlock()))return;
         Section s=Section.at(p);
-        if(wanted.contains(s)) { discovered.remove(s); overflow.remove(s); selectionDirty=true; coverageDirty=true; scanCursor=0; }
-        invalidateSky(s.x(),s.z());
+        if(wanted.contains(s)) { discovered.remove(s); overflow.remove(s); coverage.touch(s); selectionDirty=true; scanCursor=0; }
+        // A torch in open air changes emission alone; skylight passes it as before.
+        if(oldState.useShapeForLightOcclusion()||newState.useShapeForLightOcclusion()||
+            oldState.getLightBlock(view,p)!=newState.getLightBlock(view,p))invalidateSkyNear(p);
         for(var it=active.entrySet().iterator();it.hasNext();) {
-            var e=it.next(); if(e.getKey().pos().distManhattan(p)<=15) { changed.addAll(e.getValue().keySet()); it.remove(); coverageDirty=true; }
+            var e=it.next(); if(e.getKey().pos().distManhattan(p)<=15) { changed.addAll(e.getValue().keySet()); coverage.touch(Section.at(e.getKey().pos())); it.remove(); }
         }
     }
     @SubscribeEvent public static void chunkLoaded(ChunkEvent.Load event) { chunkChanged(event); }
@@ -295,16 +295,32 @@ public final class WorldIlluminationClient {
     private static void chunkChanged(ChunkEvent event) {
         if(event.getLevel()!=level||settings==null||!tracking)return;
         int x=event.getChunk().getPos().x,z=event.getChunk().getPos().z;
-        discovered.keySet().removeIf(s->s.x()==x&&s.z()==z); overflow.removeIf(s->s.x()==x&&s.z()==z);
+        forgetDiscovery(s->s.x()==x&&s.z()==z);
         for(var it=active.entrySet().iterator();it.hasNext();) {
             var e=it.next(); Section s=Section.at(e.getKey().pos());
-            if(Math.abs(s.x()-x)<=1&&Math.abs(s.z()-z)<=1) { changed.addAll(e.getValue().keySet()); it.remove(); }
+            if(Math.abs(s.x()-x)<=1&&Math.abs(s.z()-z)<=1) { changed.addAll(e.getValue().keySet()); coverage.touch(s); it.remove(); }
         }
-        invalidateSky(x,z); selectionDirty=true; coverageDirty=true; scanCursor=0;
+        invalidateSkyColumns(x,z); selectionDirty=true; scanCursor=0;
     }
-    private static void invalidateSky(int x,int z) {
+    private static void forgetDiscovery(java.util.function.Predicate<Section> gone) {
+        discovered.keySet().removeIf(s->{ if(!gone.test(s))return false; coverage.touch(s);return true; });overflow.removeIf(gone);
+    }
+    /** Drops only skylight this block, or the column height it moved, can reach. Heights are current before the client is told of a change. */
+    private static void invalidateSkyNear(BlockPos p) {
+        if(!level.dimensionType().hasSkyLight())return; // every section is constant there
+        int height=lowestSky(p.getX(),p.getZ());
+        skyDependents(p,skyColumns.replace(p.getX(),p.getZ(),height),height,level.getMinSection(),level.getMaxSection(),WorldIlluminationClient::dropSky);
+    }
+    /** Incomplete until rebuilt: a changed section falls back to native skylight, never to its old field. */
+    private static void dropSky(Section s) {
+        if(skyField.remove(s)!=null) { skyPending.add(s);markDirty(s);skyDropped=true; }
+        else if(discovered.containsKey(s)) skyPending.add(s);
+    }
+    /** A chunk arriving or leaving changes every height and every block of its column. */
+    private static void invalidateSkyColumns(int x,int z) {
+        skyColumns.forget(x,z);
         for(Iterator<Section> it=skyField.keySet().iterator();it.hasNext();) {
-            Section s=it.next(); if(Math.abs(s.x()-x)<=1&&Math.abs(s.z()-z)<=1) { it.remove();skyPending.add(s);markDirty(s);coverageDirty=true; }
+            Section s=it.next(); if(Math.abs(s.x()-x)<=1&&Math.abs(s.z()-z)<=1) { it.remove();skyPending.add(s);markDirty(s);skyDropped=true; }
         }
         for(Section s:discovered.keySet()) if(Math.abs(s.x()-x)<=1&&Math.abs(s.z()-z)<=1) skyPending.add(s);
     }

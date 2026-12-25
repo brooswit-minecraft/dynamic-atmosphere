@@ -195,11 +195,16 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
         cache.setView(camera.x(), camera.z(), viewChunks);
         var selection = cache.lodSelection(camera.x(), camera.y(), camera.z(), viewChunks);
         double tick = cache.renderTick(event.getPartialTick().getGameTimeDeltaPartialTick(false));
+        java.util.function.Predicate<net.minecraft.world.phys.AABB> inFrustum = event.getFrustum()::isVisible;
         for (int pass = 0; pass < 2; pass++) {
             boolean fallback = pass == 1;
-            for (var cell : fallback ? selection.unloadedFallbacks() : selection.volumes()) {
+            var cells = fallback ? selection.unloadedFallbacks() : selection.volumes();
+            var groups = fallback ? selection.fallbackGroups() : selection.volumeGroups();
+            // Runs wholly outside the frustum are stepped over; everything else is tested as before.
+            for (int i = groups.next(0, inFrustum); i < cells.size(); i = groups.next(i + 1, inFrustum)) {
+                var cell = cells.get(i);
                 double distanceSquared = AtmosphereLodHierarchy.horizontalDistanceSquared(cell, camera.x(), camera.z());
-                if (distanceSquared > maxDistance * maxDistance || !event.getFrustum().isVisible(cell.bounds())) continue;
+                if (distanceSquared > maxDistance * maxDistance || !inFrustum.test(cell.bounds())) continue;
                 if (fallback || cell.size() < 16) {
                     int cx = Math.floorDiv(cell.x, 16 / cell.baseCellSize);
                     int cz = Math.floorDiv(cell.z, 16 / cell.baseCellSize);
@@ -248,7 +253,7 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
                     else renderedCellCount++;
                     if (sort) ordered.add(geometry, first, material);
                     else {
-                        for (int i = first; i < geometry.size; i++) batch.draw(i, material);
+                        for (int slice = first; slice < geometry.size; slice++) batch.draw(slice, material);
                         geometry.size = first;
                     }
                 }
