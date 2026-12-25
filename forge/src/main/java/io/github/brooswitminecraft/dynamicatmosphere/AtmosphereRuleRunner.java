@@ -376,8 +376,9 @@ final class AtmosphereRuleRunner {
         }
     }
 
-    static boolean perform(ServerLevel level, BlockPos origin, AtmospherePack.Rule rule) {
-        if (rule.exchange()!=null) return rule.exchange().deposit(level,origin,rule.target());
+    /** {@code paid} is what the cell already spent on this attempt; false gives all of it back. */
+    static boolean perform(ServerLevel level, BlockPos origin, AtmospherePack.Rule rule, int paid) {
+        if (rule.exchange()!=null) return rule.exchange().deposit(level,origin,rule,paid);
         if (rule.family()==ATMOSPHERE_TO_EFFECT_ENTITY) {
             var effect = BuiltInRegistries.MOB_EFFECT.wrapAsHolder(BuiltInRegistries.MOB_EFFECT.get(rule.target()));
             var box = new AABB(origin).expandTowards(3,3,3);
