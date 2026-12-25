@@ -1,0 +1,50 @@
+name: Bucket throw server check 6
+
+# Throwaway check. This branch is never merged and nothing here releases anything.
+on:
+  push:
+    branches: [claude/bucket-throw-check-6]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bucket-check-6
+  cancel-in-progress: true
+
+jobs:
+  boot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - run: |
+          set -euo pipefail
+          ./gradlew :forge:assemble :forge:dustFixtureJar :forge:qaFixtureJar --no-daemon -q
+          ls forge/build/libs forge/build/fixtures
+          jar=$(ls forge/build/libs/dynamicatmosphere-*.jar | grep -v -- -sources | head -n1)
+          python3 scripts/boot-layered-blocks.py "$jar" --dust-fixture "$(ls forge/build/fixtures/dynamicatmosphere-dust-fixture-*.jar)" --qa-fixture "$(ls forge/build/fixtures/dynamicatmosphere-qa-fixture-*.jar)"
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {fluids: "1.0.6", plans: "unbroken lose-the-rest settle-early round-down"}
+          - {fluids: "1.0.8", plans: "unbroken"}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - run: python3 check/run.py . "$RUNNER_TEMP/server" "$RUNNER_TEMP/jars" ${{ matrix.fluids }} ${{ matrix.plans }}
