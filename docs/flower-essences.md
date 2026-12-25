@@ -27,7 +27,7 @@ Bold flowers are new. Each crafts into its dye, can be potted, composts, feeds b
 
 A datapack adds a modded flower by adding it to the tag of its color.
 
-Each flower has a 5% chance per 300 ticks to give off 2 units, and stops once its cell is 5% full of that essence. A tall flower counts once, not once per half. A flower in a pot gives off nothing. The rules are the 16 `<color>_flowers.json` files in `atmosphere/block_to_atmosphere/`.
+Each flower has a 1.25% chance per 300 ticks to give off 8 units, about once per Minecraft day, and stops once its cell is 5% full of that essence. A tall flower counts once, not once per half. A flower in a pot gives off nothing. The rules are the 16 `<color>_flowers.json` files in `atmosphere/block_to_atmosphere/`.
 
 Essence fades: on each gameplay turn a cell loses 10% of it (`dissipation_per_check` in the material's file, 0 to 1, default 0). A material without this field doesn't fade. The dimension's `globalDissipationMultiplier` applies on top.
 
