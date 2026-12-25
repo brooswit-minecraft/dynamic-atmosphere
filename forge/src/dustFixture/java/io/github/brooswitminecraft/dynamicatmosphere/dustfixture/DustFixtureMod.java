@@ -33,6 +33,8 @@ public final class DustFixtureMod {
         BLOCKS.register(modBus);
         NeoForge.EVENT_BUS.addListener(DustFixtureMod::onRegisterCommands);
         NeoForge.EVENT_BUS.addListener(LayerExchangeFixture::onEffect);
+        NeoForge.EVENT_BUS.addListener(VanishingItemFixture::onJoin);
+        NeoForge.EVENT_BUS.addListener(VanishingItemFixture::onLeave);
     }
 
     private static void onRegisterCommands(RegisterCommandsEvent event) {

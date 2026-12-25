@@ -17,7 +17,7 @@ import net.minecraft.server.level.ServerLevel;
  * simulation then processes the cell exactly as it would after any other emission.
  *
  * <p>{@code weathering} places and checks the cells of {@link WeatheringFixture}, {@code layers} those of
- * {@link LayerExchangeFixture}.
+ * {@link LayerExchangeFixture}, {@code items} those of {@link VanishingItemFixture}.
  */
 public final class DustFixtureCommands {
     public static final String ROOT = "dustfixture";
@@ -42,7 +42,10 @@ public final class DustFixtureCommands {
                 .then(Commands.literal("check").executes(context -> weathering(context.getSource(), "check"))))
             .then(Commands.literal("layers")
                 .then(Commands.literal("place").executes(context -> layers(context.getSource(), true)))
-                .then(Commands.literal("check").executes(context -> layers(context.getSource(), false)))));
+                .then(Commands.literal("check").executes(context -> layers(context.getSource(), false))))
+            .then(Commands.literal("items")
+                .then(Commands.literal("place").executes(context -> items(context.getSource(), true)))
+                .then(Commands.literal("check").executes(context -> items(context.getSource(), false)))));
     }
 
     private static int weathering(CommandSourceStack source, String action) {
@@ -91,6 +94,31 @@ public final class DustFixtureCommands {
             return 1;
         } catch (java.io.IOException | RuntimeException e) {
             source.sendFailure(Component.literal("Layer cells failed: " + e));
+            return 0;
+        }
+    }
+
+    private static int items(CommandSourceStack source, boolean place) {
+        ServerLevel level = source.getLevel();
+        try {
+            if (!VanishingItemFixture.ready(level)) {
+                source.sendFailure(Component.literal("Item cells are not ready"));
+                return 0;
+            }
+            if (place) {
+                int cells = VanishingItemFixture.place(level);
+                source.sendSuccess(() -> Component.literal("Item cells placed: " + cells), false);
+                return 1;
+            }
+            var problems = VanishingItemFixture.check(level);
+            problems.stream().limit(20).forEach(problem ->
+                source.sendSuccess(() -> Component.literal("Item problem: " + problem), false));
+            source.sendSuccess(() -> Component.literal("Item check: dropped=" + VanishingItemFixture.dropped
+                + " vanished=" + VanishingItemFixture.vanished + " taken=" + VanishingItemFixture.taken
+                + " loaded=" + VanishingItemFixture.loaded + " problems=" + problems.size()), false);
+            return 1;
+        } catch (RuntimeException e) {
+            source.sendFailure(Component.literal("Item cells failed: " + e));
             return 0;
         }
     }
