@@ -17,6 +17,9 @@ and its required mods, then:
    Cells with no material, too little of it, no open face, an already converted block, a full stack,
    a plant, a partial block or water as the only support, or a block that refuses the change must
    stay as they are, all 64 blocks of them, and keep all their material and vapor.
+   Before the restart it also makes tall flowers spread, grow from grass and turn into grass, some of them
+   refused or rewritten at once: a plant must change completely for its exact cost, or not at all for none.
+   What another block took for good has to stay paid for.
    Restarts and requires the same blocks and amounts again. This runs in a world of its own.
    Then, in another world of its own, the shipped layer rules for Glowstone and Slime, and the fixture's
    for a layered block only it knows, must trade one layer for exactly its gas and back, on floors and
@@ -516,6 +519,14 @@ def require_weathered(counts, least_attempts):
         raise RuntimeError(f"Only {attempts} block changes were refused, expected at least {least_attempts}")
 
 
+def check_flowers(server):
+    """Tall flowers and essence change together, or not at all, also when a block refuses or is rewritten."""
+    answer = server.run("flowerfixture", r"Flower check: .*").group(0)
+    if answer != "Flower check: 13 cases, no problems":
+        raise RuntimeError(answer)
+    print(answer, flush=True)
+
+
 def boot_weathers_blocks(root):
     """Real conversions by the shipped rules with Layered Blocks installed, then the same world again."""
     override_server_config(root, WEATHERING_CONFIG)
@@ -536,6 +547,8 @@ def boot_weathers_blocks(root):
             time.sleep(15)  # about seven more checks of every cell
             counts = weathering_counts(server)
             require_weathered(counts, WEATHERING_REFUSED * 5)
+            if not restarted:
+                check_flowers(server)
             server.shutdown()
         except queue.Empty:
             raise RuntimeError("Timed out during the weathering check") from None

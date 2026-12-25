@@ -33,7 +33,7 @@ Essence fades: on each gameplay turn a cell loses 10% of it (`dissipation_per_ch
 
 ## Server work
 
-Essences never take server work away from anything older. Their sources and their spreading each have a limit per tick of their own, next to the limit that all other gases share. In a very busy world essences may lag behind the rates above, and every other gas and source keeps the pace it had without them.
+Essences never take server work away from anything older. Their sources, their spreading and the checks that grow flowers each have a limit per tick of their own, next to the limits that everything else shares. In a very busy world essences may lag behind the rates above, and every other gas and source keeps the pace it had without them.
 
 ## How colors are linked
 
@@ -64,4 +64,36 @@ The ring red, orange, yellow, green, cyan, blue, purple, magenta has no shortcut
 
 A pack can replace the file. It is refused, and the previous rules stay, when a link names an unlisted color, repeats, links a color to itself or leaves a color unreachable, when two colors share an essence, or when an essence is vapor, smoke or another built-in gas.
 
-Nothing reads the links yet. They are loaded and checked here so that spreading flowers, wool and sheep can all use the same ones.
+## How meadow flowers spread
+
+Only blocks in `#dynamicatmosphere:essence_wildflowers` take part: dandelion, poppy, allium, azure bluet, the four tulips, oxeye daisy, cornflower, lily of the valley, lilac, rose bush, peony and the five new flowers. One planted by a player, in any biome, takes part too. Every other flower only gives off essence. It never spreads, never turns into grass and is never grown by essence, but its essence can still affect the wildflowers around it.
+
+- **Giving off essence:** when a wildflower gives off essence, there is a 50% chance that it becomes short grass, the one-block plant. The essence and the change happen together or not at all. The ground under it stays as it is.
+- **Spreading:** essence in a cell picks one wildflower there as the parent. The child's color is one link from the parent's color toward the essence, or the same color when they match. Green near blue essence gives cyan. The child is a random permitted species of that color. The parent never changes.
+- **Growing from grass:** essence turns one short grass plant in its cell into a wildflower of the essence's own color.
+
+A child only grows in air, and a flower from grass only replaces that grass plant. Both need ground the flower can live on, light level 8 and fewer than 4 wildflowers within 4 blocks. A two-block flower also needs air above.
+
+Once a parent, a species and a free spot are found, a spread attempt spends 2 units and has an even chance to grow the child or come to nothing. With no parent, species or spot, nothing is spent.
+
+If either half of a tall flower is refused, or another mod rewrites it at once, both blocks are put back and no essence is spent. The same holds when a flower turns into grass: it then stays a flower and gives off nothing that time. Should another mod refuse even that, its block stays and the attempt counts as done: the essence stays spent, or stays given off.
+
+No wildflower is light blue, gray or black, so a step to one of those colors grows nothing and spends nothing. A pack can add one to the wildflower tag and to its color's tag.
+
+### Settings
+
+`atmosphere/essence_to_flower/` holds two rules per color, `<color>_spread.json` and `<color>_grass.json`:
+
+| Field | Spread | Grass | Meaning |
+|---|---:|---:|---|
+| `check_interval_ticks` | 800 | 800 | Time between checks of one cell |
+| `chance_per_check` | 0.5 | 0.25 | Chance that a check makes an attempt |
+| `cost_on_success` | 2 | 2 | Units spent by an attempt, at least 1 |
+| `grow_chance` | 0.5 | 1 | Chance that a paid attempt grows something |
+| `reach` | 3 | | How far from its parent a child grows, 1 to 8 |
+| `replace` | | short grass | The one-block grass plant that becomes a flower: short grass, fern or a similar plant of another mod, never another block |
+| `tries` | 8 | 8 | Spots looked at, 1 to 32 |
+| `nearby_radius`, `max_nearby` | 4, 4 | 4, 4 | No growth where this many wildflowers are this close |
+| `min_light` | 8 | 8 | Lowest light level to grow in |
+
+`source_becomes` in a `<color>_flowers.json` rule sets what an emitting block turns into: `block`, a one-block grass plant as above, `chance`, and `only`, the tag of blocks it applies to. It works for any ongoing block source except vapor, smoke and kinetic ones. Such a rule always counts a two-block plant once, so the whole plant changes together.

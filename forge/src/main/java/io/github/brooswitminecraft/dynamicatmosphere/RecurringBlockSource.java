@@ -9,16 +9,20 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.DoublePlantBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.Property;
 
 record RecurringBlockSource(String material, Set<Block> blocks, List<TagKey<Block>> tags,
                             Map<String, Set<String>> state, String multiplier, boolean above,
                             int interval, double chance, double amount, Kinetics kinetics,
                             TagKey<Biome> biome, boolean exposedAbove, double maxFullness,
-                            boolean takesLayer, boolean oncePerPlant) {
+                            boolean takesLayer, boolean oncePerPlant, SourceChange change) {
+    RecurringBlockSource(String material, Set<Block> blocks, List<TagKey<Block>> tags, Map<String, Set<String>> state,
+                         String multiplier, boolean above, int interval, double chance, double amount, Kinetics kinetics,
+                         TagKey<Biome> biome, boolean exposedAbove, double maxFullness, boolean takesLayer, boolean oncePerPlant) {
+        this(material, blocks, tags, state, multiplier, above, interval, chance, amount, kinetics, biome, exposedAbove, maxFullness, takesLayer, oncePerPlant, null);
+    }
+
     RecurringBlockSource(String material, Set<Block> blocks, List<TagKey<Block>> tags, Map<String, Set<String>> state,
                          String multiplier, boolean above, int interval, double chance, double amount, Kinetics kinetics,
                          TagKey<Biome> biome, boolean exposedAbove, double maxFullness, boolean takesLayer) {
@@ -87,13 +91,18 @@ record RecurringBlockSource(String material, Set<Block> blocks, List<TagKey<Bloc
         double amount = AtmospherePack.decimal(json,"amount",1,0,AtmosphereGrid.MAX_STORED_AMOUNT);
         if (takesLayer && (kinetics != null || json.has("amount_property") || amount < 1 || amount != Math.rint(amount)))
             throw new IllegalArgumentException("takes_layer needs a whole amount per layer, with no amount_property or stress_curve");
-        return new RecurringBlockSource(ResourceLocation.parse(GsonHelper.getAsString(json,"material")).toString(),
+        String material = ResourceLocation.parse(GsonHelper.getAsString(json,"material")).toString();
+        SourceChange change = json.has("source_becomes") ? SourceChange.parse(json.getAsJsonObject("source_becomes")) : null;
+        if (change != null && (kinetics != null || Set.of("dynamicatmosphere:vapor","dynamicatmosphere:smoke").contains(material)))
+            throw new IllegalArgumentException("source_becomes needs an ongoing source of a gas other than vapor and smoke");
+        if (change != null && takesLayer) throw new IllegalArgumentException("takes_layer already changes the source block, so source_becomes can't");
+        return new RecurringBlockSource(material,
             Set.copyOf(blocks),List.copyOf(tags),Map.copyOf(filters),GsonHelper.getAsString(json,"amount_property",""),
             placement.equals("above"), AtmospherePack.integer(json,"check_interval_ticks",0,1,Integer.MAX_VALUE),
             AtmospherePack.decimal(json,"chance_per_check",1,0,1),
             amount, kinetics,
             biome(json), GsonHelper.getAsBoolean(json,"exposed_above",false),
-            AtmospherePack.decimal(json,"max_fullness",1,0,1), takesLayer, GsonHelper.getAsBoolean(json,"once_per_plant",false));
+            AtmospherePack.decimal(json,"max_fullness",1,0,1), takesLayer, change != null || GsonHelper.getAsBoolean(json,"once_per_plant",false), change);
     }
 
     private static TagKey<Biome> biome(JsonObject json) {
@@ -122,8 +131,7 @@ record RecurringBlockSource(String material, Set<Block> blocks, List<TagKey<Bloc
 
     /** Under {@code once_per_plant} the lower half of a two-block plant stands for the whole plant. */
     boolean matches(BlockState block) {
-        if (oncePerPlant && block.getBlock() instanceof DoublePlantBlock && block.getValue(DoublePlantBlock.HALF) == DoubleBlockHalf.UPPER)
-            return false;
+        if (oncePerPlant && FlowerEcology.upperHalf(block)) return false;
         if (!blocks.contains(block.getBlock()) && tags.stream().noneMatch(block::is)) return false;
         for (var e : state.entrySet()) {
             var property = block.getBlock().getStateDefinition().getProperty(e.getKey());

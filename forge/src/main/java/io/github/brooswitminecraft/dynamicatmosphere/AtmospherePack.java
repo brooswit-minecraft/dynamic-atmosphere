@@ -45,12 +45,12 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
     }
 
     enum Family {
-        ATMOSPHERE_TO_ESSENCE,
+        ATMOSPHERE_TO_ESSENCE, ESSENCE_TO_FLOWER,
         ATMOSPHERE_TO_BLOCK, BLOCK_TO_ATMOSPHERE, BLOCK_TO_CLOUD_ATMOSPHERE, ATMOSPHERE_TO_SPAWN_ENTITY,
         ATMOSPHERE_TO_EFFECT_ENTITY, LIVING_ENTITY_TO_ATMOSPHERE, ENTITY_DEATH_TO_ATMOSPHERE,
         WORLD_EVENT_TO_ATMOSPHERE
     }
-    record Rule(ResourceLocation id, Family family, String material, String trigger, ResourceLocation target,
+    record Rule(ResourceLocation id, Family family, FlowerEcology flowers, String material, String trigger, ResourceLocation target,
                 ResourceLocation match, int interval, int duration, int amplifier, int amount, int cost,
                 double threshold, double chance, double capacityCost, int cooldown, FluidExchange exchange, Map<net.minecraft.world.level.block.state.properties.Property<?>, Comparable<?>> state, BlockDeposition deposition, AtmosphereSpawn spawn, AtmosphereExposure exposure, LivingSource livingSource, DeathSource deathSource, WorldEventSource worldEventSource, ResourceLocation cloudLayer) {
         boolean matchesState(net.minecraft.world.level.block.state.BlockState block) {
@@ -164,6 +164,8 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             throw new IllegalArgumentException("Recurring source references missing material " + rule.material());
         for (var color : colors.colors()) if (!materials.containsKey(colors.essence(color)))
             throw new IllegalArgumentException(color + " references missing material " + colors.essence(color));
+        for (var rule : rules) if (rule.flowers() != null && colors.colorOf(rule.material()) == null)
+            throw new IllegalArgumentException(rule.id() + " needs an essence, not " + rule.material());
         for (var rule : rules) if (rule.family() == Family.ATMOSPHERE_TO_ESSENCE) {
             PowderToEssence.check(rule.material(), rule.target().toString(), rule.cost(), colors);
             // What a layer paid for has to stay able to become that layer again, and essence is given off for free.
@@ -213,6 +215,7 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             case ATMOSPHERE_TO_EFFECT_ENTITY -> "effect";
             case WORLD_EVENT_TO_ATMOSPHERE -> null;
             case ATMOSPHERE_TO_ESSENCE -> "essence";
+            case ESSENCE_TO_FLOWER -> null;
         };
         ResourceLocation target = field == null ? null : ResourceLocation.parse(GsonHelper.getAsString(json,field));
         ResourceLocation match = family == Family.ATMOSPHERE_TO_BLOCK
@@ -242,7 +245,7 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
         }
         if (trigger.equals("state_changed") && state.isEmpty())
             throw new IllegalArgumentException("state_changed requires a non-empty state filter");
-        return new Rule(id,family,material,trigger,target,match,optionalInterval(json,"check_interval_ticks"),
+        return new Rule(id,family,family == Family.ESSENCE_TO_FLOWER ? FlowerEcology.parse(json) : null,material,trigger,target,match,optionalInterval(json,"check_interval_ticks"),
             integer(json,"duration_ticks",100,1,Integer.MAX_VALUE),integer(json,"amplifier",0,0,255),
             integer(json,"amount",1,1,AtmosphereGrid.MAX_STORED_AMOUNT),
             integer(json,"cost_on_success",0,0,AtmosphereGrid.MAX_STORED_AMOUNT),
