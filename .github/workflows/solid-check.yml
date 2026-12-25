@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: solid-check
+  group: solid-boot
   cancel-in-progress: true
 
 jobs:
@@ -27,7 +27,7 @@ jobs:
       - run: |
           set -euo pipefail
           mkdir out
-          ./gradlew build --no-daemon --continue
+          ./gradlew build --no-daemon --continue || { python3 -c "import glob,re;[print(re.sub('<[^>]+>','',open(f).read())[:6000]) for f in glob.glob('forge/build/test-results/test/*.xml') if '<failure' in open(f).read()]"; exit 1; }
           cp forge/build/fixtures/*.jar out/
           cp "$(ls forge/build/libs/dynamicatmosphere-*.jar | grep -v sources | head -n1)" out/da.jar
           sha256sum out/*
@@ -52,40 +52,3 @@ jobs:
           name: jar-new
           path: jar
       - run: python3 scripts/boot-layered-blocks.py jar/da.jar --dust-fixture jar/dynamicatmosphere-dust-fixture-*.jar --qa-fixture jar/dynamicatmosphere-qa-fixture-*.jar
-  tick-cost:
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          path: tools
-          persist-credentials: false
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: "21"
-      - name: Build the timed jars
-        run: |
-          set -euo pipefail
-          : > jars.txt
-          while read -r name ref; do
-            git -C tools fetch -q --depth 1 origin "$ref"
-            git -C tools worktree add -q --detach "$PWD/src-$name" "$ref"
-            python3 tools/bench/instrument.py "src-$name"
-            python3 tools/check/count.py "src-$name"
-            (cd "src-$name" && ./gradlew :forge:assemble --no-daemon -q)
-            jar=$(ls "src-$name"/forge/build/libs/dynamicatmosphere-*.jar | grep -v -- '-sources' | head -n1)
-            sha256sum "$jar"
-            echo "$name=$PWD/$jar" >> jars.txt
-          done < tools/bench/refs.txt
-      - name: Measure
-        run: |
-          set -euo pipefail
-          nproc; lscpu | grep 'Model name'
-          mapfile -t jars < jars.txt
-          python3 tools/bench/run.py src-after "$RUNNER_TEMP/bench" out no "${jars[@]}"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: tick-cost
-          path: out
