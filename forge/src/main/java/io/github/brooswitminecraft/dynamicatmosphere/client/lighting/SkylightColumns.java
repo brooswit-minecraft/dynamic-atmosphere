@@ -39,11 +39,12 @@ final class SkylightColumns {
     /**
      * Visits the sections a light change at p can make stale. The column's actual height is compared
      * every time: a change in emission alone can still move it, through a neighbour whose own
-     * occlusion depends on the block at p.
+     * occlusion depends on the block at p. Where such a neighbour is near, any change counts.
      */
-    void changed(BlockPos p,int height,boolean occlusionChanged,int bottom,int top,Consumer<WorldLightField.Section> sink) {
+    void changed(BlockPos p,int height,boolean occlusionChanged,boolean contextNear,int bottom,int top,Consumer<WorldLightField.Section> sink) {
         int previous=replace(p.getX(),p.getZ(),height);
-        if(occlusionChanged||previous!=height) WorldLightField.skyDependents(p,previous,height,bottom,top,sink);
+        if(occlusionChanged||contextNear||previous!=height)
+            WorldLightField.skyDependents(p,previous,height,contextNear?WorldLightField.CONTEXT_REACH:WorldLightField.SKY_REACH,bottom,top,sink);
     }
     List<Moved> drainMoved() {
         if(moved.isEmpty()) return List.of();

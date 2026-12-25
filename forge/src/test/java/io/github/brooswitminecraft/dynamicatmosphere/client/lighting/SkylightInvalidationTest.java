@@ -55,7 +55,7 @@ class SkylightInvalidationTest {
                 byte next=(byte)(world.cost[world.at(x,y,z)]==0?new int[]{1,2,15}[random.nextInt(3)]:0);
                 world.cost[world.at(x,y,z)]=next;int moved=world.lowestDirectY(x,z);
                 Set<Section> dropped=new HashSet<>();
-                skyDependents(new BlockPos(x,y,z),direct,moved,BOTTOM,TOP,s->assertTrue(dropped.add(s),"visited twice"));
+                skyDependents(new BlockPos(x,y,z),direct,moved,SKY_REACH,BOTTOM,TOP,s->assertTrue(dropped.add(s),"visited twice"));
                 Map<Section,byte[]> fresh=lightAll(world);
                 for(var e:fresh.entrySet()) {
                     boolean same=Arrays.equals(e.getValue(),lit.get(e.getKey()));
@@ -81,7 +81,7 @@ class SkylightInvalidationTest {
 
     @Test void movedColumnReachesEverySectionBetweenTheHeights() {
         Set<Section> dropped=new HashSet<>();
-        skyDependents(new BlockPos(8,100,8),Integer.MIN_VALUE,101,-4,20,dropped::add);
+        skyDependents(new BlockPos(8,100,8),Integer.MIN_VALUE,101,SKY_REACH,-4,20,dropped::add);
         for(int y=-4;y<=7;y++)assertTrue(dropped.contains(new Section(0,y,0)),"section "+y);
         assertFalse(dropped.contains(new Section(0,8,0)));
         assertEquals(dropped,dependents(new BlockPos(8,100,8),101,Integer.MIN_VALUE));
@@ -90,8 +90,8 @@ class SkylightInvalidationTest {
         assertEquals(dependents(new BlockPos(8,100,8),50,50),dependents(new BlockPos(8,100,8),Integer.MAX_VALUE,Integer.MAX_VALUE));
     }
     private static Set<Section> dependents(BlockPos p,int from,int to) { return dependents(p,from,to,-4,20); }
-    private static Set<Section> dependents(BlockPos p,int from,int to,int bottom,int top) { Set<Section> result=new HashSet<>();skyDependents(p,from,to,bottom,top,result::add);return result; }
-    private static int count(BlockPos p,int from,int to,int bottom,int top) { int[] n={0};skyDependents(p,from,to,bottom,top,s->n[0]++);return n[0]; }
+    private static Set<Section> dependents(BlockPos p,int from,int to,int bottom,int top) { Set<Section> result=new HashSet<>();skyDependents(p,from,to,SKY_REACH,bottom,top,result::add);return result; }
+    private static int count(BlockPos p,int from,int to,int bottom,int top) { int[] n={0};skyDependents(p,from,to,SKY_REACH,bottom,top,s->n[0]++);return n[0]; }
 
     /** A cover whose occlusion depends on the block under it: open over a lamp, closed over anything else. */
     private static final class Covered {
@@ -113,7 +113,7 @@ class SkylightInvalidationTest {
         }
         Set<Section> changed(BlockPos p,boolean occlusion) {
             Set<Section> dropped=new HashSet<>();
-            columns.changed(p,world.lowestDirectY(p.getX(),p.getZ()),occlusion,BOTTOM,TOP,dropped::add);
+            columns.changed(p,world.lowestDirectY(p.getX(),p.getZ()),occlusion,false,BOTTOM,TOP,dropped::add);
             return dropped;
         }
     }
@@ -142,6 +142,34 @@ class SkylightInvalidationTest {
         assertEquals(Set.of(),covered.changed(new BlockPos(41,30,40),false)); // a torch above the cover
         // The same place with a change in occlusion still counts, whether or not the height moved.
         assertEquals(dependents(covered.lamp,22,22,BOTTOM,TOP),covered.changed(covered.lamp,true));
+    }
+
+    @Test void occluderReadingACornerNeighbourReachesThreeBlocksFurther() {
+        // A shaft lights the occluder, whose west face opens into a tunnel only while the lamp touching its corner is lit.
+        BlockPos lamp=new BlockPos(46,32,48),occluder=lamp.offset(-1,-1,-1);
+        World world=new World();Arrays.fill(world.cost,(byte)15);
+        for(int y=occluder.getY();y<FLOOR+HEIGHT;y++)world.cost[world.at(occluder.getX(),y,occluder.getZ())]=0;
+        for(int x=occluder.getX()-15;x<occluder.getX();x++)world.cost[world.at(x,occluder.getY(),occluder.getZ())]=0;
+        Section far=new Section(1,1,2);
+        java.util.function.Function<Boolean,byte[]> light=lit->sky(far,world::lowestDirectY,(from,to,direction)->
+            !lit&&from.equals(occluder)&&direction==net.minecraft.core.Direction.WEST?15:world.opacity(to));
+        assertFalse(Arrays.equals(light.apply(false),light.apply(true)),"the lamp must change the far section");
+
+        assertTrue(contextNear(lamp,occluder::equals));
+        int direct=world.lowestDirectY(lamp.getX(),lamp.getZ());var columns=new SkylightColumns();
+        Set<Section> dropped=new HashSet<>(),near=dependents(lamp,direct,direct,BOTTOM,TOP);
+        columns.changed(lamp,direct,false,true,BOTTOM,TOP,dropped::add);
+        assertTrue(dropped.contains(far),"17 blocks from the lamp");
+        assertFalse(near.contains(far),"beyond the reach of light alone");
+        assertTrue(dropped.containsAll(near));
+    }
+
+    @Test void contextIsLookedForInEveryTouchingBlock() {
+        BlockPos p=new BlockPos(-1,64,16);
+        for(int dx=-2;dx<=2;dx++)for(int dy=-2;dy<=2;dy++)for(int dz=-2;dz<=2;dz++) {
+            int far=Math.max(Math.abs(dx),Math.max(Math.abs(dy),Math.abs(dz)));
+            assertEquals(far==1,contextNear(p,p.offset(dx,dy,dz)::equals),dx+","+dy+","+dz);
+        }
     }
 
     @Test void columnsRememberTheHeightSectionsWereBuiltFrom() {
