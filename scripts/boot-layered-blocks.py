@@ -175,10 +175,10 @@ BUCKET_CONFIG = {
     "fallingLiquid": {"timeoutTicks": "40"},
     "bucketThrow": {"maxPerDimension": "64"},
 }
-# Of 55 shafts, 4 never start a throw, 6 are thrown into right before the restart and 2 stay closed until after
-# it. 11 + 11 levels of water and 2 + 2 of lava come back as gas; a level of lava is worth 4/3 Nether Fog.
-BUCKET_FIRST = "landed=39, returned=4, kept=12, vapor=11, fog=2, loaded=0, waiting=2, problems=0"
-BUCKET_LAST = "landed=43, returned=8, kept=4, vapor=22, fog=5, loaded=8, waiting=0, problems=0"
+# Of 57 shafts, 4 never start a throw, 6 are thrown into right before the restart and 2 stay closed until after
+# it. 14 + 11 levels of water and 5 + 2 of lava come back as gas; a level of lava is worth 4/3 Nether Fog.
+BUCKET_FIRST = "landed=39, returned=6, kept=12, vapor=14, fog=6, loaded=0, waiting=2, problems=0"
+BUCKET_LAST = "landed=43, returned=10, kept=4, vapor=25, fog=9, loaded=8, waiting=0, problems=0"
 BUCKET_ANSWER = r"Bucket (check: .*|throws made: .*|shafts are not ready|\w+ failed: .*)"
 
 

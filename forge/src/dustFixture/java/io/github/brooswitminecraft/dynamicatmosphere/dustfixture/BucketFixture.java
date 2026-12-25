@@ -31,6 +31,7 @@ import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.entity.DispenserBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FlowingFluid;
+import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.common.util.FakePlayer;
@@ -60,6 +61,8 @@ final class BucketFixture {
         LANDS, CREATIVE, DISPENSER, OWN_LAND,
         /** Ends as gas: a place only someone else may use, or no room for liquid. */
         THEIR_LAND, NO_ROOM,
+        /** Fills up the liquid at the bottom, with no room above it: the rest ends as gas. */
+        PART,
         /** No room for liquid or gas: waits, over the restart, until the shaft is opened, and then ends as gas. */
         CLOSED_IN,
         /** Never starts: the player's eye is in a block, or another mod refuses the new drop. */
@@ -68,12 +71,17 @@ final class BucketFixture {
         LIMIT;
 
         boolean starts() { return this != EYE_IN_WALL && this != DROP_REFUSED; }
-        boolean lands() { return starts() && this != THEIR_LAND && this != NO_ROOM && this != CLOSED_IN; }
+        boolean lands() { return starts() && this != THEIR_LAND && this != NO_ROOM && this != PART && this != CLOSED_IN; }
     }
 
     /** {@code late} ones are thrown right before the server stops and land after it has started again. */
     record Shaft(Kind kind, LiquidBlock liquid, int units, int before, boolean late, BlockPos base) {
         BlockPos at(int up) { return base.above(up); }
+
+        /** Levels that end as liquid here, and levels that end as gas. */
+        int placed() { return kind.lands() ? units : kind == Kind.PART ? 8 - before : 0; }
+
+        int returned() { return kind.starts() ? units - placed() : 0; }
 
         String name() { return kind + (liquid == WATER ? " water " : " lava ") + units + " onto " + before + (late ? " over a restart" : ""); }
     }
@@ -82,9 +90,11 @@ final class BucketFixture {
     private static EmbeddedChannel channel;
     private static boolean refuseDrops, opened;
     private static int loadedDrops, loadedUnits;
+    /** Lava in the air and the part of a fog unit still owed, as the last tick left them. */
+    private static int lavaFlying, owedParts = -1;
     /** Who was asked about each block, with the level it would have, and any question that hid the liquid. */
     private static final Map<BlockPos, String> asked = new HashMap<>();
-    private static final List<String> blind = new ArrayList<>();
+    private static final List<String> blind = new ArrayList<>(), drifted = new ArrayList<>();
     private static final Map<Long, Shaft> COLUMNS = new HashMap<>();
     static final List<Shaft> SHAFTS = shafts();
 
@@ -95,6 +105,7 @@ final class BucketFixture {
             add(all, Kind.CREATIVE, liquid, 5, 6, false);
             add(all, Kind.DISPENSER, liquid, 3, 6, false);
             add(all, Kind.OWN_LAND, liquid, 6, 6, false);
+            add(all, Kind.PART, liquid, 5, 6, false);
             add(all, Kind.EYE_IN_WALL, liquid, 5, 6, false);
             add(all, Kind.DROP_REFUSED, liquid, 5, 6, false);
             add(all, Kind.LANDS, liquid, 3, 6, true);
@@ -130,7 +141,33 @@ final class BucketFixture {
             loadedDrops++;
             loadedUnits += units(drop);
         });
-        bus.addListener((ServerTickEvent.Post event) -> { if (channel != null) channel.releaseOutbound(); });
+        bus.addListener((ServerTickEvent.Post event) -> {
+            if (channel == null) return;
+            channel.releaseOutbound();
+            watchOwed(event.getServer().overworld());
+        });
+    }
+
+    /** What is owed only changes when lava comes back. A drop that waits for room must not touch it at each try. */
+    private static void watchOwed(ServerLevel level) {
+        var area = new AABB(ORIGIN).inflate(6).expandTowards(SIDE * STEP, TOP + 2, SIDE * STEP);
+        int flying = level.getEntitiesOfClass(FallingCondensation.class, area, Entity::isAlive).stream().filter(drop -> {
+            var shaft = COLUMNS.get(drop.blockPosition().atY(ORIGIN.getY()).asLong());
+            return shaft != null && shaft.liquid() == LAVA;
+        }).mapToInt(BucketFixture::units).sum(), owed = owedParts(level);
+        if (owedParts >= 0 && owed != owedParts && flying == lavaFlying && drifted.isEmpty())
+            drifted.add("the fog owed went from " + owedParts + " to " + owed + " parts though no lava came back");
+        lavaFlying = flying;
+        owedParts = owed;
+    }
+
+    /** Parts of a fog unit, 24 to one, that the mod saves for the next lava that comes back. */
+    private static int owedParts(ServerLevel level) {
+        try {
+            var of = Class.forName("io.github.brooswitminecraft.dynamicatmosphere.FogShare").getDeclaredMethod("of", ServerLevel.class);
+            of.setAccessible(true);
+            return ((SavedData) of.invoke(null, level)).save(new CompoundTag(), level.registryAccess()).getInt("Parts");
+        } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
     }
 
     /** What a protection mod does: looks at who places which block where, and refuses strangers' liquid. */
@@ -183,8 +220,8 @@ final class BucketFixture {
         if (shaft.before() > 0) level.setBlock(shaft.at(1), liquid(shaft.liquid(), shaft.before()), QUIET);
         // Light blocks stop nothing and are not air, so a drop gets to the bottom and finds no room there.
         // They hold no gas either.
-        int blocked = shaft.kind() == Kind.CLOSED_IN ? TOP : shaft.kind() == Kind.NO_ROOM ? 4 : 0;
-        for (int up = 1; up <= blocked; up++) level.setBlock(shaft.at(up), Blocks.LIGHT.defaultBlockState(), QUIET);
+        int blocked = shaft.kind() == Kind.CLOSED_IN ? TOP : shaft.kind() == Kind.NO_ROOM || shaft.kind() == Kind.PART ? 4 : 0;
+        for (int up = shaft.kind() == Kind.PART ? 2 : 1; up <= blocked; up++) level.setBlock(shaft.at(up), Blocks.LIGHT.defaultBlockState(), QUIET);
         if (shaft.kind() == Kind.EYE_IN_WALL) level.setBlock(shaft.at(10), Blocks.GLASS.defaultBlockState(), QUIET);
     }
 
@@ -252,14 +289,13 @@ final class BucketFixture {
             int held = drops.stream().mapToInt(BucketFixture::units).sum(), waits = !ended && !shaft.late() ? 1 : 0;
             waiting += drops.size();
             if (drops.size() != waits || held != waits * shaft.units()) wrong.add(drops.size() + " drops there with " + held + " levels");
-            int placed = levels(level, shaft) - shaft.before(), wanted = ended && shaft.kind().lands() ? shaft.units() : 0;
+            int placed = levels(level, shaft) - shaft.before(), wanted = ended ? shaft.placed() : 0, back = ended ? shaft.returned() : 0;
             if (placed != wanted) wrong.add(placed + " levels placed instead of " + wanted);
             int[] gas = {gas(level, shaft, VAPOR), gas(level, shaft, FOG), gas(level, shaft, DUST)};
-            boolean back = ended && shaft.kind().starts() && !shaft.kind().lands();
-            if (gas[0] != (back && shaft.liquid() == WATER ? shaft.units() : 0)) wrong.add(gas[0] + " vapor");
-            if (gas[1] > 0 && !(back && shaft.liquid() == LAVA)) wrong.add(gas[1] + " fog");
+            if (gas[0] != (shaft.liquid() == WATER ? back : 0)) wrong.add(gas[0] + " vapor");
+            if (gas[1] > 0 && (back == 0 || shaft.liquid() != LAVA)) wrong.add(gas[1] + " fog");
             if (gas[2] > 0) wrong.add(gas[2] + " dust");
-            if (back && shaft.liquid() == LAVA) lavaBack += shaft.units();
+            if (shaft.liquid() == LAVA) lavaBack += back;
             vapor += gas[0];
             fog += gas[1];
             if (shaft.late() || shaft.kind() == Kind.CLOSED_IN) {
@@ -275,14 +311,17 @@ final class BucketFixture {
             }
             if (!wrong.isEmpty()) problems.add(shaft.name() + ": " + String.join("; ", wrong));
             else if (!ended || !shaft.kind().starts()) kept++;
-            else if (back) returned++;
+            else if (back > 0) returned++;
             else landed++;
         }
         // Default lavaRainCost: four fog units rain three levels. The fraction left over is still owed.
-        if (fog != lavaBack * 4 / 3) problems.add(lavaBack + " levels of lava became " + fog + " fog instead of " + lavaBack * 4 / 3);
+        int owed = owedParts(level);
+        if (fog * 24 + owed != lavaBack * 32)
+            problems.add(lavaBack + " levels of lava became " + fog + " fog with " + owed + "/24 owed instead of " + lavaBack * 4 / 3 + " with " + lavaBack * 32 % 24 + "/24");
         if (restarted && (loadedDrops != lateDrops || loadedUnits != lateUnits))
             problems.add(loadedDrops + " drops with " + loadedUnits + " levels were loaded instead of " + lateDrops + " with " + lateUnits);
         problems.addAll(blind);
+        problems.addAll(drifted);
         return "Bucket check: landed=" + landed + ", returned=" + returned + ", kept=" + kept + ", vapor=" + vapor + ", fog=" + fog
             + ", loaded=" + loadedDrops + ", waiting=" + waiting + ", problems=" + problems.size();
     }
