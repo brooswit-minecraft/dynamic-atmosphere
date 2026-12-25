@@ -57,14 +57,24 @@ public final class ForgeSmokeStorage {
 
                 @Override
                 public CompoundTag write(Snapshot snapshot, HolderLookup.Provider provider) {
-                    if (snapshot.unreadable() != null) return snapshot.unreadable().copy();
-                    CompoundTag tag = new CompoundTag();
-                    tag.putInt("version", SmokeChunkData.VERSION);
-                    tag.putInt("cell_size", SmokeGridLayout.CELL_SIZE);
-                    tag.putIntArray("cells", SmokeChunkData.encode(snapshot.cells()));
-                    return tag;
+                    return encodeSnapshot(snapshot);
                 }
             }).build());
+
+    /** Reuse the ordinary attachment encoder when the chunk save event follows serialization. */
+    static CompoundTag saveSnapshot(ChunkAccess chunk) {
+        Snapshot snapshot = chunk.getExistingDataOrNull(DATA.get());
+        return snapshot == null ? null : encodeSnapshot(snapshot);
+    }
+
+    private static CompoundTag encodeSnapshot(Snapshot snapshot) {
+        if (snapshot.unreadable() != null) return snapshot.unreadable().copy();
+        CompoundTag tag = new CompoundTag();
+        tag.putInt("version", SmokeChunkData.VERSION);
+        tag.putInt("cell_size", SmokeGridLayout.CELL_SIZE);
+        tag.putIntArray("cells", SmokeChunkData.encode(snapshot.cells()));
+        return tag;
+    }
 
     public static void register(IEventBus bus) { TYPES.register(bus); }
 

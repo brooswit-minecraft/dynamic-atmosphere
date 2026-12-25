@@ -29,6 +29,7 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.level.ChunkEvent;
+import net.neoforged.neoforge.event.level.ChunkDataEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
@@ -262,7 +263,9 @@ final class ForgeAtmospherePrototype {
             materialProducerHooks, materialProducerSchedules, nextMaterialProducerTicks, materialHookProgress))
             map.keySet().retainAll(active);
         for (var m : added) {
-            materialGrids.put(m,AtmosphereGrid.staggered(m::nextSimulationTick, m.key()));
+            var newGrid = AtmosphereGrid.<ResourceKey<Level>>staggered(m::nextSimulationTick, m.key());
+            newGrid.observeDirtyChunks(this::markDirtyChunkUnsaved);
+            materialGrids.put(m,newGrid);
             materialSyncPlanners.put(m,new SmokeSyncPlanner<>(MaterialGridPayload.MAX_CELLS_PER_PAYLOAD,m::chunkCoordinate));
             materialSyncQueues.put(m,new PacedSyncQueue<>(ForgeAtmospherePrototype::operationWeight,
                 SmokeSyncPlanner.Update::reset,ForgeAtmospherePrototype::splitSmokeUpdate));
@@ -506,6 +509,9 @@ final class ForgeAtmospherePrototype {
     }
 
     ForgeAtmospherePrototype() {
+        grid.observeDirtyChunks(this::markDirtyChunkUnsaved);
+        smokeGrid.observeDirtyChunks(this::markDirtyChunkUnsaved);
+        materialGrids.values().forEach(candidate -> candidate.observeDirtyChunks(this::markDirtyChunkUnsaved));
         registerMaterialProducer(AtmosphereMaterial.OBSIDIAN_POWDER, this::sampleObsidianPowderPassive);
         registerMaterialProducer(AtmosphereMaterial.OBSIDIAN_POWDER, this::sampleObsidianPowderPortalEmission);
         registerMaterialProducer(AtmosphereMaterial.OBSIDIAN_POWDER, (level, chunk) -> {
@@ -735,6 +741,44 @@ final class ForgeAtmospherePrototype {
                 level.getServer().execute(enqueue);
             }
         }
+    }
+
+    /** A queued update must make an otherwise clean chunk eligible for autosave. */
+    private void markDirtyChunkUnsaved(AtmosphereGrid.CellKey<ResourceKey<Level>> cell) {
+        var key = new ChunkKey(cell.dimension(), AtmosphereGridLayout.chunkCoordinate(cell.x()),
+            AtmosphereGridLayout.chunkCoordinate(cell.z()));
+        var state = chunks.get(key);
+        if (state != null && state.chunk.getLevel() instanceof ServerLevel level
+            && level.getServer().isSameThread()
+            && level.getChunkSource().getChunkNow(key.x(), key.z()) == state.chunk) {
+            state.chunk.setUnsaved(true);
+        }
+    }
+
+    /**
+     * NeoForge fires Save after the chunk NBT and attachments are encoded, but before writing it.
+     * Flush this exact imported chunk only; replace just our three own attachment entries using
+     * their normal serializers. Never read server-owned grids from an asynchronous save path.
+     */
+    void onChunkSave(ChunkDataEvent.Save event) {
+        if (!(event.getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread()
+            || !(event.getChunk() instanceof LevelChunk chunk)) return;
+        ChunkKey key = chunkKey(level, chunk);
+        ChunkState state = chunks.get(key);
+        if (state == null || state.chunk != chunk) return;
+        var dimension = key.dimension();
+        boolean vapor = grid.hasDirtyChunk(dimension, key.x(), key.z());
+        boolean smoke = smokeGrid.hasDirtyChunk(dimension, key.x(), key.z());
+        boolean materials = materialGrids.values().stream()
+            .anyMatch(candidate -> candidate.hasDirtyChunk(dimension, key.x(), key.z()));
+        if (!(vapor || smoke || materials)) return;
+        flushChunkBeforeEviction(key);
+        if (vapor) AtmosphereSaveBarrier.replace(event.getData(), AtmosphereSaveBarrier.Kind.VAPOR,
+            ForgeAtmosphereStorage.saveSnapshot(chunk));
+        if (smoke) AtmosphereSaveBarrier.replace(event.getData(), AtmosphereSaveBarrier.Kind.SMOKE,
+            ForgeSmokeStorage.saveSnapshot(chunk));
+        if (materials) AtmosphereSaveBarrier.replace(event.getData(), AtmosphereSaveBarrier.Kind.MATERIALS,
+            ForgeMaterialStorage.saveSnapshot(chunk));
     }
 
     void onChunkUnload(ChunkEvent.Unload event) {

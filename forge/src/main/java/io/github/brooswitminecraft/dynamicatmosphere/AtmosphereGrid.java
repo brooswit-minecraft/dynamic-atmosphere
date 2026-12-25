@@ -54,14 +54,26 @@ public final class AtmosphereGrid<D> {
     // Chunk-indexed FIFO: ordinary ticks take a bounded batch; eviction persists only its own chunk.
     private record DirtyChunk<D>(D dimension, int x, int z) { }
     private final Map<DirtyChunk<D>, LinkedHashSet<CellKey<D>>> dirtyChunks = new LinkedHashMap<>();
+    private Consumer<CellKey<D>> onFirstDirtyChunk;
+
+    void observeDirtyChunks(Consumer<CellKey<D>> listener) { onFirstDirtyChunk = listener; }
 
     private void markDirty(CellKey<D> key) {
         var chunk = new DirtyChunk<>(key.dimension(), AtmosphereGridLayout.chunkCoordinate(key.x()),
             AtmosphereGridLayout.chunkCoordinate(key.z()));
-        dirtyChunks.computeIfAbsent(chunk, ignored -> new LinkedHashSet<>()).add(key);
+        var keys = dirtyChunks.get(chunk);
+        if (keys == null) {
+            keys = new LinkedHashSet<>();
+            dirtyChunks.put(chunk, keys);
+            if (onFirstDirtyChunk != null) onFirstDirtyChunk.accept(key);
+        }
+        keys.add(key);
     }
 
     boolean hasDirtyKeys() { return !dirtyChunks.isEmpty(); }
+    boolean hasDirtyChunk(D dimension, int chunkX, int chunkZ) {
+        return dirtyChunks.containsKey(new DirtyChunk<>(dimension, chunkX, chunkZ));
+    }
     private final Map<CellKey<D>, OverflowSearch<D>> overflowSearches = new HashMap<>();
     private final LongUnaryOperator nextSimulationTick;
     private final boolean stagger;

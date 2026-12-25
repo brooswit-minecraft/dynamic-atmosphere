@@ -86,4 +86,21 @@ class AtmosphereBacklogStressTest {
         grid.set(key, 46, 1);
         assertEquals(Set.of(key), grid.drainDirtyKeys(1));
     }
+
+    @Test
+    void cleanChunkNotifiesOnceOnFirstAmountChangeOrRemovalAndAgainAfterDrain() {
+        var grid = new AtmosphereGrid<String>(t -> t+1);
+        var first = key(1,0,0); var second = key(2,0,0);
+        var marked = new ArrayList<AtmosphereGrid.CellKey<String>>();
+        grid.observeDirtyChunks(marked::add);
+        grid.restorePersisted(new AtmosphereGrid.Cell<>(first,100,512,0,0),0);
+        grid.restorePersisted(new AtmosphereGrid.Cell<>(second,100,512,0,0),0);
+        assertTrue(marked.isEmpty());
+        grid.set(first,90,1,512); grid.set(second,80,1,512);
+        assertEquals(List.of(first), marked);
+        assertEquals(Set.of(first,second),grid.drainDirtyChunk("overworld",0,0));
+        grid.remove(second);
+        assertEquals(List.of(first,second),marked);
+        assertEquals(Set.of(second),grid.drainDirtyChunk("overworld",0,0));
+    }
 }
