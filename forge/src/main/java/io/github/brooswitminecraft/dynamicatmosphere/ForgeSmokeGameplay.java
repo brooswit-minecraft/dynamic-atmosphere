@@ -32,6 +32,7 @@ public final class ForgeSmokeGameplay {
     public static void observeMutation(LevelChunk chunk, BlockPos pos, BlockState previous, BlockState next) {
         if (previous == null || !(chunk.getLevel() instanceof ServerLevel level)
             || !level.getServer().isSameThread()) return;
+        WoolColors.blockChanged(chunk,pos,previous);
         DynamicAtmosphereMod.packRules().mutation(level,pos,previous,next);
         int smoke = ForgeSmokeSources.transition(previous, next);
         int vapor = ForgeSnowSources.transition(previous, next);

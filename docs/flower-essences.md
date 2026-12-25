@@ -60,4 +60,4 @@ The ring red, orange, yellow, green, cyan, blue, purple, magenta has no shortcut
 
 A pack can replace the file. It is refused, and the previous rules stay, when a link names an unlisted color, repeats, links a color to itself or leaves a color unreachable, or when two colors share an essence.
 
-Nothing reads the links yet. They are loaded and checked here so that spreading flowers, wool and sheep can all use the same ones.
+[Wool and sheep](wool-and-sheep.md) change color along these links.

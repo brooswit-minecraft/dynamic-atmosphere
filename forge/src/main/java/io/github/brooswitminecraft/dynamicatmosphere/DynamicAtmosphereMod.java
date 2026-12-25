@@ -63,6 +63,7 @@ public class DynamicAtmosphereMod {
         ForgeSmokeStorage.register(modEventBus);
         ForgeMaterialStorage.register(modEventBus);
         ForgeTerrainFacts.register(modEventBus);
+        WoolColors.register(modEventBus);
         prototype = new ForgeAtmospherePrototype();
         NeoForge.EVENT_BUS.addListener(prototype::onServerTick);
         NeoForge.EVENT_BUS.addListener(prototype::onMomentumEntityTick);

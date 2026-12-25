@@ -27,6 +27,9 @@ class AtmospherePackTest {
                 var essence = snapshot.colors().essence(color);
                 assertEquals(0.1, snapshot.materials().get(essence).dissipation(), essence);
                 assertEquals(1, snapshot.recurring().stream().filter(r -> r.material().equals(essence)).count(), essence);
+                assertEquals(java.util.List.of("minecraft:" + color), snapshot.rules().stream()
+                    .filter(r -> r.family() == AtmospherePack.Family.ATMOSPHERE_TO_WOOL && r.material().equals(essence))
+                    .map(r -> String.valueOf(r.target())).toList());
             }
             assertEquals(0, snapshot.materials().get("dynamicatmosphere:pollen").dissipation());
             assertEquals(130, snapshot.worldgen().size());

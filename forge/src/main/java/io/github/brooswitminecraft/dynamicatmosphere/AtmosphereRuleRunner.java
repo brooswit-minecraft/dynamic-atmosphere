@@ -8,6 +8,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.animal.Sheep;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.neoforged.neoforge.event.VanillaGameEvent;
@@ -24,6 +25,7 @@ final class AtmosphereRuleRunner {
     private final ForgeAtmospherePrototype runtime;
     private final List<Scheduled> scheduled = new ArrayList<>();
     private final Map<net.minecraft.world.entity.EntityType<?>,List<AtmospherePack.Rule>> livingRules = new HashMap<>();
+    private final Map<Integer, List<AtmospherePack.Rule>> sheepRules = new HashMap<>(); // by interval
     private final Map<net.minecraft.world.entity.EntityType<?>,List<AtmospherePack.Rule>> deathRules = new HashMap<>();
     private final Map<String, Map<Block, List<AtmospherePack.Rule>>> blockEvents = new HashMap<>();
     private final Map<ResourceKey<GameEvent>, List<AtmospherePack.Rule>> gameEvents = new HashMap<>();
@@ -50,6 +52,7 @@ final class AtmosphereRuleRunner {
             var defaults = DynamicAtmosphereServerConfig.snapshot().runtime();
             return rule.trigger().startsWith("sampled") ? defaults.producerIntervalTicks() : defaults.gameplayIntervalTicks();
         }
+        boolean visitsChunks() { return rule.trigger().startsWith("sampled") || rule.trigger().equals("recorded"); }
         void track(Object key,long tick) { waiting.putIfAbsent(key,tick); }
     }
     void configure(AtmospherePack.Snapshot pack, long now) {
@@ -63,12 +66,15 @@ final class AtmosphereRuleRunner {
         blockEvents.clear();
         livingRules.clear();
         deathRules.clear();
+        sheepRules.clear();
         cooldowns.clear();
         tick = now;
         for (var rule : pack.worldgen()) for (var id : rule.blocks())
             blockSources.computeIfAbsent(BuiltInRegistries.BLOCK.get(id), unused -> new ArrayList<>()).add(rule);
         for (var rule : pack.rules()) {
-            if (rule.trigger().startsWith("sampled") || rule.trigger().equals("cell")) scheduled.add(new Scheduled(rule));
+            if (rule.family() == ATMOSPHERE_TO_WOOL)
+                sheepRules.computeIfAbsent(rule.interval(), unused -> new ArrayList<>()).add(rule);
+            if (rule.trigger().startsWith("sampled") || Set.of("cell","recorded").contains(rule.trigger())) scheduled.add(new Scheduled(rule));
             else if (rule.family() == BLOCK_TO_ATMOSPHERE) {
                 blockEvents.computeIfAbsent(rule.trigger(), unused -> new HashMap<>())
                     .computeIfAbsent(BuiltInRegistries.BLOCK.get(rule.target()), unused -> new ArrayList<>()).add(rule);
@@ -88,7 +94,7 @@ final class AtmosphereRuleRunner {
         }
     }
     void chunk(ForgeAtmospherePrototype.ChunkKey key,boolean added) {
-        for (var s : scheduled) if (s.rule.trigger().startsWith("sampled")) {
+        for (var s : scheduled) if (s.visitsChunks()) {
             if (added) s.track(key,tick); else s.waiting.remove(key);
         }
     }
@@ -268,6 +274,7 @@ final class AtmosphereRuleRunner {
         if (level == null) return;
         var chunk = level.getChunkSource().getChunkNow(key.x(),key.z());
         if (chunk == null) return;
+        if (rule.family() == ATMOSPHERE_TO_WOOL) { WoolColors.restore(runtime,level,chunk,rule); return; }
         int x = level.random.nextInt(16), z = level.random.nextInt(16);
         if (rule.trigger().equals("sampled_cave")) {
             if (!level.dimension().equals(Level.OVERWORLD)) return;
@@ -364,6 +371,10 @@ final class AtmosphereRuleRunner {
     void onLivingTick(EntityTickEvent.Post event) {
         if (!(event.getEntity() instanceof LivingEntity e) || !(e.level() instanceof ServerLevel level)) return;
         if (!e.isAlive() || e.isSpectator()) return;
+        if (e instanceof Sheep sheep) for (var entry : sheepRules.entrySet()) {
+            int every = entry.getKey() == 0 ? DynamicAtmosphereServerConfig.snapshot().runtime().gameplayIntervalTicks() : entry.getKey();
+            if (Math.floorMod((long)e.tickCount + e.getId(),every) == 0) WoolColors.sheepTurn(runtime,level,sheep,entry.getValue());
+        }
         var rules = livingRules.get(e.getType());
         if (rules == null) return;
         for (var rule : rules) {
@@ -378,6 +389,7 @@ final class AtmosphereRuleRunner {
 
     static boolean perform(ServerLevel level, BlockPos origin, AtmospherePack.Rule rule) {
         if (rule.exchange()!=null) return rule.exchange().deposit(level,origin,rule.target());
+        if (rule.family()==ATMOSPHERE_TO_WOOL) return WoolColors.recolorOne(level,origin,rule);
         if (rule.family()==ATMOSPHERE_TO_EFFECT_ENTITY) {
             var effect = BuiltInRegistries.MOB_EFFECT.wrapAsHolder(BuiltInRegistries.MOB_EFFECT.get(rule.target()));
             var box = new AABB(origin).expandTowards(3,3,3);
