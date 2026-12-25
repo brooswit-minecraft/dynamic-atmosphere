@@ -44,8 +44,8 @@ final class DirtLayerDeposition {
     /** The dirt-layer state to write: a new one-layer stack, or an existing stack plus one layer. */
     record Placement(Anchor anchor, int layers, boolean stacked) { }
 
-    /** The first eligible position in scan order and what to write there. */
-    record Choice(int index, Placement placement) { }
+    /** The first eligible position in scan order and where its layer goes. */
+    record Choice<T>(int index, T place) { }
 
     /** One new layer at a supported empty position, or one more layer on a matching dirt stack. */
     static Optional<Placement> placementAt(Spot spot) {
@@ -68,10 +68,10 @@ final class DirtLayerDeposition {
      * Scans positions {@code 0..count-1} in order and stops at the first eligible one, so positions
      * after it are never read.
      */
-    static Optional<Choice> firstEligible(int count, IntFunction<Spot> spotAt) {
+    static <T> Optional<Choice<T>> firstEligible(int count, IntFunction<Optional<T>> placeAt) {
         for (int index = 0; index < count; index++) {
-            Optional<Placement> placement = placementAt(spotAt.apply(index));
-            if (placement.isPresent()) return Optional.of(new Choice(index, placement.orElseThrow()));
+            Optional<T> place = placeAt.apply(index);
+            if (place.isPresent()) return Optional.of(new Choice<>(index, place.orElseThrow()));
         }
         return Optional.empty();
     }

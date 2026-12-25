@@ -411,13 +411,13 @@ final class AtmosphereRuleRunner {
                 var deposition = rule.deposition();
                 var block = BuiltInRegistries.BLOCK.get(rule.target());
                 boolean settles = deposition.maxLayers() > 0;
-                if (!(deposition.matchesInput(state, rule.match()) || settles && state.is(block))
+                if (!(deposition.matchesInput(state, rule.match()) || settles && LayerExchange.isLayer(state, (LayeredBlock) block))
                     || !level.hasChunksAt(pos.offset(-1,-1,-1),pos.offset(1,1,1))
                     || !deposition.matchesSite(level,pos,vapor::get)) continue;
                 if (settles) {
                     // A place that can't take a layer leaves the look at the rest of the cell; a refused one ends it.
                     var layer = (LayeredBlock) block;
-                    if (LayerExchange.placement(level, pos, state, layer, deposition.maxLayers()).isEmpty()) continue;
+                    if (LayerExchange.side(level, pos, state, layer, deposition.maxLayers()).isEmpty()) continue;
                     return LayerExchange.add(level, pos, state, layer, deposition.maxLayers());
                 }
                 var next = deposition.result(state, deposition.output(state, block));

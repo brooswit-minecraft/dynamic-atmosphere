@@ -1,5 +1,6 @@
 {
   "values": [
-    {"id": "dynamicterrain:layered_glowstone", "required": false}
+    {"id": "dynamicterrain:layered_glowstone", "required": false},
+    {"id": "dynamicterrain:layered_glowstone_side", "required": false}
   ]
 }

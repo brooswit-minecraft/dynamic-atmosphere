@@ -13,20 +13,21 @@ and its required mods, then:
    Blocks layer at all 16 heights on the floor and under the ceiling, keep its other properties and
    use up exactly the rule's cost. Dry grass must end as coarse dirt for two costs, and grass, dirt
    and coarse dirt must turn to mud instead where vapor or water makes the place wet. Dust must also
-   lay one dirt layer on a firm floor, under a firm ceiling and on stacks of one to three layers.
+   lay one dirt layer on a firm floor, under a firm ceiling, on each of four walls, and on stacks of one to
+   three layers there.
    Cells with no material, too little of it, no open face, an already converted block, a full stack,
    a plant, a partial block or water as the only support, or a block that refuses the change must
    stay as they are, all 64 blocks of them, and keep all their material and vapor.
    Restarts and requires the same blocks and amounts again. This runs in a world of its own.
    Then, in another world of its own, the shipped layer rules for Glowstone and Slime, and the fixture's
-   for a layered block only it knows, must trade one layer for exactly its gas and back, on floors and
-   under ceilings. Nothing may move where there is no room, support or gas, or a block refuses the
+   for a layered block only it knows, must trade one layer for exactly its gas and back, on floors,
+   under ceilings and on walls, which come last. Nothing may move where there is no room, support or gas, or a block refuses the
    change, and pigs that share a cell must pay for Glowing from what the layer gave. Restarts again.
 3. Turns on a test-only server config (deposit chance 1, no Dust dissipation, short simulation
    and gameplay intervals), boots again, makes one sealed
    Dust cell overfull through the public Dust producer boundary, and lets the real simulation
    deposit: exactly one floor dirt layer, Dust debited by exactly the deposit cost, and no gravel.
-   A second overfull cell offers only a floor of partial blocks under a roof: no layer, all Dust kept. The
+   A second overfull cell offers only a floor and walls of partial blocks under a roof: no layer, all Dust kept. The
    data-driven Dust rules are off here, so only the older overfull deposit is measured.
 4. In one more world, drops condensed water and lava down closed one-block shafts beside the real
    Flowing Fluids, 1 to 8 levels at a time: onto blocks, into every pool of 1 to 8 levels, onto a
@@ -101,6 +102,7 @@ HOLLOW = "fill 8 -60 8 11 -57 11 minecraft:air"
 LOW_FLOOR_CELL = (8, -48, 8)
 LOW_FLOOR_CELL_FILLS = [
     "fill 4 -52 4 15 -41 15 minecraft:bedrock",
+    "fill 7 -46 7 12 -46 12 minecraft:end_portal_frame",
     "fill 8 -46 8 11 -46 11 minecraft:air",
     "fill 8 -47 8 11 -47 11 minecraft:end_portal_frame",
 ]
@@ -139,12 +141,13 @@ WEATHERING_CONFIG = {"smoke": {"dissipationChance": "0.0"}, "dust": {"dissipatio
 # Dust in dry places: 10 vanilla blocks and 3 layered ones. In vapor: 3 and 3. Just short of wet: grass
 # and dirt go the dry way. Beside water: all 6 once more.
 WEATHERING_CONVERTED = (13 + 7 * 32) + (10 + 3 * 32) + (3 + 3 * 32) + 2 + 6
-# One layer on a bare floor and ceiling, on stacks of one to three on both, and on a top slab.
-WEATHERING_SETTLED = 2 + 2 * 3 + 1
+# One layer on a bare floor and ceiling, on stacks of one to three on both, and on a top slab. Then one on
+# each of four walls, and on stacks of one to three on walls.
+WEATHERING_SETTLED = 2 + 2 * 3 + 1 + 4 + 3
 # For each of the 20 pairs: already converted, no material, too thin, less than one cost, no open face.
 # Dust: the last four for each of its 19 pairs, 2 kinds of mud, 11 other blocks it is done with, and
-# coarse dirt just short of wet. Then 18 places where no layer may settle or grow.
-WEATHERING_UNCHANGED = 20 * 5 + 19 * 4 + 2 + 11 + 1 + 18
+# coarse dirt just short of wet. Then 18 places, and 4 on walls, where no layer may settle or grow.
+WEATHERING_UNCHANGED = 20 * 5 + 19 * 4 + 2 + 11 + 1 + 18 + 4
 WEATHERING_REFUSED = 3
 WEATHERING_REPORT = re.compile(
     r"Weathering check: converted=(\d+), settled=(\d+), unchanged=(\d+), refused=(\d+) after (\d+) attempts, "
@@ -162,7 +165,7 @@ DROPS_ANSWER = r"Drop (step .*|shafts are not ready)"
 DROPS_REPORT = re.compile(r"Drop step \S+: moved=(\d+), loaded=(\d+), problems=(\d+)")
 
 
-LAYERS_AREA = "forceload add 144 48 256 176"
+LAYERS_AREA = "forceload add 144 48 256 224"
 # The shipped rules that trade a layer for gas, and gas for a layer or for Glowing.
 LAYER_RULES = ("glowstone_emits_layers", "slime_emits_layers", "glow_settles", "slime_settles")
 GLOW_RULE = "glow_outline"
