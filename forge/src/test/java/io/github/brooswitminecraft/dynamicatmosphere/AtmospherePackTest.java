@@ -280,7 +280,7 @@ class AtmospherePackTest {
             else assertTrue(assertThrows(IllegalArgumentException.class, item).getMessage().contains("paid_only"));
             // Air is a registered item, but a drop of it would take gas for nothing.
             if (paidOnly) assertTrue(assertThrows(IllegalArgumentException.class, () -> load(root, folder, "atmosphere_to_item/item",
-                "{\"item\":\"minecraft:air\",\"cost_per_item\":320")).getMessage().contains("Air"));
+                "{\"item\":\"minecraft:air\",\"cost_per_item\":320")).getCause().getMessage().contains("Air"));
             for (var source : sources.entrySet()) {
                 if (!paidOnly) assertDoesNotThrow(() -> load(root, folder, source.getKey(), source.getValue()), source.getKey());
                 else assertTrue(assertThrows(IllegalArgumentException.class, () -> load(root, folder, source.getKey(), source.getValue()),
