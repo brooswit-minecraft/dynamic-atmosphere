@@ -88,8 +88,8 @@ final class FlowerCheck {
             if (ticks - started < 200) return;
             say("STARTED light=" + level.getRawBrightness(ORIGIN, 0) + " dark=" + level.getRawBrightness(DARK.above(), 0) + " room=" + level.getRawBrightness(ROOM.above(), 0));
             spreads(level);
+            grass(level); // before any opaque block is laid: light only catches up between ticks
             refusals(level);
-            grass(level);
             sources(p, level);
             want(level.getEntitiesOfClass(ItemEntity.class, new AABB(STAGE).inflate(40)).isEmpty(), "drops", "items lie around");
             platform(level, Blocks.GRASS_BLOCK);
@@ -223,7 +223,7 @@ final class FlowerCheck {
             none(level, "parent " + id(other), ORIGIN, spread);
         }
         // every free spot is taken by something else
-        for (var filler : List.of(Blocks.SHORT_GRASS, Blocks.FERN, Blocks.BLUE_ORCHID, Blocks.SNOW, Blocks.WATER, Blocks.STONE)) {
+        for (var filler : List.of(Blocks.SHORT_GRASS, Blocks.FERN, Blocks.BLUE_ORCHID, Blocks.SNOW, Blocks.WATER)) {
             platform(level, Blocks.GRASS_BLOCK);
             for (var pos : BlockPos.betweenClosed(ORIGIN.offset(-6, 0, -6), ORIGIN.offset(9, 0, 9))) level.setBlock(pos, filler.defaultBlockState(), QUIET);
             plant(level, ORIGIN.offset(1, 0, 1), Blocks.POPPY);
@@ -254,6 +254,10 @@ final class FlowerCheck {
         for (var pos : BlockPos.betweenClosed(DARK.offset(-4, 1, -4), DARK.offset(7, 3, 7))) if (!level.getBlockState(pos).isAir()) dark++;
         want(dark == 1, "refusal dark", dark + " plants");
         say("REFUSED dark");
+        platform(level, Blocks.GRASS_BLOCK);
+        for (var pos : BlockPos.betweenClosed(ORIGIN.offset(-6, 0, -6), ORIGIN.offset(9, 0, 9))) level.setBlock(pos, Blocks.STONE.defaultBlockState(), QUIET);
+        plant(level, ORIGIN.offset(1, 0, 1), Blocks.POPPY);
+        none(level, "taken by stone", ORIGIN, spread);
     }
 
     static void grass(ServerLevel level) {
@@ -344,7 +348,7 @@ final class FlowerCheck {
 
     static int roomGas(ForgeAtmospherePrototype p) {
         int sum = 0;
-        for (int x : new int[] {0, 4}) for (int z : new int[] {0, 4}) sum += gas(p, "dynamicatmosphere:blue_essence", ROOM.offset(x, 1, z));
+        for (var cell : p.checkGrid("dynamicatmosphere:blue_essence").cells()) sum += cell.amount(); // gas passes walls: count the world's
         return sum;
     }
     static void openRoom(ForgeAtmospherePrototype p, ServerLevel level) {
@@ -353,11 +357,13 @@ final class FlowerCheck {
         plant(level, ROOM.offset(2, 1, 2), Blocks.DANDELION);
         plant(level, ROOM.offset(5, 1, 2), Blocks.SHORT_GRASS);
         for (var pos : BlockPos.betweenClosed(ROOM, ROOM.offset(7, 4, 7))) room.put(pos.immutable(), level.getBlockState(pos));
-        var key = p.checkKey(ROOM.offset(0, 1, 0));
-        p.checkGrid("dynamicatmosphere:blue_essence").set(key, 200, p.checkTick(), p.checkCapacity(level, key));
+        for (int x : new int[] {0, 4}) for (int z : new int[] {0, 4}) {
+            var key = p.checkKey(ROOM.offset(x, 1, z));
+            p.checkGrid("dynamicatmosphere:blue_essence").set(key, 300, p.checkTick(), p.checkCapacity(level, key));
+        }
         roomGas = roomGas(p);
         say("ROOM gas=" + roomGas + " biome=" + level.getBiome(ROOM).unwrapKey().orElseThrow().location());
-        want(roomGas == 200, "room", "gas " + roomGas);
+        want(roomGas == 1200, "room", "gas " + roomGas);
     }
     static void watchRoom(ForgeAtmospherePrototype p, ServerLevel level) {
         int now = roomGas(p), plants = 0;

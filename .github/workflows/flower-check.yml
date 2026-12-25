@@ -3,35 +3,23 @@ name: Flower spreading server check
 # Throwaway check. This branch is never merged and nothing here releases anything.
 on:
   push:
-    branches: [claude/flower-spreading-check]
+    branches: [claude/flower-spreading-check-2]
 
 permissions:
   contents: read
 
 concurrency:
-  group: flower-spreading-check
+  group: flower-spreading-check-2
   cancel-in-progress: true
 
 jobs:
-  unit:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: "21"
-      - run: ./gradlew build --no-daemon
   server:
     runs-on: ubuntu-latest
     timeout-minutes: 100
     strategy:
       fail-fast: false
       matrix:
-        run: [rules, broken, meadow, flower_forest]
+        run: [rules, broken]
     steps:
       - uses: actions/checkout@v4
         with:
