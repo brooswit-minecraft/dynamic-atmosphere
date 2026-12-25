@@ -7,9 +7,10 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * Changes a block, or the two blocks of a tall plant, as one. Either both end up exactly as asked, or
+ * Changes a block, or the two blocks of a tall plant, as one. If they don't both end up exactly as asked,
  * both are put back. A change can be refused, and other code can rewrite a block as soon as it hears of
- * the change, so only a last look at the world decides.
+ * the change, so only a last look at the world decides. Putting back can be refused too. Then the world
+ * did change, and the caller must not hand the cost back as if nothing had happened.
  */
 final class ExactChange {
     private static final int QUIET = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS;
@@ -18,7 +19,10 @@ final class ExactChange {
 
     private ExactChange() { }
 
-    /** {@code above} is what the block above has to become, or null to leave that block alone. */
+    /**
+     * {@code above} is what the block above has to become, or null to leave that block alone. Returns
+     * false only when both blocks were seen to be exactly what they were before.
+     */
     static boolean apply(ServerLevel level, BlockPos pos, BlockState state, BlockState above) {
         return apply(level::getBlockState, level::setBlock, pos, state, above);
     }
@@ -33,7 +37,9 @@ final class ExactChange {
             && (above == null || clears || writer.set(top, above, Block.UPDATE_ALL));
         if (accepted && world.apply(pos) == state && (above == null || world.apply(top) == above)) return true;
         writer.set(pos, before, QUIET);
-        if (above != null) writer.set(top, beforeAbove, QUIET);
-        return false;
+        boolean back = world.apply(pos) == before;
+        // Without its lower half, the top of the old plant would be left standing on whatever is there now.
+        if (above != null && (back || !clears)) writer.set(top, beforeAbove, QUIET);
+        return !back || world.apply(top) != beforeAbove;
     }
 }

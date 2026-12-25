@@ -15,6 +15,7 @@ and its required mods, then:
    block, or a block that refuses the change must stay as they are and keep all their material.
    Before the restart it also makes tall flowers spread, grow from grass and turn into grass, some of them
    refused or rewritten at once: a plant must change completely for its exact cost, or not at all for none.
+   What another block took for good has to stay paid for.
    Restarts and requires the same blocks and amounts again.
 3. Turns on a test-only server config (deposit chance 1, no Dust dissipation, short simulation
    and gameplay intervals), boots again, makes one sealed
@@ -359,7 +360,7 @@ def require_weathered(counts, least_attempts):
 def check_flowers(server):
     """Tall flowers and essence change together, or not at all, also when a block refuses or is rewritten."""
     answer = server.run("flowerfixture", r"Flower check: .*").group(0)
-    if answer != "Flower check: 10 cases, no problems":
+    if answer != "Flower check: 13 cases, no problems":
         raise RuntimeError(answer)
     print(answer, flush=True)
 

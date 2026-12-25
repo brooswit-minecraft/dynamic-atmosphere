@@ -14,6 +14,7 @@ import net.minecraft.util.GsonHelper;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.DoublePlantBlock;
+import net.minecraft.world.level.block.TallGrassBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 
@@ -32,15 +33,21 @@ record FlowerEcology(Action action, TagKey<Block> species, Block grass, double g
         var action = Action.valueOf(GsonHelper.getAsString(json, "action").toUpperCase(Locale.ROOT));
         Block grass = null;
         if (action == Action.FLOWER_FROM_GRASS) {
-            var id = ResourceLocation.parse(GsonHelper.getAsString(json, "replace"));
-            if (!BuiltInRegistries.BLOCK.containsKey(id)) throw new IllegalArgumentException("Unknown grass plant " + id);
-            grass = BuiltInRegistries.BLOCK.get(id);
-            if (grass instanceof DoublePlantBlock) throw new IllegalArgumentException("Only a one-block plant can become a flower");
+            grass = grassPlant(json, "replace");
         }
         return new FlowerEcology(action, blockTag(GsonHelper.getAsString(json, "species")), grass,
             AtmospherePack.decimal(json, "grow_chance", 1, 0, 1), AtmospherePack.integer(json, "reach", 3, 1, 8),
             AtmospherePack.integer(json, "tries", 8, 1, 32), AtmospherePack.integer(json, "nearby_radius", 4, 1, 8),
             AtmospherePack.integer(json, "max_nearby", 8, 1, Integer.MAX_VALUE), AtmospherePack.integer(json, "min_light", 8, 0, 15));
+    }
+
+    /** A one-block grass plant like short grass, so never the ground, another solid block, a flower or half a tall plant. */
+    static Block grassPlant(JsonObject json, String key) {
+        var id = ResourceLocation.parse(GsonHelper.getAsString(json, key));
+        if (!BuiltInRegistries.BLOCK.containsKey(id)) throw new IllegalArgumentException("Unknown grass plant " + id);
+        var block = BuiltInRegistries.BLOCK.get(id);
+        if (!(block instanceof TallGrassBlock)) throw new IllegalArgumentException(id + " is not a one-block grass plant");
+        return block;
     }
 
     static TagKey<Block> blockTag(String selector) {

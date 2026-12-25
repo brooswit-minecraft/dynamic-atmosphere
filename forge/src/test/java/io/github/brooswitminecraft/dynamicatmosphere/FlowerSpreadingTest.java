@@ -132,7 +132,10 @@ class FlowerSpreadingTest {
         refused(json(spread), j -> j.addProperty("species", "minecraft:poppy"), FlowerEcology::parse);
         refused(json(spread), j -> j.addProperty("action", "eat"), FlowerEcology::parse);
         refused(json(spread), j -> j.addProperty("grow_chance", 1.5), FlowerEcology::parse);
-        refused(json(grass), j -> j.addProperty("replace", "minecraft:tall_grass"), FlowerEcology::parse);
+        for (var other : List.of("tall_grass", "stone", "grass_block", "poppy", "rose_bush", "air", "wheat")) {
+            refused(json(grass), j -> j.addProperty("replace", "minecraft:" + other), FlowerEcology::parse);
+            refused(json(source), j -> j.getAsJsonObject("source_becomes").addProperty("block", "minecraft:" + other), RecurringBlockSource::parse);
+        }
         refused(json(grass), j -> j.remove("replace"), FlowerEcology::parse);
         refused(json(source), j -> j.addProperty("material", "dynamicatmosphere:vapor"), RecurringBlockSource::parse);
         refused(json(source), j -> j.getAsJsonObject("source_becomes").addProperty("block", "minecraft:nothing"), RecurringBlockSource::parse);

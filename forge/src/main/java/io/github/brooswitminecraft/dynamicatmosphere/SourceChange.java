@@ -2,8 +2,6 @@ package io.github.brooswitminecraft.dynamicatmosphere;
 
 import com.google.gson.JsonObject;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.GsonHelper;
@@ -12,16 +10,14 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoublePlantBlock;
 import net.minecraft.world.level.block.state.BlockState;
 
-/** The chance that a block turns into another one as it emits. Blocks outside {@code only} never change. */
+/** The chance that a block turns into a one-block grass plant as it emits. Blocks outside {@code only} never change. */
 record SourceChange(Block becomes, double chance, TagKey<Block> only) {
     static SourceChange parse(JsonObject json) {
-        var id = ResourceLocation.parse(GsonHelper.getAsString(json, "block"));
-        if (!BuiltInRegistries.BLOCK.containsKey(id)) throw new IllegalArgumentException("Unknown block " + id);
-        return new SourceChange(BuiltInRegistries.BLOCK.get(id), AtmospherePack.decimal(json, "chance", 1, 0, 1),
+        return new SourceChange(FlowerEcology.grassPlant(json, "block"), AtmospherePack.decimal(json, "chance", 1, 0, 1),
             FlowerEcology.blockTag(GsonHelper.getAsString(json, "only")));
     }
 
-    /** Emits and changes the block together, or does neither. */
+    /** Emits and changes the block together, or does neither. A block that can't be put back counts as changed. */
     boolean emit(ForgeAtmospherePrototype runtime, ServerLevel level, BlockPos pos, BlockState state, String material, BlockPos target, int units) {
         if (level.getBlockState(pos) != state || !level.hasChunksAt(pos.offset(-1, 0, -1), pos.offset(1, 0, 1))) return false;
         var next = becomes.defaultBlockState();
