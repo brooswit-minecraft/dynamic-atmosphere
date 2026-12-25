@@ -25,7 +25,12 @@ class LayerExchangeRulesTest {
             assertTrue(emits.get("takes_layer").getAsBoolean());
             assertEquals(emits.get("material"), settles.get("material"));
             assertEquals(emits.get("amount").getAsInt(), settles.get("cost_on_success").getAsInt(), name);
-            assertTrue(emits.getAsJsonArray("blocks").contains(settles.get("block")), "what settles can be given off again");
+            // Through an optional tag, so the pack still loads where the layer is missing, as in these tests.
+            String tag = (name.equals("glow") ? "glowstone" : name) + "_layers";
+            assertTrue(emits.getAsJsonArray("blocks").contains(new com.google.gson.JsonPrimitive("#dynamicatmosphere:" + tag)), name);
+            var layer = read("/data/dynamicatmosphere/tags/block/" + tag + ".json").getAsJsonArray("values").get(0).getAsJsonObject();
+            assertEquals(settles.get("block"), layer.get("id"), "what settles can be given off again");
+            assertFalse(layer.get("required").getAsBoolean() || settles.get("required").getAsBoolean(), name);
             // A block stops giving off before the gas is thick enough to settle, so neither feeds the other.
             assertTrue(emits.get("max_fullness").getAsDouble() < settles.get("min_fullness").getAsDouble(), name);
         }
@@ -59,7 +64,11 @@ class LayerExchangeRulesTest {
     }
 
     private static JsonObject json(String path) throws Exception {
-        try (var in = LayerExchangeRulesTest.class.getResourceAsStream("/data/dynamicatmosphere/atmosphere/" + path + ".json")) {
+        return read("/data/dynamicatmosphere/atmosphere/" + path + ".json");
+    }
+
+    private static JsonObject read(String path) throws Exception {
+        try (var in = LayerExchangeRulesTest.class.getResourceAsStream(path)) {
             return JsonParser.parseReader(new InputStreamReader(in)).getAsJsonObject();
         }
     }

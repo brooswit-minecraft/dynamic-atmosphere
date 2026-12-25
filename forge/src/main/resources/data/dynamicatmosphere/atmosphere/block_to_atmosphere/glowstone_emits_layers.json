@@ -2,7 +2,7 @@
   "on": "ongoing",
   "blocks": [
     "minecraft:glowstone",
-    "dynamicterrain:layered_glowstone"
+    "#dynamicatmosphere:glowstone_layers"
   ],
   "material": "dynamicatmosphere:glow_gas",
   "placement": "at_block",
