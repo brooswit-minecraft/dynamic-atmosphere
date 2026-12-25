@@ -57,7 +57,7 @@ final class NaturalGlowstoneFixture {
                 && FallingLiquidFixture.invoke("ForgeAtmosphereStorage", "seedCursor", chunk) != null) waiting++;
         }
         int gas = all(GAS);
-        if (!mixed && waiting == 0 && gas > 0) mix(nether);
+        if (!mixed && waiting == 0 && gas >= UNITS) mix(nether);
         return "chunks=" + LOADED.size() + ", waiting=" + waiting + ", generated=" + generated + ", gas=" + gas
             + ", now=" + (layers * UNITS + gas) + ", free=" + all(FREE) + ", beyond=" + beyond;
     }
