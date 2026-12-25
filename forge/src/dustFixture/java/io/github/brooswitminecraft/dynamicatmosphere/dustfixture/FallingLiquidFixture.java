@@ -107,7 +107,7 @@ final class FallingLiquidFixture {
     static boolean ready(ServerLevel level) {
         for (int i = 0; i < SHAFTS.size(); i++) if (!simulated(level, bottom(i), bottom(i).above(200), MATERIAL)) return false;
         // The chunks beside the room must be loaded too, or no lava may be deposited in it.
-        return simulated(nether(level), ROOM, ROOM.atY(125), FOG)
+        return simulated(nether(level), ROOM, ROOM.atY(140), FOG)
             && nether(level).hasChunksAt(ROOM.getX() - 24, ROOM.getZ() - 24, ROOM.getX() + 24, ROOM.getZ() + 24)
             && level.getChunkSource().getChunkNow(FAR.x + 1, FAR.z) != null;
     }
@@ -117,9 +117,9 @@ final class FallingLiquidFixture {
             && readable(level, inWorld, material);
     }
 
-    /** A cell of a chunk that is not simulated yet reads as -1, a closed one as 0. */
+    /** A cell reads as 0 until its chunk is simulated, so this must be asked of open air: above the ground, or the Nether's roof. */
     private static boolean readable(ServerLevel level, BlockPos pos, String material) {
-        return WeatheringFixture.amountAndCapacity(level, pos, material)[1] >= 0;
+        return WeatheringFixture.amountAndCapacity(level, pos, material)[1] > 0;
     }
 
     static List<String> place(ServerLevel level) {
