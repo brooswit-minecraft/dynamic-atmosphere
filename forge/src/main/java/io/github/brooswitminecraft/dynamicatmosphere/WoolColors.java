@@ -97,11 +97,11 @@ public final class WoolColors {
         if (next != original && records != null && records.full() && !records.has(pos)) return false;
         ourBlock = pos;
         try {
-            if (!level.setBlockAndUpdate(pos, Wool.block(next).defaultBlockState())) return false;
+            if (!ExactChange.apply(level, pos, Wool.block(next).defaultBlockState(), null)) return false;
         } finally {
             ourBlock = null;
         }
-        if (next == original || color(chunk.getBlockState(pos)) != next) forget(chunk, pos);
+        if (next == original) forget(chunk, pos);
         else {
             chunk.getData(CHUNK.get()).put(pos, original, next);
             chunk.setUnsaved(true);
@@ -149,18 +149,18 @@ public final class WoolColors {
             var known = original(sheep);
             var toward = rule.target() != null ? rule.target().getPath() : known == null ? null : known.getName();
             var next = toward == null ? null : next(AtmospherePack.current.colors(), now, toward);
-            if (next != null && runtime.applyRuleAt(level, sheep.blockPosition(), rule, () -> {
-                recolor(sheep, known == null ? now : known, next);
-                return true;
-            })) return;
+            if (next != null && runtime.applyRuleAt(level, sheep.blockPosition(), rule,
+                () -> recolor(sheep, known == null ? now : known, next))) return;
         }
     }
 
-    private static void recolor(Sheep sheep, DyeColor original, DyeColor next) {
+    private static boolean recolor(Sheep sheep, DyeColor original, DyeColor next) {
         ourSheep = sheep;
         try { sheep.setColor(next); } finally { ourSheep = null; }
+        if (sheep.getColor() != next) return false;
         if (next == original) sheep.removeData(SHEEP.get());
         else sheep.setData(SHEEP.get(), WoolRecords.pack(original, next));
+        return true;
     }
 
     /** Called before a sheep takes a color. A sheep that hasn't ticked is being loaded and keeps its record. */
