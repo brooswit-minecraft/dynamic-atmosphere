@@ -197,7 +197,9 @@ final class DustCheck {
             set(level, at(c, 1, 0, 1), from);
             c.steps = chain(block, false);
             c = add(level, "waterlogged-neighbour", name(block));
-            wall(level, at(c, 2, 1, 1)); set(level, at(c, 2, 1, 1), wetSlab()); set(level, at(c, 1, 1, 1), from);
+            wall(level, at(c, 2, 1, 1)); set(level, at(c, 2, 1, 1), wetSlab());
+            // Layered Blocks 0.7.0 lets water wash a thin layer away, so the wet place uses full ones there
+            set(level, at(c, 1, 1, 1), from.hasProperty(LayeredBlock.LAYERS) ? from.setValue(LayeredBlock.LAYERS, 16) : from);
             c.wet = true; c.steps = chain(block, true);
             c = add(level, "water-below", name(block));
             wall(level, at(c, 1, 1, 1)); set(level, at(c, 1, 1, 1), Blocks.WATER.defaultBlockState()); set(level, at(c, 1, 2, 1), from);
@@ -291,6 +293,7 @@ final class DustCheck {
         for (var c : cells) {
             var cell = p.dustcheckGrid(true).get(c.key);
             int now = cell == null ? 0 : cell.amount(), changed = 0, price = 0;
+            boolean olderMud = false;
             for (int i = 0; i < 64; i++) {
                 var pos = at(c, i);
                 var state = level.getBlockState(pos);
@@ -301,6 +304,11 @@ final class DustCheck {
                 // Layered Blocks itself turns a full ceiling block into the same full floor block
                 if (state.is(dirtLayer) && old.is(dirtLayer) && state.getValue(LayeredBlock.LAYERS) == 16 && old.getValue(LayeredBlock.LAYERS) == 16) { count("settled by the world itself / " + c.kind); continue; }
                 if (c.kind.equals("water in the floor") && !state.is(dirtLayer)) { count("moved water / " + c.kind); continue; }
+                if (c.kind.equals("water-below") && old.is(Blocks.WATER) && state.is(Blocks.MUD)) { // the older step: half the dust, water to mud
+                    olderMud = true;
+                    count("older water to mud step / " + c.kind);
+                    continue;
+                }
                 changed++;
                 if (state.is(dirtLayer) && (old.isAir() || old.is(dirtLayer))) { price += LAYER_COST; layer(level, c, pos, old, state); }
                 else { price += COST; conversion(c, old, state); }
@@ -309,6 +317,12 @@ final class DustCheck {
                 if (changed > 0) fail("dirt settled on water");
                 c.amount = now;
                 continue;
+            }
+            if (olderMud) {
+                int spent = c.amount - now - price;
+                if (spent != (c.amount + 1) / 2 && spent != (c.amount - price + 1) / 2) fail("older mud step took " + spent + " of " + c.amount);
+                price += spent;
+                if (c.changes + changed == 0) { c.wet = false; c.steps = chain(BuiltInRegistries.BLOCK.get(ResourceLocation.parse(c.name)), false); }
             }
             boolean free = MODE.equals("rate"); // several shipped rules may each act on one tick there
             if (changed > 1 && !free) fail("two changes for one check in " + c.kind + " " + c.name);
