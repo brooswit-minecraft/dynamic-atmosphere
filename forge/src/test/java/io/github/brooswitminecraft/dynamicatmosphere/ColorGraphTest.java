@@ -106,5 +106,12 @@ class ColorGraphTest {
             () -> parse(base.formatted("red", "[\"red\",\"blue\"],[\"blue\",\"green\"]")), "shared essence");
     }
 
+    @Test void aKeptGasCanNeverBeAnEssence() {
+        for (var kept : List.of("vapor", "smoke", "glow_gas", "slime", "dust", "obsidian_powder", "void_gas", "exhaust",
+            "zombie_fog", "nether_gas", "nether_fog"))
+            assertThrows(IllegalArgumentException.class, () -> parse(
+                "{\"essences\":{\"red\":\"a:red\",\"yellow\":\"dynamicatmosphere:" + kept + "\"},\"links\":[[\"red\",\"yellow\"]]}"), kept);
+    }
+
     private static ColorGraph parse(String json) { return ColorGraph.parse(JsonParser.parseString(json).getAsJsonObject()); }
 }

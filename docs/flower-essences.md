@@ -27,9 +27,9 @@ Bold flowers are new. Each crafts into its dye, can be potted, composts, feeds b
 
 A datapack adds a modded flower by adding it to the tag of its color.
 
-Each flower has a 1.25% chance per 300 ticks to give off 8 units, about once per Minecraft day, and stops once its cell is 5% full of that essence. A tall flower counts once, not once per half. A flower in a pot gives off nothing. The rules are the 16 `<color>_flowers.json` files in `atmosphere/block_to_atmosphere/`.
+Each flower has a 1.25% chance per 300 ticks to give off 8 units, about once per Minecraft day, and stops once its cell is 5% full of that essence. A tall flower counts once, not once per half (`once_per_plant` in the rule). A flower in a pot gives off nothing. The rules are the 16 `<color>_flowers.json` files in `atmosphere/block_to_atmosphere/`.
 
-Essence fades: on each gameplay turn a cell loses 10% of it (`dissipation_per_check` in the material's file, 0 to 1, default 0). A material without this field doesn't fade. The dimension's `globalDissipationMultiplier` applies on top.
+Essence fades: on each gameplay turn a cell loses 10% of it (`dissipation_per_check` in the material's file, 0 to 1, default 0). A material without this field keeps its own way of fading, or doesn't fade. Vapor and smoke refuse it, because the server config sets how they fade. The dimension's `globalDissipationMultiplier` applies on top.
 
 ## How colors are linked
 
@@ -58,6 +58,6 @@ The ring red, orange, yellow, green, cyan, blue, purple, magenta has no shortcut
 
 **Ties.** When more than one link starts a shortest path, the color listed first in `essences` wins: red, orange, yellow, green, cyan, blue, purple, magenta, pink, brown, lime, light blue, white, light gray, gray, black. This decides 42 of the 240 pairs of different colors. For example green toward magenta goes to yellow, because yellow is listed before cyan.
 
-A pack can replace the file. It is refused, and the previous rules stay, when a link names an unlisted color, repeats, links a color to itself or leaves a color unreachable, or when two colors share an essence.
+A pack can replace the file. It is refused, and the previous rules stay, when a link names an unlisted color, repeats, links a color to itself or leaves a color unreachable, when two colors share an essence, or when an essence is vapor, smoke or another built-in gas.
 
 Nothing reads the links yet. They are loaded and checked here so that spreading flowers, wool and sheep can all use the same ones.
