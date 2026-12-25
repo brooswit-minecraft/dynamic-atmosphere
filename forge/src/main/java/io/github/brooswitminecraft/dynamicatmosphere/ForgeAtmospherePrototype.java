@@ -424,6 +424,18 @@ final class ForgeAtmospherePrototype {
         };
     }
 
+    /** Adds what the cell can still store of {@code amount} and returns exactly that much; 0 when it takes none. */
+    int returnPack(ServerLevel level, BlockPos pos, String material, int amount) {
+        if (!level.hasChunkAt(pos)) return 0;
+        int accepted = storable(packCell(level, pos, material).amount(), amount);
+        return accepted > 0 && emitPack(level, pos, material, accepted) ? accepted : 0;
+    }
+
+    /** How much of {@code amount} a cell holding {@code currentAmount} can store. */
+    static int storable(int currentAmount, int amount) {
+        return Math.max(0, Math.min(amount, AtmosphereGrid.MAX_STORED_AMOUNT - currentAmount));
+    }
+
     boolean evaporate(ServerLevel level, BlockPos pos, BlockPos destination, AtmospherePack.Rule rule, long dayTime) {
         var exchange = rule.exchange();
         boolean waterToVapor = rule.material().equals("dynamicatmosphere:vapor") && rule.target().toString().equals("minecraft:water");
@@ -1532,21 +1544,28 @@ final class ForgeAtmospherePrototype {
                     ? NetherLavaRain.Column.FLOOR : NetherLavaRain.Column.BLOCKED;
             }, y -> level.getBiome(probe.set(x, y, z)).is(net.minecraft.tags.BiomeTags.IS_NETHER));
         if (landing == NetherLavaRain.NO_LANDING) return false;
+        boolean deposits = level.random.nextDouble() < config.lavaDepositChance()
+            && mayDepositLava(level, new BlockPos(x, landing, z))
+            && lavaRainBudget.tryTake(level.dimension(), serverTicks, config.maxLavaDepositsPerMinute());
         materialGrid.set(key, cell.amount() - config.lavaRainCost(), serverTicks, capacity);
+        if (deposits && !depositLavaDrop(level, new BlockPos(x, landing, z), origin.getY(), config)) {
+            // Nothing formed (no room for a drop, or the block was refused): the fog and the deposit's
+            // turn go back whole, and a later shower tries again. Only a visual shower spends fog for nothing.
+            materialGrid.emit(key, config.lavaRainCost(), serverTicks, capacity);
+            lavaRainBudget.giveBack(level.dimension());
+            return false;
+        }
         level.sendParticles(ParticleTypes.FALLING_LAVA, x + 0.5, origin.getY() + 0.2, z + 0.5, 3, 0.3, 0.1, 0.3, 0);
         // True only when a block changed, so the caller refreshes its cached capacities.
-        return level.random.nextDouble() < config.lavaDepositChance()
-            && depositLavaDrop(level, new BlockPos(x, landing, z), origin.getY(), config);
+        return deposits && !tuning().fallingLiquid().enabled();
     }
 
+    /** Sends the deposit down, or places it at once while falling drops are off. False when nothing formed. */
     private boolean depositLavaDrop(ServerLevel level, BlockPos landing, int startY, DynamicAtmosphereServerConfig.NetherFog config) {
-        if (!mayDepositLava(level, landing)) return false;
-        if (!lavaRainBudget.tryTake(level.dimension(), serverTicks, config.maxLavaDepositsPerMinute())) return false;
         if (tuning().fallingLiquid().enabled()) {
-            // No block changed yet: the drop places its lava when it lands, or hands the fog back.
-            FallingCondensation.spawn(level, landing.atY(startY), (net.minecraft.world.level.block.LiquidBlock) Blocks.LAVA,
+            // No block changes yet: the drop places its lava when it lands, or hands the fog back.
+            return FallingCondensation.spawn(level, landing.atY(startY), (net.minecraft.world.level.block.LiquidBlock) Blocks.LAVA,
                 new LiquidLoad(NetherLavaRain.DROP_AMOUNT, config.lavaRainCost()), AtmosphereMaterial.NETHER_FOG.key(), NetherLavaRain.DROP_RULE);
-            return false;
         }
         return level.setBlockAndUpdate(landing, net.minecraft.world.level.material.Fluids.FLOWING_LAVA
             .getFlowing(NetherLavaRain.DROP_AMOUNT, false).createLegacyBlock());

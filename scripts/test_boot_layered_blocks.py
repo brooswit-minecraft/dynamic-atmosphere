@@ -87,6 +87,21 @@ class BootLayeredBlocksTest(unittest.TestCase):
             self.assertTrue(name.split("/")[-2].endswith("_to_atmosphere")
                             or json.loads((shipped / name).read_text())["material"] == "dynamicatmosphere:dust")
 
+    def test_the_drops_pack_leaves_no_source_or_use_of_gas(self):
+        files, shipped = self.packed(boot.drops_pack)
+        self.assertTrue(all(content == {"enabled": False} for content in files.values()))
+        self.assertIn("data/dynamicatmosphere/atmosphere/atmosphere_to_block/cold_water.json", files)
+        self.assertGreater(len({name.split("/")[-2] for name in files}), 2)
+
+    def test_drop_results_must_be_complete(self):
+        report = boot.DROPS_REPORT.search("[Server thread/INFO]: Drop step nether-landed: moved=0, loaded=12, problems=0")
+        self.assertEqual(report.groups(), ("0", "12", "0"))
+        boot.require_drops("hang", (8, 0, 0), 8)
+        boot.require_drops("restarted", (0, 12, 0), 0, 12)
+        for counts, moved, loaded in (((0, 0, 1), 0, None), ((7, 0, 0), 8, None), ((0, 11, 0), 0, 12)):
+            with self.subTest(counts=counts), self.assertRaises(RuntimeError):
+                boot.require_drops("step", counts, moved, loaded)
+
     def test_weathering_results_must_be_complete(self):
         good = (boot.WEATHERING_CONVERTED, boot.WEATHERING_SETTLED, boot.WEATHERING_UNCHANGED,
                 boot.WEATHERING_REFUSED, 24, 0)
