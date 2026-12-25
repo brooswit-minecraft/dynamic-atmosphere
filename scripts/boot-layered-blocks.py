@@ -22,7 +22,7 @@ and its required mods, then:
    and gameplay intervals), boots again, makes one sealed
    Dust cell overfull through the public Dust producer boundary, and lets the real simulation
    deposit: exactly one floor dirt layer, Dust debited by exactly the deposit cost, and no gravel.
-   A second overfull cell offers only plants under a roof: no layer, and all its Dust kept. The
+   A second overfull cell offers only a floor of partial blocks under a roof: no layer, all Dust kept. The
    data-driven Dust rules are off here, so only the older overfull deposit is measured.
    The fixture is removed again afterwards.
 4. Boots with the test-only QA fixture mod, which holds the demo, wind-injection and probe
@@ -83,14 +83,14 @@ STATE_CHECKS = [
 CELL = (8, -60, 8)
 SEAL = "fill 4 -64 4 15 -53 15 minecraft:bedrock"
 HOLLOW = "fill 8 -60 8 11 -57 11 minecraft:air"
-# Another one above it: plants on podzol, one open block, then a full roof. A layer hung there would
-# drop onto the plants at the next block update, so nothing may be laid.
-PLANT_CELL = (8, -48, 8)
-PLANT_CELL_FILLS = [
+# Another one above it: a floor of portal frames, which are too low to hold a layer, one open block, then
+# a full roof. A layer hung there would drop onto the frames at the next block update, so nothing may be
+# laid. Every block is unbreakable, because the pressure of an overfull cell breaks weak ones open.
+LOW_FLOOR_CELL = (8, -48, 8)
+LOW_FLOOR_CELL_FILLS = [
     "fill 4 -52 4 15 -41 15 minecraft:bedrock",
-    "fill 8 -48 8 11 -48 11 minecraft:podzol",
     "fill 8 -46 8 11 -46 11 minecraft:air",
-    "fill 8 -47 8 11 -47 11 minecraft:short_grass",
+    "fill 8 -47 8 11 -47 11 minecraft:end_portal_frame",
 ]
 CONFIG_OVERRIDES = {
     "runtime": {"simulationIntervalTicks": "20", "gameplayIntervalTicks": "20"},
@@ -476,10 +476,10 @@ def boot_deposits_dirt_layer(root):
             raise RuntimeError("The mod reset the test-only server config, so its overrides were not applied: "
                                + reset[0])
         server.send("forceload add 0 0")
-        for command in (SEAL, HOLLOW, *PLANT_CELL_FILLS):
+        for command in (SEAL, HOLLOW, *LOW_FLOOR_CELL_FILLS):
             if not server.run(command, FILLED).group(1):
                 raise RuntimeError(f"Nothing changed for: {command}")
-        plants = overfill(server, PLANT_CELL)
+        low_floor = overfill(server, LOW_FLOOR_CELL)
         before = overfill(server, CELL)
         deadline = time.monotonic() + 90
         while not block_test(server, "dynamicterrain:layered_dirt"):
@@ -499,12 +499,12 @@ def boot_deposits_dirt_layer(root):
             raise RuntimeError("More than one dirt layer was deposited")
         if dust_status(server)[0] != expected:
             raise RuntimeError("Dust changed after the single deposit")
-        px, py, pz = PLANT_CELL
+        px, py, pz = LOW_FLOOR_CELL
         hung = server.run(f"fill {px} {py} {pz} {px + 3} {py + 3} {pz + 3} minecraft:air replace dynamicterrain:layered_dirt",
                           FILLED)
-        kept = dust_status(server, PLANT_CELL)[0]
-        if hung.group(1) or kept != plants:
-            raise RuntimeError(f"Dust laid {hung.group(1) or 0} layer(s) over plants and kept {kept} of {plants}")
+        kept = dust_status(server, LOW_FLOOR_CELL)[0]
+        if hung.group(1) or kept != low_floor:
+            raise RuntimeError(f"Dust laid {hung.group(1) or 0} layer(s) over a floor that holds none and kept {kept} of {low_floor}")
         gravel = server.run(f"fill {x} {y} {z} {x + 3} {y + 3} {z + 3} minecraft:air replace minecraft:gravel", FILLED)
         if gravel.group(1):
             raise RuntimeError(f"Dust placed {gravel.group(1)} gravel block(s)")
@@ -518,7 +518,7 @@ def boot_deposits_dirt_layer(root):
     finally:
         server.stop()
     print(f"Overfull Dust deposited exactly one floor dirt layer at {x},{y},{z}, debited "
-          f"{before - after} Dust ({before} -> {after}), and placed no gravel. An overfull cell with only plants "
+          f"{before - after} Dust ({before} -> {after}), and placed no gravel. An overfull cell with only partial blocks "
           f"under its roof got none and kept its {kept} Dust", flush=True)
 
 
