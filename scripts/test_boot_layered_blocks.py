@@ -69,12 +69,13 @@ class BootLayeredBlocksTest(unittest.TestCase):
         self.assertEqual(boot.WEATHERING_CONVERTED, states(old) + states(dry) + states(mud) + 2 + len(mud))
         self.assertEqual(boot.WEATHERING_UNCHANGED, len(old) * 5 + len(dry + mud) * 4 + 2 + 11 + 1 + 18)
 
-    def test_the_overfull_pack_switches_off_only_the_dust_rules(self):
+    def test_the_overfull_pack_switches_off_only_sources_and_dust_rules(self):
         files, shipped = self.packed(boot.overfull_pack)
         self.assertTrue(all(content == {"enabled": False} for content in files.values()))
         self.assertLessEqual(set(boot.DUST_RULES), {Path(name).stem for name in files})
         for name in files:
-            self.assertEqual(json.loads((shipped / name).read_text())["material"], "dynamicatmosphere:dust")
+            self.assertTrue(name.split("/")[-2].endswith("_to_atmosphere")
+                            or json.loads((shipped / name).read_text())["material"] == "dynamicatmosphere:dust")
 
     def test_weathering_results_must_be_complete(self):
         good = (boot.WEATHERING_CONVERTED, boot.WEATHERING_SETTLED, boot.WEATHERING_UNCHANGED,

@@ -22,7 +22,7 @@ and its required mods, then:
    and gameplay intervals), boots again, makes one sealed
    Dust cell overfull through the public Dust producer boundary, and lets the real simulation
    deposit: exactly one floor dirt layer, Dust debited by exactly the deposit cost, and no gravel.
-   A second overfull cell offers only plants under a roof: no layer, and all its Dust kept. The
+   A second overfull cell offers only a floor of partial blocks under a roof: no layer, all Dust kept. The
    data-driven Dust rules are off here, so only the older overfull deposit is measured.
    The fixture is removed again afterwards.
 4. Boots with the test-only QA fixture mod, which holds the demo, wind-injection and probe
@@ -36,6 +36,7 @@ and its required mods, then:
 Usage: python3 scripts/boot-layered-blocks.py <dynamicatmosphere jar> --dust-fixture <fixture jar>
        --qa-fixture <fixture jar>
 """
+import contextlib
 import hashlib
 import json
 import os
@@ -82,14 +83,14 @@ STATE_CHECKS = [
 CELL = (8, -60, 8)
 SEAL = "fill 4 -64 4 15 -53 15 minecraft:bedrock"
 HOLLOW = "fill 8 -60 8 11 -57 11 minecraft:air"
-# Another one above it: plants on podzol, one open block, then a full roof. A layer hung there would
-# drop onto the plants at the next block update, so nothing may be laid.
-PLANT_CELL = (8, -48, 8)
-PLANT_CELL_FILLS = [
+# Another one above it: a floor of portal frames, which are too low to hold a layer, one open block, then
+# a full roof. A layer hung there would drop onto the frames at the next block update, so nothing may be
+# laid. Every block is unbreakable, because the pressure of an overfull cell breaks weak ones open.
+LOW_FLOOR_CELL = (8, -48, 8)
+LOW_FLOOR_CELL_FILLS = [
     "fill 4 -52 4 15 -41 15 minecraft:bedrock",
-    "fill 8 -48 8 11 -48 11 minecraft:podzol",
     "fill 8 -46 8 11 -46 11 minecraft:air",
-    "fill 8 -47 8 11 -47 11 minecraft:short_grass",
+    "fill 8 -47 8 11 -47 11 minecraft:end_portal_frame",
 ]
 CONFIG_OVERRIDES = {
     "runtime": {"simulationIntervalTicks": "20", "gameplayIntervalTicks": "20"},
@@ -114,7 +115,7 @@ SUPPORTED_COMMANDS = [
 ]
 ENTITY_MEASURE = re.compile(
     r"minecraft:item #\d+ \[loose\]: moved \((-?[\d.]+), -?[\d.]+, (-?[\d.]+)\).*pushed (\d+) ticks")
-DUST_STATUS = re.compile(r"Dust cell at -?\d+,-?\d+,-?\d+: amount=(\d+), capacity=(\d+)")
+DUST_STATUS = re.compile(r"Dust cell at .*(?:amount=(\d+), capacity=(\d+)|is not loaded)")
 FILLED = re.compile(r"Successfully filled (\d+) block|No blocks were filled")
 
 WEATHERING_AREA = "forceload add 60 60 144 144"
@@ -165,9 +166,21 @@ def weathering_pack(jar):
 
 
 def overfull_pack(jar):
-    """The test datapack that leaves the older overfull deposit as the only way Dust changes blocks."""
+    """The test datapack that leaves the older overfull deposit as the only way Dust changes blocks, with no natural Dust."""
     return {name: {"enabled": False} for name, family, _, content in shipped_rules(jar)
-            if family == "atmosphere_to_block" and content.get("material") == "dynamicatmosphere:dust"}
+            if family.endswith("_to_atmosphere")
+            or family == "atmosphere_to_block" and content.get("material") == "dynamicatmosphere:dust"}
+
+
+@contextlib.contextmanager
+def own_world(root, files):
+    """A world of its own, made with the test datapack in place, so nothing natural gets into the test cells."""
+    world, other = root / "world", root / "other-world"
+    world.rename(other)
+    install_pack(root, files)
+    yield
+    shutil.rmtree(world)
+    other.rename(world)
 
 
 def install_pack(root, files):
@@ -177,7 +190,6 @@ def install_pack(root, files):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(content))
     (pack / "pack.mcmeta").write_text(json.dumps({"pack": {"pack_format": 48, "description": "Test only"}}))
-    return pack
 
 
 def deposit_cost(amount):
@@ -395,14 +407,9 @@ def require_weathered(counts, least_attempts):
         raise RuntimeError(f"Only {attempts} block changes were refused, expected at least {least_attempts}")
 
 
-def boot_weathers_blocks(root, jar):
+def boot_weathers_blocks(root):
     """Real conversions by the shipped rules with Layered Blocks installed, then the same world again."""
     override_server_config(root, WEATHERING_CONFIG)
-    # A world of its own, made with the test datapack in place: the natural Dust of the other one would
-    # queue thousands of checks in front of the cells.
-    world, other = root / "world", root / "other-world"
-    world.rename(other)
-    install_pack(root, weathering_pack(jar))
     for restarted in (False, True):
         server = Server(root)
         try:
@@ -428,12 +435,15 @@ def boot_weathers_blocks(root, jar):
         print(f"Weathering {'after a restart' if restarted else 'conversions'}: {counts[0]} blocks converted and "
               f"{counts[1]} dirt layers laid for exactly their cost, {counts[2]} controls and {counts[3]} refused "
               f"blocks kept all their material ({counts[4]} changes refused)", flush=True)
-    shutil.rmtree(world)
-    other.rename(world)
 
 
 def dust_status(server, cell=CELL):
-    match = server.run(f"dustfixture status {cell[0]} {cell[1]} {cell[2]}", DUST_STATUS)
+    """The cell's amount and capacity, once its chunk is simulated."""
+    deadline = time.monotonic() + 60
+    while (match := server.run("dustfixture status {} {} {}".format(*cell), DUST_STATUS)).group(1) is None:
+        if time.monotonic() > deadline:
+            raise RuntimeError(f"The Dust cell at {cell} was not simulated within 60 seconds")
+        time.sleep(1)
     return int(match.group(1)), int(match.group(2))
 
 
@@ -454,10 +464,9 @@ def overfill(server, cell):
     return target
 
 
-def boot_deposits_dirt_layer(root, jar):
+def boot_deposits_dirt_layer(root):
     """Real deposition: overfull Dust in a sealed cell, processed by the running simulation."""
     override_server_config(root, CONFIG_OVERRIDES)
-    pack = install_pack(root, overfull_pack(jar))
     server = Server(root)
     x, y, z = CELL
     try:
@@ -467,10 +476,10 @@ def boot_deposits_dirt_layer(root, jar):
             raise RuntimeError("The mod reset the test-only server config, so its overrides were not applied: "
                                + reset[0])
         server.send("forceload add 0 0")
-        for command in (SEAL, HOLLOW, *PLANT_CELL_FILLS):
+        for command in (SEAL, HOLLOW, *LOW_FLOOR_CELL_FILLS):
             if not server.run(command, FILLED).group(1):
                 raise RuntimeError(f"Nothing changed for: {command}")
-        plants = overfill(server, PLANT_CELL)
+        low_floor = overfill(server, LOW_FLOOR_CELL)
         before = overfill(server, CELL)
         deadline = time.monotonic() + 90
         while not block_test(server, "dynamicterrain:layered_dirt"):
@@ -490,12 +499,12 @@ def boot_deposits_dirt_layer(root, jar):
             raise RuntimeError("More than one dirt layer was deposited")
         if dust_status(server)[0] != expected:
             raise RuntimeError("Dust changed after the single deposit")
-        px, py, pz = PLANT_CELL
+        px, py, pz = LOW_FLOOR_CELL
         hung = server.run(f"fill {px} {py} {pz} {px + 3} {py + 3} {pz + 3} minecraft:air replace dynamicterrain:layered_dirt",
                           FILLED)
-        kept = dust_status(server, PLANT_CELL)[0]
-        if hung.group(1) or kept != plants:
-            raise RuntimeError(f"Dust laid {hung.group(1) or 0} layer(s) over plants and kept {kept} of {plants}")
+        kept = dust_status(server, LOW_FLOOR_CELL)[0]
+        if hung.group(1) or kept != low_floor:
+            raise RuntimeError(f"Dust laid {hung.group(1) or 0} layer(s) over a floor that holds none and kept {kept} of {low_floor}")
         gravel = server.run(f"fill {x} {y} {z} {x + 3} {y + 3} {z + 3} minecraft:air replace minecraft:gravel", FILLED)
         if gravel.group(1):
             raise RuntimeError(f"Dust placed {gravel.group(1)} gravel block(s)")
@@ -509,9 +518,8 @@ def boot_deposits_dirt_layer(root, jar):
     finally:
         server.stop()
     print(f"Overfull Dust deposited exactly one floor dirt layer at {x},{y},{z}, debited "
-          f"{before - after} Dust ({before} -> {after}), and placed no gravel. An overfull cell with only plants "
+          f"{before - after} Dust ({before} -> {after}), and placed no gravel. An overfull cell with only partial blocks "
           f"under its roof got none and kept its {kept} Dust", flush=True)
-    shutil.rmtree(pack)
 
 
 def measure_item(server, crosswind):
@@ -639,9 +647,11 @@ def main():
         boot_with_layered_blocks(root)
         print(f"Booting again with the test-only {fixture.name} to weather and settle real blocks", flush=True)
         shutil.copy2(fixture, mods / fixture.name)
-        boot_weathers_blocks(root, jar)
+        with own_world(root, weathering_pack(jar)):
+            boot_weathers_blocks(root)
         print("Booting again to run one real Dust deposition", flush=True)
-        boot_deposits_dirt_layer(root, jar)
+        with own_world(root, overfull_pack(jar)):
+            boot_deposits_dirt_layer(root)
         (mods / fixture.name).unlink()
         print(f"Booting again with the test-only {qa_fixture.name}", flush=True)
         shutil.copy2(qa_fixture, mods / qa_fixture.name)
