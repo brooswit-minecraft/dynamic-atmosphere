@@ -11,9 +11,9 @@ ROOT = Path(__file__).parents[1]
 
 def built_toml():
     pin = next(line.split("=", 1)[1].strip() for line in (ROOT / "gradle.properties").read_text().splitlines()
-               if line.startswith("layeredslopes_version="))
+               if line.startswith("layeredslopes_min_version="))
     text = (ROOT / "forge/src/main/resources/META-INF/neoforge.mods.toml").read_text()
-    return text.replace("${layeredslopes_version}", pin), pin
+    return text.replace("${layeredslopes_min_version}", pin), pin
 
 
 class InstallNotesTest(unittest.TestCase):

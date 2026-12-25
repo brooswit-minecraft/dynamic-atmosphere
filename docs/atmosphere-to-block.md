@@ -97,7 +97,7 @@ A cold avalanche cloud can build up a snow layer that is already on the ground. 
 
 ### Vapor moss and smoke cracks
 
-`vapor_moss.json` and `smoke_cracks.json` also reach blocks that players built. A cell that stays thick enough changes one exposed block about every 20 minutes on average, and each change takes 33 units, about 6% of a full open cell. The block has to share the material's four-block cell. The layered pairs come from Layered Blocks and keep their layer count and floor or ceiling side; pairs that the installed release lacks are skipped. To keep builds unchanged, override a file with `{"enabled":false}`.
+`vapor_moss.json` and `smoke_cracks.json` also reach blocks that players built. A cell that stays thick enough changes one exposed block about every 20 minutes on average, and each change takes 33 units, about 6% of a full open cell. The block has to share the material's four-block cell. Smoke also thins out by itself, so bricks crack only where something keeps feeding it. The layered pairs come from Layered Blocks and keep their layer count and floor or ceiling side; pairs that the installed release lacks are skipped. To keep builds unchanged, override a file with `{"enabled":false}`.
 
 ## Vapor condensation
 
