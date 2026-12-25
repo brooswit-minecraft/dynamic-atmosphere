@@ -25,6 +25,7 @@ public final class DustFixtureMod {
         NeoForge.EVENT_BUS.addListener(DustFixtureMod::onRegisterCommands);
         NeoForge.EVENT_BUS.addListener(FallingLiquidFixture::onJoin);
         BucketFixture.listen(NeoForge.EVENT_BUS);
+        ClaimCheck.listen(NeoForge.EVENT_BUS);
     }
 
     private static void onRegisterCommands(RegisterCommandsEvent event) {
