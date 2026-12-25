@@ -72,6 +72,8 @@ A child only grows in air, and a flower from grass only replaces that grass plan
 
 Once a parent, a species and a free spot are found, a spread attempt spends 2 units and has an even chance to grow the child or come to nothing. With no parent, species or spot, nothing is spent.
 
+A plant changes completely or not at all. If either half of a tall flower is refused, or something else rewrites it at once, both blocks are put back and no essence is spent. The same holds when a flower turns into grass: it then stays a flower and gives off nothing that time.
+
 No wildflower is light blue, gray or black, so a step to one of those colors grows nothing and spends nothing. A pack can add one to the wildflower tag and to its color's tag.
 
 ### Settings
