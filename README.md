@@ -11,7 +11,7 @@ Put one JSON file per material or interaction in `data/<namespace>/atmosphere/<d
 
 | Directory | Required fields besides the file ID | Operation |
 | --- | --- | --- |
-| `materials` | `color` as #RRGGBB | Configure optical density, preferred height and propagation interval |
+| `materials` | `color` as #RRGGBB | Configure optical density, preferred height and propagation interval. `paid_only` refuses every source that gives the material without taking a layer for it |
 | `block_to_atmosphere` | material, block | Emit on surface sampling, volume sampling, placement or removal |
 | `atmosphere_to_block` | material, block | Change a matching block in the cell, defaulting to air |
 | `atmosphere_to_spawn_entity` | material, entity | Spawn the named entity inside the cell |
@@ -447,11 +447,14 @@ and migrated chunks are saved in the new format.
   `netherGas.dangerousFullness` (default 50%) it also applies Poison. Movement
   and dissipation reuse the shared `heavyGas` rules above, alongside Void Gas,
   Obsidian Powder and Slime.
-- **Glow Gas (MINECRAFT-1 B2):** glowstone slowly turns into it, one Layered Blocks
-  layer for 64 units, and thick gas settles back as glowstone layers at the same
-  price. Players and mobs inside it get the Glowing effect for 4 units each. It gives
-  no real block light and gates no spawns. Slime blocks and thick Slime trade layers
-  the same way, for 20 units. The rates are datapack rules; see
+- **Glow Gas (MINECRAFT-1 B2):** drifts from shroomlights, sea lanterns, glow squid and
+  lightning. Players and mobs inside it get the Glowing effect for 4 units each. It
+  gives no real block light, gates no spawns and never becomes a block.
+- **Glowstone Gas and Slime Block Gas:** glowstone slowly turns into Glowstone Gas, one
+  Layered Blocks layer for 64 units, and thick gas settles back as glowstone layers at
+  the same price. Slime blocks do the same with Slime Block Gas, for 20 units. They look
+  like Glow Gas and Slime and affect creatures the same way, but nothing gives them for
+  free, so no layer comes from nothing. The rates are datapack rules; see
   [Glowstone and Slime](docs/block-sources.md#glowstone-and-slime).
 
 Producer hooks and effect scans are bounded and loaded-only; not every block or
@@ -677,7 +680,7 @@ skylight and fades out as skylight rises. The lightmap is not replaced. Atmosphe
 same curve on the light sampled at the volume (centre, plus octant centres for coarse volumes,
 re-sampled every 8 ticks), so vapor, cave fog and coloured gases render black in pitch darkness
 instead of painting a grey or coloured haze over it, while volumes near a torch, lava or open sky
-keep their colour; opacity is unchanged. Glow Gas stays self-lit. Vanilla fog is left alone by
+keep their colour; opacity is unchanged. Glow Gas and Glowstone Gas stay self-lit. Vanilla fog is left alone by
 default. Everything is client-side: server lighting, mob spawning and world data are unchanged, and no
 world scan is added.
 
@@ -692,7 +695,7 @@ tick, no restart):
 
 DarkAroundMe is not required and is not loaded by Dynamic Atmosphere.
 
-A volume that still shows in a dark scene is either Glow Gas, which is self-lit and stays visible
+A volume that still shows in a dark scene is either Glow Gas or Glowstone Gas, which are self-lit and stay visible
 on purpose, or another material with a little light at its cell: skylight leaking in (sky 1 or 2)
 keeps a faint share of the colour, just as it does for the blocks there. QA can tell the two apart
 with the probe in the [test-only QA fixture](#test-only-qa-fixture).

@@ -16,7 +16,8 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 /** A complete, validated world datapack snapshot. File paths supply stable rule and material IDs. */
 final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack.Snapshot> {
-    record Material(String id, int color, double density, int interval, String home, List<HeightBand> heights, double dailyVariation) {}
+    /** {@code paidOnly} gas can only come from {@code takes_layer} sources, so what it buys was always given up first. */
+    record Material(String id, int color, double density, int interval, String home, List<HeightBand> heights, double dailyVariation, boolean paidOnly) {}
     record HeightBand(double belowTemperature, int offsetBlocks) {}
 
     static List<HeightBand> heightBands(JsonObject json) {
@@ -120,7 +121,8 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
                     materials.put(id.toString(), new Material(id.toString(), color.equals("fog") ? -1 : Integer.parseInt(color.substring(1),16),
                         decimal(json,"optical_density",1,0.001,128),
                         optionalInterval(json, "propagation_interval_ticks"), home, heightBands(json),
-                        decimal(json,"daily_temperature_variation",0.25,0,Double.MAX_VALUE)));
+                        decimal(json,"daily_temperature_variation",0.25,0,Double.MAX_VALUE),
+                        GsonHelper.getAsBoolean(json,"paid_only",false)));
                 } else if (path[1].equals("block_to_atmosphere") && Set.of("ongoing","create_rotation")
                     .contains(GsonHelper.getAsString(json,"on",""))) {
                     if (GsonHelper.getAsBoolean(json, "enabled", true)) recurring.add(RecurringBlockSource.parse(json));
@@ -156,7 +158,19 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             for (var m : rule.modifiers()) if (!materials.containsKey(m.material()))
                 throw new IllegalArgumentException(id + " references missing material " + m.material());
         });
+        for (var rule : rules) if (GIVES_GAS.contains(rule.family())) refuseFree(materials, rule.material(), rule.id().toString());
+        for (var rule : worldgen) refuseFree(materials, rule.material(), "A worldgen rule");
+        for (var cloud : clouds) refuseFree(materials, cloud.material(), cloud.id().toString());
+        for (var rule : recurring) if (!rule.takesLayer()) refuseFree(materials, rule.material(), "An ongoing source");
         return new Snapshot(Collections.unmodifiableMap(materials), List.copyOf(rules), Map.copyOf(spawns), List.copyOf(worldgen), List.copyOf(recurring), List.copyOf(clouds));
+    }
+
+    private static final Set<Family> GIVES_GAS = EnumSet.of(Family.BLOCK_TO_ATMOSPHERE, Family.BLOCK_TO_CLOUD_ATMOSPHERE,
+        Family.LIVING_ENTITY_TO_ATMOSPHERE, Family.ENTITY_DEATH_TO_ATMOSPHERE, Family.WORLD_EVENT_TO_ATMOSPHERE);
+
+    private static void refuseFree(Map<String, Material> materials, String material, String source) {
+        if (materials.get(material).paidOnly())
+            throw new IllegalArgumentException(source + " gives " + material + " for free, but that material is paid_only");
     }
 
     private static Rule parseRule(ResourceLocation id, Family family, JsonObject json) {

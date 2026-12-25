@@ -1,5 +1,5 @@
 {
-  "material": "dynamicatmosphere:glow_gas",
+  "material": "dynamicatmosphere:glowstone_gas",
   "replace": "minecraft:air",
   "block": "dynamicterrain:layered_glowstone",
   "required": false,

@@ -61,8 +61,8 @@ For example, dense sculk reveals sprinting creatures first. At 82% fullness a se
 | cave_breath | slow_falling | 0.5 | body / airborne | player | 60 / 40 |
 | lush_spores | regeneration | 0.5 | body / eyes_in_water | axolotl | 110 / 120 |
 | basement_dust | mining_fatigue | 0.75 | eyes / any | player | 65 / 80 |
-| slime | jump_boost | 0.52 | feet / on_ground | slime, frog, player | 80 / 60 |
-| glow_gas | glowing | 0.3 | body / any | All except armor_stand | 100 / 80, 4 units each |
+| slime, slime_block_gas | jump_boost | 0.52 | feet / on_ground | slime, frog, player | 80 / 60 |
+| glow_gas, glowstone_gas | glowing | 0.3 | body / any | All except armor_stand | 100 / 80, 4 units each |
 | emberfall | glowing | 0.48 | body / burning | All living | 90 / 80 |
 | brimstone | weakness | 0.72 | eyes / any | All except blaze, magma_cube, strider | 80 / 80 |
 | basalt_fume | mining_fatigue | 0.72 | eyes / any | player | 65 / 80 |
