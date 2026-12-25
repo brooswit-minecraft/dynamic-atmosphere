@@ -31,7 +31,7 @@ An ore block standing in the world gives off a trace of the essence of its color
 - The ore's 4×4×4 cell needs some open space. An ore buried in solid stone gives off nothing.
 - Breaking coal, copper and Nether ores still gives off their dust or brimstone, and Nether ore floors still give off brimstone.
 
-The colors are the block tags `#dynamicatmosphere:essence_ores/<color>`. They hold the common `c:ores/<name>` tags, so an ore of another mod that uses one of those counts by itself. A datapack adds any other ore to the tag of its color. The amounts are in the 16 `<color>_ores.json` files in `atmosphere/block_to_atmosphere/`.
+The colors are the block tags `#dynamicatmosphere:essence_ores/<color>`. They hold the common `c:ores/<name>` tags, so an ore of another mod that uses one of those counts by itself. A datapack adds any other ore to the tag of its color. An ore in more than one of these tags gives off each of those essences, and glints in each of their colors. The amounts are in the 16 `<color>_ores.json` files in `atmosphere/block_to_atmosphere/`.
 
 **Glints.** Now and then a small glowing speck of the same color shows on an open face of an ore. It is only a particle: it changes no light level, follows the player's particle setting, and `oreGlints` in the client config turns it off.
 
@@ -57,4 +57,4 @@ The files are in `atmosphere/atmosphere_to_essence/`:
 | `cost_on_success` | units moved from the powder to the essence, at least 1 |
 | `min_fullness`, `chance_per_check`, `check_interval_ticks` | as in the other cell rules |
 
-Vapor, smoke, glow gas, slime, dust, obsidian powder, void gas, exhaust, zombie fog, Nether gas and Nether fog are kept by their own mechanics. A rule that names one of them is refused, and the previous rules stay. No rule ships for soul mist, basalt fume, cinder haze or emberfall, because they are mist, smoke and embers, not powder.
+Vapor, smoke, glow gas, slime, dust, obsidian powder, void gas, exhaust, zombie fog, Nether gas and Nether fog are kept by their own mechanics. A rule that names one of them as its powder is refused, and so is a color graph that names one as an essence. The previous rules then stay. No rule ships for soul mist, basalt fume, cinder haze or emberfall, because they are mist, smoke and embers, not powder.

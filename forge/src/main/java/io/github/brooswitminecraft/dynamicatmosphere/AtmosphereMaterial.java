@@ -25,6 +25,12 @@ public final class AtmosphereMaterial {
     public static AtmosphereMaterial[] values() { return active.toArray(AtmosphereMaterial[]::new); }
     static void activate(java.util.List<AtmosphereMaterial> materials) { active = java.util.List.copyOf(materials); }
 
+    /** Vapor, smoke and the built-in gases, whose amounts are kept by their own mechanics. */
+    static boolean hasOwnMechanics(String material) {
+        return material.equals("dynamicatmosphere:vapor") || material.equals("dynamicatmosphere:smoke")
+            || BUILT_INS.stream().anyMatch(builtIn -> builtIn.key().equals(material));
+    }
+
     static AtmosphereMaterial fromId(String id) {
         var key = net.minecraft.resources.ResourceLocation.parse(id.contains(":") ? id : "dynamicatmosphere:" + id);
         if (key.getNamespace().equals("dynamicatmosphere")) {
