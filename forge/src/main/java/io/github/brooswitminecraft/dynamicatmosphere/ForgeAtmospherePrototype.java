@@ -1913,6 +1913,7 @@ final class ForgeAtmospherePrototype {
                 && condenseNetherFog(cellLevel, materialGrid, key, capacityAt)) {
                 capacities.clear();
             }
+            dissipateFraction(cellLevel, materialGrid, key, capacityAt, AtmospherePack.dissipation(material.key()));
         }, key -> server.getLevel(key.dimension()) != null, canTransfer, ignored -> { }, limit);
         materialMoved += spread.moved();
         blockedOverflow += spread.blockedOverflow();
@@ -1921,6 +1922,28 @@ final class ForgeAtmospherePrototype {
         searchLimited |= spread.searchLimited();
         relievePressure(server, materialGrid, capacityAt, canTransfer, spread,
             material.cellSize(), capacities::clear);
+    }
+
+    /** A pack material's own {@code dissipation_per_check}: the share of a cell lost per gameplay turn. */
+    private void dissipateFraction(
+        ServerLevel level,
+        AtmosphereGrid<ResourceKey<Level>> materialGrid,
+        AtmosphereGrid.CellKey<ResourceKey<Level>> key,
+        ToIntFunction<AtmosphereGrid.CellKey<ResourceKey<Level>>> capacityAt,
+        double fraction
+    ) {
+        var cell = fraction <= 0 ? null : materialGrid.get(key);
+        if (cell == null) return;
+        double multiplier = DimensionAtmosphereConfigs.forDimension(key.dimension()).globalDissipationMultiplier();
+        int loss = fractionalLoss(cell.amount(), Math.min(1, fraction * multiplier), level.random.nextDouble());
+        if (loss > 0) materialGrid.set(key, cell.amount() - loss, serverTicks, capacityAt.applyAsInt(key));
+    }
+
+    /** Whole units of {@code amount * fraction}; the rest is the chance of losing one more. */
+    static int fractionalLoss(int amount, double fraction, double roll) {
+        double exact = amount * fraction;
+        int whole = (int) exact;
+        return Math.min(amount, roll < exact - whole ? whole + 1 : whole);
     }
 
     private void dissipateDust(

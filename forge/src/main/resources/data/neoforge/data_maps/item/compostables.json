@@ -1,0 +1,19 @@
+{
+  "values": {
+    "dynamicatmosphere:green_hellebore": {
+      "chance": 0.65
+    },
+    "dynamicatmosphere:bells_of_ireland": {
+      "chance": 0.65
+    },
+    "dynamicatmosphere:turquoise_puya": {
+      "chance": 0.65
+    },
+    "dynamicatmosphere:chocolate_cosmos": {
+      "chance": 0.65
+    },
+    "dynamicatmosphere:wild_violet": {
+      "chance": 0.65
+    }
+  }
+}

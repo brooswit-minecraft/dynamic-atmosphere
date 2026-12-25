@@ -55,6 +55,8 @@ public class DynamicAtmosphereMod {
         // populated during mod construction, and FluidInteractionRegistry.addInteraction
         // resolves it eagerly (NeoForgeMod.LAVA_TYPE.value()), not lazily.
         modEventBus.addListener((FMLCommonSetupEvent event) -> LavaIceInteractions.register());
+        modEventBus.addListener((FMLCommonSetupEvent event) ->
+            event.enqueueWork(DynamicAtmosphereRegistry::registerPottedWildflowers));
         modEventBus.addListener(AtmosphereNetwork::register);
         DynamicAtmosphereRegistry.register(modEventBus);
         ForgeAtmosphereStorage.register(modEventBus);

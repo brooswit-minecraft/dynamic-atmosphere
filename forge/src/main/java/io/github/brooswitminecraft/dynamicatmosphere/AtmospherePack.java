@@ -16,7 +16,8 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 /** A complete, validated world datapack snapshot. File paths supply stable rule and material IDs. */
 final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack.Snapshot> {
-    record Material(String id, int color, double density, int interval, String home, List<HeightBand> heights, double dailyVariation) {}
+    record Material(String id, int color, double density, int interval, String home, List<HeightBand> heights, double dailyVariation,
+                    double dissipation) {}
     record HeightBand(double belowTemperature, int offsetBlocks) {}
 
     static List<HeightBand> heightBands(JsonObject json) {
@@ -87,11 +88,13 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
         }
     }
     record Snapshot(Map<String, Material> materials, List<Rule> rules, Map<ResourceLocation, NaturalSpawnRule> spawns,
-                    List<WorldgenRule> worldgen, List<RecurringBlockSource> recurring, List<WorldgenCloud> clouds) {
+                    List<WorldgenRule> worldgen, List<RecurringBlockSource> recurring, List<WorldgenCloud> clouds,
+                    ColorGraph colors) {
         Snapshot(Map<String, Material> materials, List<Rule> rules, Map<ResourceLocation, NaturalSpawnRule> spawns) {
-            this(materials, rules, spawns, List.of(), List.of(), List.of());
+            this(materials, rules, spawns, List.of(), List.of(), List.of(), ColorGraph.EMPTY);
         }
     }
+    static final ResourceLocation DYES = ResourceLocation.fromNamespaceAndPath("dynamicatmosphere", "dyes");
     static volatile Snapshot current = new Snapshot(Map.of(), List.of(), Map.of());
     private final ForgeAtmospherePrototype runtime;
     AtmospherePack(ForgeAtmospherePrototype runtime) { this.runtime = runtime; }
@@ -104,6 +107,7 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
         var clouds = new ArrayList<WorldgenCloud>();
         var cloudIds = new HashSet<ResourceLocation>();
         var spawns = new TreeMap<ResourceLocation, NaturalSpawnRule>();
+        var colors = ColorGraph.EMPTY;
         var files = new TreeMap<>(resources.listResources("atmosphere", id -> id.getPath().endsWith(".json")));
         for (var entry : files.entrySet()) {
             var file = entry.getKey();
@@ -120,7 +124,11 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
                     materials.put(id.toString(), new Material(id.toString(), color.equals("fog") ? -1 : Integer.parseInt(color.substring(1),16),
                         decimal(json,"optical_density",1,0.001,128),
                         optionalInterval(json, "propagation_interval_ticks"), home, heightBands(json),
-                        decimal(json,"daily_temperature_variation",0.25,0,Double.MAX_VALUE)));
+                        decimal(json,"daily_temperature_variation",0.25,0,Double.MAX_VALUE),
+                        decimal(json,"dissipation_per_check",0,0,1)));
+                } else if (path[1].equals("color_graph")) {
+                    if (!id.equals(DYES)) throw new IllegalArgumentException("The only color graph is " + DYES);
+                    colors = ColorGraph.parse(json);
                 } else if (path[1].equals("block_to_atmosphere") && Set.of("ongoing","create_rotation")
                     .contains(GsonHelper.getAsString(json,"on",""))) {
                     if (GsonHelper.getAsBoolean(json, "enabled", true)) recurring.add(RecurringBlockSource.parse(json));
@@ -151,11 +159,13 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             throw new IllegalArgumentException("Cloud references missing material " + cloud.material());
         for (var rule : recurring) if (!materials.containsKey(rule.material()))
             throw new IllegalArgumentException("Recurring source references missing material " + rule.material());
+        for (var color : colors.colors()) if (!materials.containsKey(colors.essence(color)))
+            throw new IllegalArgumentException(color + " references missing material " + colors.essence(color));
         spawns.forEach((id, rule) -> {
             for (var m : rule.modifiers()) if (!materials.containsKey(m.material()))
                 throw new IllegalArgumentException(id + " references missing material " + m.material());
         });
-        return new Snapshot(Collections.unmodifiableMap(materials), List.copyOf(rules), Map.copyOf(spawns), List.copyOf(worldgen), List.copyOf(recurring), List.copyOf(clouds));
+        return new Snapshot(Collections.unmodifiableMap(materials), List.copyOf(rules), Map.copyOf(spawns), List.copyOf(worldgen), List.copyOf(recurring), List.copyOf(clouds), colors);
     }
 
     private static Rule parseRule(ResourceLocation id, Family family, JsonObject json) {
@@ -245,6 +255,10 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
     static int interval(String id,int fallback) {
         var m = current.materials().get(id);
         return m == null || m.interval() == 0 ? fallback : m.interval();
+    }
+    static double dissipation(String id) {
+        var material = current.materials().get(id);
+        return material == null ? 0 : material.dissipation();
     }
     static int home(String id,int fallback,ServerLevel level, net.minecraft.core.BlockPos pos) {
         var material = current.materials().get(id);

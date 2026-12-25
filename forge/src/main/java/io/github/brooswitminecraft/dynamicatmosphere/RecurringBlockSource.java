@@ -9,7 +9,9 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.DoublePlantBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.Property;
 
 record RecurringBlockSource(String material, Set<Block> blocks, List<TagKey<Block>> tags,
@@ -102,7 +104,10 @@ record RecurringBlockSource(String material, Set<Block> blocks, List<TagKey<Bloc
         return Math.max(0, Math.min(units, limit - amount));
     }
 
+    /** The upper half of a two-block plant never emits: its lower half stands for the whole plant. */
     boolean matches(BlockState block) {
+        if (block.getBlock() instanceof DoublePlantBlock && block.getValue(DoublePlantBlock.HALF) == DoubleBlockHalf.UPPER)
+            return false;
         if (!blocks.contains(block.getBlock()) && tags.stream().noneMatch(block::is)) return false;
         for (var e : state.entrySet()) {
             var property = block.getBlock().getStateDefinition().getProperty(e.getKey());

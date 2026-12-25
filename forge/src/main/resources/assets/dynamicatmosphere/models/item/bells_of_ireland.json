@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "dynamicatmosphere:block/bells_of_ireland"
+  }
+}

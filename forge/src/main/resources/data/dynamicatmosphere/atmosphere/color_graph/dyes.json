@@ -1,0 +1,43 @@
+{
+  "essences": {
+    "red": "dynamicatmosphere:red_essence",
+    "orange": "dynamicatmosphere:orange_essence",
+    "yellow": "dynamicatmosphere:yellow_essence",
+    "green": "dynamicatmosphere:green_essence",
+    "cyan": "dynamicatmosphere:cyan_essence",
+    "blue": "dynamicatmosphere:blue_essence",
+    "purple": "dynamicatmosphere:purple_essence",
+    "magenta": "dynamicatmosphere:magenta_essence",
+    "pink": "dynamicatmosphere:pink_essence",
+    "brown": "dynamicatmosphere:brown_essence",
+    "lime": "dynamicatmosphere:lime_essence",
+    "light_blue": "dynamicatmosphere:light_blue_essence",
+    "white": "dynamicatmosphere:white_essence",
+    "light_gray": "dynamicatmosphere:light_gray_essence",
+    "gray": "dynamicatmosphere:gray_essence",
+    "black": "dynamicatmosphere:black_essence"
+  },
+  "links": [
+    ["red", "orange"],
+    ["orange", "yellow"],
+    ["yellow", "green"],
+    ["green", "cyan"],
+    ["cyan", "blue"],
+    ["blue", "purple"],
+    ["purple", "magenta"],
+    ["magenta", "red"],
+    ["pink", "red"],
+    ["pink", "magenta"],
+    ["brown", "orange"],
+    ["lime", "green"],
+    ["light_blue", "blue"],
+    ["white", "pink"],
+    ["white", "lime"],
+    ["white", "light_blue"],
+    ["white", "light_gray"],
+    ["light_gray", "gray"],
+    ["gray", "black"],
+    ["black", "brown"],
+    ["black", "purple"]
+  ]
+}

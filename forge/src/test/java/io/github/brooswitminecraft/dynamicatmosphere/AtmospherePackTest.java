@@ -21,7 +21,14 @@ class AtmospherePackTest {
         try (var manager = new net.minecraft.server.packs.resources.MultiPackResourceManager(
                 net.minecraft.server.packs.PackType.SERVER_DATA, List.of(pack))) {
             var snapshot = new AtmospherePack(null).prepare(manager,net.minecraft.util.profiling.InactiveProfiler.INSTANCE);
-            assertEquals(66, snapshot.materials().size());
+            assertEquals(82, snapshot.materials().size());
+            assertEquals(16, snapshot.colors().colors().size());
+            for (var color : snapshot.colors().colors()) {
+                var essence = snapshot.colors().essence(color);
+                assertEquals(0.1, snapshot.materials().get(essence).dissipation(), essence);
+                assertEquals(1, snapshot.recurring().stream().filter(r -> r.material().equals(essence)).count(), essence);
+            }
+            assertEquals(0, snapshot.materials().get("dynamicatmosphere:pollen").dissipation());
             assertEquals(130, snapshot.worldgen().size());
             var caveWater = net.minecraft.resources.ResourceLocation.withDefaultNamespace("water");
             var caveVapor = snapshot.worldgen().stream().filter(r -> r.material().equals("dynamicatmosphere:vapor")

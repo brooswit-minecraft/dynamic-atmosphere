@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_flower": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "dynamicatmosphere:turquoise_puya"
+          }
+        ]
+      }
+    },
+    "has_the_recipe": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": {
+        "recipe": "dynamicatmosphere:cyan_dye_from_turquoise_puya"
+      }
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_flower"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "dynamicatmosphere:cyan_dye_from_turquoise_puya"
+    ]
+  }
+}

@@ -1,0 +1,63 @@
+# Flower essences
+
+Every dye color has an essence, `dynamicatmosphere:<color>_essence`. All flowers of one dye color share the same essence.
+
+## Which flower gives off which essence
+
+| Color | Flowers (`#dynamicatmosphere:essence_flowers/<color>`) |
+|---|---|
+| red | poppy, red tulip, rose bush |
+| orange | orange tulip, torchflower |
+| yellow | dandelion, sunflower |
+| green | **green hellebore** |
+| cyan | **turquoise puya**, pitcher plant |
+| blue | cornflower |
+| purple | **wild violet** |
+| magenta | allium, lilac |
+| pink | pink tulip, peony, pink petals |
+| brown | **chocolate cosmos** |
+| lime | **bells of Ireland** |
+| light blue | blue orchid |
+| white | lily of the valley |
+| light gray | azure bluet, oxeye daisy, white tulip |
+| gray | none |
+| black | wither rose |
+
+Bold flowers are new. Each crafts into its dye, can be potted, composts, feeds bees, and grows in Meadows and Flower Forests in newly generated chunks. Chunks that already exist don't change.
+
+A datapack adds a modded flower by adding it to the tag of its color.
+
+Each flower has a 5% chance per 300 ticks to give off 2 units, and stops once its cell is 5% full of that essence. A tall flower counts once, not once per half. A flower in a pot gives off nothing. The rules are the 16 `<color>_flowers.json` files in `atmosphere/block_to_atmosphere/`.
+
+Essence fades: on each gameplay turn a cell loses 10% of it (`dissipation_per_check` in the material's file, 0 to 1, default 0). A material without this field doesn't fade. The dimension's `globalDissipationMultiplier` applies on top.
+
+## How colors are linked
+
+`data/dynamicatmosphere/atmosphere/color_graph/dyes.json` holds the 16 colors and the links between them. A color always moves one link at a time, along a shortest path to the other color.
+
+| Color | Linked to |
+|---|---|
+| red | orange, magenta, pink |
+| orange | red, yellow, brown |
+| yellow | orange, green |
+| green | yellow, cyan, lime |
+| cyan | green, blue |
+| blue | cyan, purple, light blue |
+| purple | blue, magenta, black |
+| magenta | purple, red, pink |
+| pink | red, magenta, white |
+| brown | orange, black |
+| lime | green, white |
+| light blue | blue, white |
+| white | pink, lime, light blue, light gray |
+| light gray | white, gray |
+| gray | light gray, black |
+| black | gray, brown, purple |
+
+The ring red, orange, yellow, green, cyan, blue, purple, magenta has no shortcut: the other links never make a path between two ring colors shorter than the ring itself.
+
+**Ties.** When more than one link starts a shortest path, the color listed first in `essences` wins: red, orange, yellow, green, cyan, blue, purple, magenta, pink, brown, lime, light blue, white, light gray, gray, black. This decides 42 of the 240 pairs of different colors. For example green toward magenta goes to yellow, because yellow is listed before cyan.
+
+A pack can replace the file. It is refused, and the previous rules stay, when a link names an unlisted color, repeats, links a color to itself or leaves a color unreachable, or when two colors share an essence.
+
+Nothing reads the links yet. They are loaded and checked here so that spreading flowers, wool and sheep can all use the same ones.
