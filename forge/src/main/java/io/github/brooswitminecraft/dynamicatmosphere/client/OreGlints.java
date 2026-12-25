@@ -20,7 +20,7 @@ public final class OreGlints {
     public static void animate(ClientLevel level, BlockPos pos, RandomSource random) {
         // The roll comes first: most visits stop here without reading a block or a tag.
         if (random.nextInt(OreEssences.GLINT_ODDS) != 0 || !DynamicAtmosphereClientConfig.oreGlints()) return;
-        var color = OreEssences.color(level.getBlockState(pos));
+        var color = OreEssences.color(level.getBlockState(pos), random);
         if (color == null) return;
         var face = Direction.getRandom(random);
         if (!level.getBlockState(pos.relative(face)).isAir()) return;

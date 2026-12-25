@@ -73,16 +73,39 @@ class FlowerEssencesTest {
             assertEquals(300, rule.interval());
             assertEquals(0.1, rule.chance() * rule.amount(), 1e-9, "expected units per check");
             assertEquals(0.05, rule.maxFullness());
+            assertTrue(rule.oncePerPlant());
         }
     }
 
     @Test void aTallFlowerEmitsOnceNotOncePerHalf() {
         var rule = new RecurringBlockSource("dynamicatmosphere:pink_essence", Set.of(Blocks.PEONY, Blocks.POPPY),
-            List.of(), Map.of(), "", false, 300, 1, 1, null, null, false, 1);
+            List.of(), Map.of(), "", false, 300, 1, 1, null, null, false, 1, true);
         var peony = Blocks.PEONY.defaultBlockState();
         assertTrue(rule.matches(peony.setValue(DoublePlantBlock.HALF, DoubleBlockHalf.LOWER)));
         assertFalse(rule.matches(peony.setValue(DoublePlantBlock.HALF, DoubleBlockHalf.UPPER)));
         assertTrue(rule.matches(Blocks.POPPY.defaultBlockState()));
+    }
+
+    @Test void otherRulesStillMatchTheUpperHalf() {
+        var parsed = RecurringBlockSource.parse(JsonParser.parseString(
+            "{\"block\":\"minecraft:tall_grass\",\"material\":\"dynamicatmosphere:pollen\",\"on\":\"ongoing\",\"state\":{\"half\":\"upper\"}}")
+            .getAsJsonObject());
+        assertFalse(parsed.oncePerPlant());
+        var grass = Blocks.TALL_GRASS.defaultBlockState();
+        assertTrue(parsed.matches(grass.setValue(DoublePlantBlock.HALF, DoubleBlockHalf.UPPER)));
+        assertFalse(parsed.matches(grass.setValue(DoublePlantBlock.HALF, DoubleBlockHalf.LOWER)));
+        var either = new RecurringBlockSource("dynamicatmosphere:pollen", Set.of(Blocks.TALL_GRASS), List.of(), Map.of(), "",
+            false, 300, 1, 1, null, null, false, 1);
+        for (var half : DoubleBlockHalf.values()) assertTrue(either.matches(grass.setValue(DoublePlantBlock.HALF, half)));
+    }
+
+    @Test void vaporAndSmokeRefuseADissipationThatTheyWouldIgnore() {
+        var fades = JsonParser.parseString("{\"dissipation_per_check\":0.2}").getAsJsonObject();
+        for (var id : List.of("vapor", "smoke")) {
+            assertThrows(IllegalArgumentException.class, () -> AtmospherePack.dissipation("dynamicatmosphere:" + id, fades), id);
+            assertEquals(0, AtmospherePack.dissipation("dynamicatmosphere:" + id, new JsonObject()));
+        }
+        for (var id : List.of("red_essence", "pollen", "slime")) assertEquals(0.2, AtmospherePack.dissipation("dynamicatmosphere:" + id, fades));
     }
 
     @Test void dissipationLosesItsShareOnAverageAndNeverMoreThanIsThere() {
