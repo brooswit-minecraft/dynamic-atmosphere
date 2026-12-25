@@ -13,4 +13,5 @@ bump: minor
 
 ### Removed
 - The server settings `glowGas.glowstoneEmission` and `slimePrecipitation.snowMinConcentration`, `snowMaxBiomeTemperature`, `snowChance` and `snowMaterialCost`. The datapack rules above replace them, and cold Slime no longer places whole slime blocks.
+- Newly generated glowstone no longer comes with free Glow Gas. All Glow Gas from glowstone is now paid for in layers.
 - Breaking glowstone no longer gives off Glow Gas, since the glowstone itself is what is spent.
