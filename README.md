@@ -623,6 +623,22 @@ consumption per check. Cache/render/sync intervals and persistent data are
 unchanged. Each material stops at its own cutoff, with cached visuals only from
 previously seen areas; LOD does not load distant chunks. No world reset is needed.
 
+## Dynamic held and dropped illumination
+
+Held luminous items (main or off hand for players and mobs) and dropped items now illuminate nearby blocks and entities, including moving/falling items. A stack gives the same light as a single item. Torch blocks extinguish while the source position is submerged in water; the normal underwater behavior of other luminous block items is not changed. The same transient field lights atmosphere volumes and the camera's pitch-black fog sample.
+
+The field is computed through six neighboring cells using real block opacity and vanilla face occlusion: solid walls block it, paths around open doorways attenuate naturally. No invisible light blocks, global light replacement, saved light maps or chunk loads. Ordinary natural monster spawn placement predicates that use vanilla's `Monster.isDarkEnoughToSpawn` see the extra block light, preserving dimension-specific light thresholds and random tests. Spawners and other spawn reasons, special spawn predicates, crop growth, snow melting and ice melting retain their normal behavior.
+
+Server-config `illumination` options (`dynamicatmosphere-server.toml`):
+
+- `enabled`, `heldItems`, `droppedItems`, `emissiveBlockItems`, and `naturalMonsterSpawning` (all default true).
+- `itemLightLevels`: comma-separated `namespace:item=0..15` overrides, including modded item IDs; `=0` disables that source. Defaults explicitly list ordinary/soul/redstone torches. Other luminous block items use their default block-state emission if `emissiveBlockItems` is enabled. Malformed entries are ignored.
+- Client `illumination.rendering` (default true) controls visuals independently of server spawn protection. `lightUpdateIntervalTicks` (default 2, 1–20), `maxSourceDistance` (64 blocks), `activeSourceLimit` (64), `distanceBasedUpdateThrottle` (default true), and `stationaryCache` (default true) can be tuned independently. With stationary caching off, selected fields are refreshed in rotation, subject to the same work cap.
+- `propagation`: `OBSTRUCTION_AWARE` (default) or `DISTANCE` (faster client-only distance approximation, deliberately ignoring solid obstructions). Server gameplay always uses opacity-aware propagation regardless of the client setting.
+- `dynamicFogIllumination`: `OFF`, `BASIC` (uniform camera-level contribution), `PER_VOLUME` (default, each volume centre), or `PER_SAMPLE` (centre plus the octant samples of coarse volumes). These modes control the dynamic contribution to the existing pitch-black atmosphere shading; static block and sky samples are unchanged. Camera fog follows the existing `darkness.darkenFog` switch.
+
+Performance design: the server spatially indexes sources and solves nearby fields on demand; a stationary field is cached until it moves, changes strength, or its neighboring opacity/chunks change. At most two solves per level tick, with a 4 ms cumulative work limit before starting another (one indivisible solve can take longer). A deferred cache uses vanilla light for a server query until a later tick; dense crowds are bounded to the nearest 16 candidates. The client selects the configured nearest sources (64 within 64 blocks by default), publishes an immutable sparse block-light snapshot to chunk-build workers, and dirties only changed sections, normally twelve nearest sections per tick. Excess queued flags are handed to vanilla's bounded mesh scheduler. It uses regular block-quantized mesh lighting and existing smooth vertex/fog shading rather than a per-frame GPU light volume; moving sources update as they cross block boundaries, so the re-lighting may step or lag under load. Sub-block/detailed or per-frame motion interpolation, individual source flicker controls, and colored/RGB light are not provided by this block-quantized slice; they require a separate render-path implementation rather than no-op quality switches. Alternate terrain renderers/shader packs that bypass vanilla/NeoForge light coordinates and distant LOD meshes are not guaranteed to pick up this light. The existing atmosphere simulation watchdog and persistent material data are untouched.
+
 ## Pitch-Black Darkness
 
 Places with block light 0 and no skylight render black instead of the vanilla grey floor, so a

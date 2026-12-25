@@ -103,7 +103,14 @@ public final class PitchDarknessClient {
     /** Packed (block << 4 | sky) light at a position, or -1 when its chunk is not loaded. */
     static int sample(ClientLevel level, BlockPos pos) {
         if (level.isOutsideBuildHeight(pos) || !level.isLoaded(pos)) return -1;
-        return level.getBrightness(LightLayer.BLOCK, pos) << 4 | level.getBrightness(LightLayer.SKY, pos);
+        int vanilla=sampleVanilla(level,pos);
+        if(vanilla<0 || DynamicAtmosphereClientConfig.dynamicAtmosphereIllumination()==DynamicAtmosphereClientConfig.AtmosphereIllumination.OFF)return vanilla;
+        return Math.max(vanilla>>4,DynamicIlluminationClient.light(level,pos))<<4 | (vanilla&15);
+    }
+
+    static int sampleVanilla(ClientLevel level,BlockPos pos) {
+        if(level.isOutsideBuildHeight(pos)||!level.isLoaded(pos))return -1;
+        return level.getBrightness(LightLayer.BLOCK,pos)<<4 | level.getBrightness(LightLayer.SKY,pos);
     }
 
     @SubscribeEvent(priority = EventPriority.LOW)

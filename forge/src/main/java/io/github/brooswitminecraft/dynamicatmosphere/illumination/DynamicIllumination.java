@@ -1,0 +1,109 @@
+package io.github.brooswitminecraft.dynamicatmosphere.illumination;
+
+import io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereMod;
+import io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereServerConfig;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.BaseTorchBlock;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
+import net.neoforged.neoforge.event.level.ChunkEvent;
+import net.neoforged.neoforge.event.level.LevelEvent;
+import net.neoforged.neoforge.event.tick.EntityTickEvent;
+import net.neoforged.neoforge.event.tick.LevelTickEvent;
+import java.util.*;
+
+/** Common entity tracking and strictly scoped gameplay brightness. No world light engine mutation. */
+@EventBusSubscriber(modid=DynamicAtmosphereMod.MODID)
+public final class DynamicIllumination {
+    private static final Map<Level,LightSourceIndex> LEVELS=Collections.synchronizedMap(new IdentityHashMap<>());
+    private static volatile String configured="";
+    private static volatile Map<ResourceLocation,Integer> overrides=Map.of();
+    private static final ThreadLocal<Boolean> NATURAL_SPAWN=ThreadLocal.withInitial(()->false);
+
+    public static LightSourceIndex index(Level level) { return LEVELS.computeIfAbsent(level,k->new LightSourceIndex()); }
+    public static boolean spawning() { return NATURAL_SPAWN.get(); }
+    public static boolean naturalSpawn(boolean active) { boolean previous=spawning(); NATURAL_SPAWN.set(active); return previous; }
+    public static int gameplayLight(ServerLevel level,BlockPos pos) {
+        if(!DynamicAtmosphereServerConfig.dynamicLightsEnabled())return 0;
+        LightSourceIndex index=LEVELS.get(level);
+        return index==null?0:index.light(level,pos);
+    }
+    public static int emission(ItemStack stack,boolean wet) {
+        if(stack.isEmpty())return 0;
+        var block=stack.getItem() instanceof BlockItem item?item.getBlock():null;
+        if(wet && block instanceof BaseTorchBlock)return 0;
+        String value=DynamicAtmosphereServerConfig.dynamicLightItems();
+        if(!value.equals(configured)) {
+            Map<ResourceLocation,Integer> next=new HashMap<>();
+            for(String pair:value.split(",")) {
+                String[] kv=pair.trim().split("=",-1);
+                if(kv.length!=2)continue;
+                ResourceLocation id=ResourceLocation.tryParse(kv[0].trim());
+                try { int light=Integer.parseInt(kv[1].trim()); if(id!=null && light>=0 && light<=15)next.put(id,light); }
+                catch(NumberFormatException ignored) {}
+            }
+            overrides=Map.copyOf(next);configured=value;
+        }
+        Integer custom=overrides.get(BuiltInRegistries.ITEM.getKey(stack.getItem()));
+        if(custom!=null)return custom;
+        return block!=null && (block instanceof BaseTorchBlock || DynamicAtmosphereServerConfig.dynamicEmissiveBlocks())
+            ?Math.min(15,block.defaultBlockState().getLightEmission()):0;
+    }
+    private static void update(Entity entity) {
+        if(!(entity instanceof LivingEntity) && !(entity instanceof ItemEntity))return;
+        Level level=entity.level();
+        LightSourceIndex index=LEVELS.get(level);
+        if(!DynamicAtmosphereServerConfig.dynamicLightsEnabled() || entity.isRemoved() || !entity.isAlive()) {
+            if(index!=null)index.update(entity.getId(),null);return;
+        }
+        boolean item=entity instanceof ItemEntity;
+        if(item?!DynamicAtmosphereServerConfig.dynamicDroppedLights():!DynamicAtmosphereServerConfig.dynamicHeldLights()) {
+            if(index!=null)index.update(entity.getId(),null);return;
+        }
+        // Avoid probing the world for the overwhelmingly common empty/non-light item case.
+        ItemStack main=item?((ItemEntity)entity).getItem():((LivingEntity)entity).getMainHandItem();
+        ItemStack off=item?ItemStack.EMPTY:((LivingEntity)entity).getOffhandItem();
+        int brightness=Math.max(emission(main,false),emission(off,false));
+        LightSourceIndex.Source source=null;
+        if(brightness>0) {
+            BlockPos pos=BlockPos.containing(entity.getX(),item?entity.getY()+.15:entity.getEyeY()-.25,entity.getZ());
+            if(level.isLoaded(pos)&&!level.isOutsideBuildHeight(pos)) {
+                if(level.getFluidState(pos).is(FluidTags.WATER))brightness=Math.max(emission(main,true),emission(off,true));
+                if(brightness>0) source=new LightSourceIndex.Source(pos.asLong(),brightness);
+            }
+        }
+        if(source!=null)index(level).update(entity.getId(),source);
+        else if(index!=null)index.update(entity.getId(),null);
+    }
+    @SubscribeEvent public static void entityTick(EntityTickEvent.Post event) { update(event.getEntity()); }
+    @SubscribeEvent public static void join(EntityJoinLevelEvent event) { update(event.getEntity()); }
+    @SubscribeEvent public static void leave(EntityLeaveLevelEvent event) { var i=LEVELS.get(event.getLevel());if(i!=null)i.update(event.getEntity().getId(),null); }
+    @SubscribeEvent public static void levelTick(LevelTickEvent.Pre event) {
+        var index=LEVELS.get(event.getLevel()); if(index==null)return;
+        if(!DynamicAtmosphereServerConfig.dynamicLightsEnabled())index.clear();
+        index.beginTick(2);
+    }
+    @SubscribeEvent public static void unload(LevelEvent.Unload event) { if(event.getLevel() instanceof Level l)LEVELS.remove(l); }
+    @SubscribeEvent public static void chunkLoad(ChunkEvent.Load event) { invalidateChunk(event); }
+    @SubscribeEvent public static void chunkUnload(ChunkEvent.Unload event) { invalidateChunk(event); }
+    private static void invalidateChunk(ChunkEvent event) {
+        if(event.getLevel() instanceof Level l) {var i=LEVELS.get(l);if(i!=null)i.invalidateChunk(event.getChunk().getPos().x,event.getChunk().getPos().z);}
+    }
+    public static void blockChanged(Level level,BlockPos pos,net.minecraft.world.level.block.state.BlockState previous,net.minecraft.world.level.block.state.BlockState next) {
+        var i=LEVELS.get(level);
+        if(i!=null && i.cachedNear(pos) && net.minecraft.world.level.lighting.LightEngine.hasDifferentLightProperties(level,pos,previous,next))i.invalidate(pos);
+    }
+    private DynamicIllumination() {}
+}

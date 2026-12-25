@@ -4,7 +4,10 @@
   "package": "io.github.brooswitminecraft.dynamicatmosphere.clientmixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
-    "LightTextureDarknessMixin"
+    "LightTextureDarknessMixin",
+    "IlluminationRenderRegionAccess",
+    "IlluminationTerrainLightMixin",
+    "IlluminationEntityLightMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -193,6 +193,17 @@ public final class DynamicAtmosphereServerConfig {
     private static final DoubleOption SLIME_SNOW_MATERIAL_COST;
     private static final IntOption SLIME_PRECIPITATION_SURFACE_ATTEMPTS;
 
+    private static final BooleanOption DYNAMIC_LIGHTS, DYNAMIC_HELD, DYNAMIC_DROPPED, DYNAMIC_BLOCK_ITEMS,
+        DYNAMIC_SPAWN;
+    private static final String DEFAULT_DYNAMIC_LIGHT_ITEMS = "minecraft:torch=14,minecraft:soul_torch=10,minecraft:redstone_torch=7";
+    private static final ModConfigSpec.ConfigValue<String> DYNAMIC_LIGHT_ITEMS;
+    public static boolean dynamicLightsEnabled() { return DYNAMIC_LIGHTS.get(); }
+    public static boolean dynamicHeldLights() { return DYNAMIC_HELD.get(); }
+    public static boolean dynamicDroppedLights() { return DYNAMIC_DROPPED.get(); }
+    public static boolean dynamicEmissiveBlocks() { return DYNAMIC_BLOCK_ITEMS.get(); }
+    public static boolean dynamicSpawnLights() { return DYNAMIC_SPAWN.get(); }
+    public static String dynamicLightItems() { return SPEC.isLoaded() ? DYNAMIC_LIGHT_ITEMS.get() : DEFAULT_DYNAMIC_LIGHT_ITEMS; }
+
     private static volatile Snapshot cached;
 
     static {
@@ -575,6 +586,18 @@ public final class DynamicAtmosphereServerConfig {
         SLIME_SNOW_MATERIAL_COST = decimal(builder, "snowMaterialCost", 0.04, 0, 1);
         builder.comment("Bounded loaded-column search attempts for the precipitation_surface target.");
         SLIME_PRECIPITATION_SURFACE_ATTEMPTS = integer(builder, "surfaceSearchAttempts", 8, 1, 64);
+        builder.pop();
+        builder.push("illumination");
+        builder.comment("Transient dynamic block light, independent of stored world light. Disable to retain vanilla light.");
+        DYNAMIC_LIGHTS = bool(builder, "enabled", true);
+        DYNAMIC_HELD = bool(builder, "heldItems", true);
+        DYNAMIC_DROPPED = bool(builder, "droppedItems", true);
+        builder.comment("Use default block-state emission for carried luminous block items (including modded blocks). ",
+            "Explicit itemId=light overrides below take precedence; 0 disables that item.");
+        DYNAMIC_BLOCK_ITEMS = bool(builder, "emissiveBlockItems", true);
+        builder.comment("Comma-separated namespace:item=0..15. Torch items extinguish when their source is underwater.");
+        DYNAMIC_LIGHT_ITEMS = builder.define("itemLightLevels", DEFAULT_DYNAMIC_LIGHT_ITEMS);
+        DYNAMIC_SPAWN = bool(builder, "naturalMonsterSpawning", true);
         builder.pop();
         SPEC = builder.build();
         cached = readSnapshot();

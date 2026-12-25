@@ -1,6 +1,7 @@
 package io.github.brooswitminecraft.dynamicatmosphere.client;
 
 
+import io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereClientConfig;
 import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
 import java.util.Map;
 import net.minecraft.world.level.ChunkPos;
@@ -79,6 +80,8 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
         }
         int light = cached.light();
         if (light < 0) return rgb;
+        int dynamic=sampleDynamicVolume(level,cell,DynamicAtmosphereClientConfig.dynamicAtmosphereIllumination());
+        light=Math.max(light>>4,dynamic)<<4 | (light&15);
         return PitchDarkness.scaleRgb(rgb, PitchDarkness.lightFactor(light >> 4, light & 15, strength));
     }
 
@@ -95,12 +98,26 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
         for (double[] point : size > 4 ? COARSE_POINTS : CENTER_POINT) {
             pos.set((int)Math.floor(cell.blockX()+size*point[0]), (int)Math.floor(cell.blockY()+size*point[1]),
                 (int)Math.floor(cell.blockZ()+size*point[2]));
-            int light = PitchDarknessClient.sample(level, pos);
+            int light = PitchDarknessClient.sampleVanilla(level, pos);
             if (light < 0) continue;
             block = Math.max(block, light >> 4);
             sky = Math.max(sky, light & 15);
         }
         return block < 0 ? -1 : block << 4 | sky;
+    }
+
+    private static int sampleDynamicVolume(ClientLevel level,AtmosphereLodHierarchy.Volume cell,
+                                           DynamicAtmosphereClientConfig.AtmosphereIllumination mode) {
+        if(mode==DynamicAtmosphereClientConfig.AtmosphereIllumination.OFF)return 0;
+        if(mode==DynamicAtmosphereClientConfig.AtmosphereIllumination.BASIC)
+            return DynamicIlluminationClient.light(level,net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera().getBlockPosition());
+        double size=cell.size(); int light=0; var pos=new BlockPos.MutableBlockPos();
+        double[][] points=mode==DynamicAtmosphereClientConfig.AtmosphereIllumination.PER_SAMPLE && size>4?COARSE_POINTS:CENTER_POINT;
+        for(double[] point:points) {
+            pos.set((int)Math.floor(cell.blockX()+size*point[0]),(int)Math.floor(cell.blockY()+size*point[1]),(int)Math.floor(cell.blockZ()+size*point[2]));
+            light=Math.max(light,DynamicIlluminationClient.light(level,pos));
+        }
+        return light;
     }
 
     private static final BiomeFogCache<PalettedContainerRO<Holder<Biome>>> biomeFog = new BiomeFogCache<>(2048);
