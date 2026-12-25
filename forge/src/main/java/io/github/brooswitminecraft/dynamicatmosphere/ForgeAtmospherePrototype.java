@@ -90,6 +90,7 @@ final class ForgeAtmospherePrototype {
     private long rainEmissions;
     private long darkGroundEmissions;
     private long materialMoved;
+    private final OptionalAtmosphereMetrics optionalMetrics = OptionalAtmosphereMetrics.discover();
     private long fanCellsChecked, fanRequests, fanBlocked, fanTransfers, fanMaterialMoved;
     private long evaporationSamples, evaporationTemperatureSkips, evaporationTransfers;
     private long condensationChecks;
@@ -724,6 +725,9 @@ final class ForgeAtmospherePrototype {
             syncAllPlayers(server, serverTicks, syncIntervalTicks, tuning().runtime().fullSnapshotIntervalTicks());
             // Sync may import more chunks. Their changes remain queued for the next budgeted tick.
         }
+        if (optionalMetrics.shouldSample(serverTicks)) {
+            optionalMetrics.record(sourcesProcessed, workRemaining, pendingLoads.size(), materialMoved);
+        }
     }
 
     void onChunkLoad(ChunkEvent.Load event) {
@@ -847,6 +851,7 @@ final class ForgeAtmospherePrototype {
     }
 
     void onServerStopped(ServerStoppedEvent event) {
+        optionalMetrics.reset();
         serverTicks = 0;
         simulationCursor = materialDirtyCursor = 0;
         producerCycles = 0;
