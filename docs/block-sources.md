@@ -70,7 +70,7 @@ A block replacement evaluates the removed block and the placed block independent
 
 ## Recurring sources and Create stress
 
-Edit or override the JSON files in `atmosphere/block_to_atmosphere/`, then use `/reload`. A same-path override containing only `{"enabled":false}` disables that source. Recurring smoke and kinetic dust are driven by these rules. The shared server work budget limits how many loaded chunks are serviced in a tick.
+Edit or override the JSON files in `atmosphere/block_to_atmosphere/`, then use `/reload`. A same-path override containing only `{"enabled":false}` disables that source. Recurring smoke and kinetic dust are driven by these rules. The shared server work budget limits how many loaded chunks are serviced in a tick (`maxSmokeProducerChunksPerTick`). Sources of an essence have a budget of their own, half that size, so they never slow the others.
 
 * `on: "ongoing"` checks all matching blocks in a bounded pass. `block` or `blocks` accepts block IDs and `#` block tags. `state` filters property values, including lists of eligible values. `amount_property` multiplies emission by an integer block property, such as the number of candles.
 * `on: "create_rotation"` checks rotating kinetic block entities matching the selector. A stopped or overstressed part emits nothing. `min_abs_rpm` accepts either direction of rotation. Each point in `stress_curve` gives the expected units per successful check at a fraction of Create's network capacity. Points must run from load 0 to 1 in increasing order. Intermediate loads interpolate linearly; fractional units round probabilistically. Networks without positive capacity use the zero-load value.

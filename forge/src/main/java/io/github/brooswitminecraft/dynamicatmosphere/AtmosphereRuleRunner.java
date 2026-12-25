@@ -23,7 +23,11 @@ import static io.github.brooswitminecraft.dynamicatmosphere.AtmospherePack.Famil
 
 final class AtmosphereRuleRunner {
     private final ForgeAtmospherePrototype runtime;
+    /** Rules that move color. They wait in a list of their own, so they never take a turn from the rules in {@link #scheduled}. */
+    private static final Set<AtmospherePack.Family> COLOR_FAMILIES = Set.of(ATMOSPHERE_TO_ESSENCE, ESSENCE_TO_FLOWER, ATMOSPHERE_TO_WOOL);
+    static final int CHECKS_PER_TICK = 128, COLOR_CHECKS_PER_TICK = 64;
     private final List<Scheduled> scheduled = new ArrayList<>();
+    private final List<Scheduled> colorRules = new ArrayList<>();
     private final Map<net.minecraft.world.entity.EntityType<?>,List<AtmospherePack.Rule>> livingRules = new HashMap<>();
     private final Map<Integer, List<AtmospherePack.Rule>> sheepRules = new HashMap<>(); // by interval
     private final Map<net.minecraft.world.entity.EntityType<?>,List<AtmospherePack.Rule>> deathRules = new HashMap<>();
@@ -37,7 +41,7 @@ final class AtmosphereRuleRunner {
     private static final net.minecraft.core.Direction[] FACES = net.minecraft.core.Direction.values();
     private final Map<net.minecraft.resources.ResourceLocation, WorldgenCloud> cloudLayers = new HashMap<>();
     private List<WorldgenCloud> clouds = List.of();
-    private int first;
+    private int first, firstColorRule;
     private long tick;
     private boolean quiet;
 
@@ -58,6 +62,7 @@ final class AtmosphereRuleRunner {
     }
     void configure(AtmospherePack.Snapshot pack, long now) {
         scheduled.clear();
+        colorRules.clear();
         blockSources.clear();
         clouds = pack.clouds();
         cloudLayers.clear();
@@ -75,7 +80,8 @@ final class AtmosphereRuleRunner {
         for (var rule : pack.rules()) {
             if (rule.family() == ATMOSPHERE_TO_WOOL)
                 sheepRules.computeIfAbsent(rule.interval(), unused -> new ArrayList<>()).add(rule);
-            if (rule.trigger().startsWith("sampled") || Set.of("cell","recorded").contains(rule.trigger())) scheduled.add(new Scheduled(rule));
+            if (rule.trigger().startsWith("sampled") || Set.of("cell","recorded").contains(rule.trigger()))
+                (COLOR_FAMILIES.contains(rule.family()) ? colorRules : scheduled).add(new Scheduled(rule));
             else if (rule.family() == BLOCK_TO_ATMOSPHERE) {
                 blockEvents.computeIfAbsent(rule.trigger(), unused -> new HashMap<>())
                     .computeIfAbsent(BuiltInRegistries.BLOCK.get(rule.target()), unused -> new ArrayList<>()).add(rule);
@@ -89,33 +95,47 @@ final class AtmosphereRuleRunner {
         }
     }
 
+    List<net.minecraft.resources.ResourceLocation> scheduledRules() { return scheduled.stream().map(s -> s.rule.id()).toList(); }
+    List<net.minecraft.resources.ResourceLocation> scheduledColorRules() { return colorRules.stream().map(s -> s.rule.id()).toList(); }
+
     void cell(String material, AtmosphereGrid.CellKey<ResourceKey<Level>> key,boolean added) {
-        for (var s : scheduled) if (s.rule.trigger().equals("cell") && s.rule.material().equals(material)) {
-            if (added) s.track(key,tick); else s.waiting.remove(key);
-        }
+        for (var rules : List.of(scheduled,colorRules)) for (var s : rules)
+            if (s.rule.trigger().equals("cell") && s.rule.material().equals(material)) {
+                if (added) s.track(key,tick); else s.waiting.remove(key);
+            }
     }
     void chunk(ForgeAtmospherePrototype.ChunkKey key,boolean added) {
-        for (var s : scheduled) if (s.visitsChunks()) {
-            if (added) s.track(key,tick); else s.waiting.remove(key);
-        }
+        for (var rules : List.of(scheduled,colorRules)) for (var s : rules)
+            if (s.visitsChunks()) {
+                if (added) s.track(key,tick); else s.waiting.remove(key);
+            }
     }
     void tick(MinecraftServer server,long now) {
         tick = now;
         for (var map : cooldowns.values()) while (!map.isEmpty() && map.firstEntry().getValue() <= now) map.pollFirstEntry();
-        // Scheduled datapack checks share a separate budget from material spread.
-        first = serveInTurn(scheduled.size(), first, 128, index -> {
-            var s = scheduled.get(index);
-            if (s.waiting.isEmpty() || now-s.waiting.firstEntry().getValue() < s.interval()) return false;
-            Object key = s.waiting.pollFirstEntry().getKey();
-            s.track(key,now);
-            if (key instanceof ForgeAtmospherePrototype.ChunkKey chunk) sample(server,chunk,s.rule);
-            else {
-                @SuppressWarnings("unchecked") var cell = (AtmosphereGrid.CellKey<ResourceKey<Level>>) key;
-                var level = server.getLevel(cell.dimension());
-                if (level != null) runtime.applyCellRule(level, cell, s.rule);
+        if (!scheduled.isEmpty()) {
+            int budget = CHECKS_PER_TICK; // Scheduled datapack checks share a separate budget from material spread.
+            int start = Math.floorMod(first++,scheduled.size());
+            for (int i=0; i<scheduled.size() && budget>0; i++) {
+                var s = scheduled.get((i+start)%scheduled.size());
+                while (budget>0 && serve(server,s,now)) budget--;
             }
-            return true;
-        });
+        }
+        firstColorRule = serveInTurn(colorRules.size(), firstColorRule, COLOR_CHECKS_PER_TICK,
+            index -> serve(server,colorRules.get(index),now));
+    }
+    /** Runs the longest waiting check of a rule, or returns false when none is due. */
+    private boolean serve(MinecraftServer server, Scheduled s, long now) {
+        if (s.waiting.isEmpty() || now-s.waiting.firstEntry().getValue() < s.interval()) return false;
+        Object key = s.waiting.pollFirstEntry().getKey();
+        s.track(key,now);
+        if (key instanceof ForgeAtmospherePrototype.ChunkKey chunk) sample(server,chunk,s.rule);
+        else {
+            @SuppressWarnings("unchecked") var cell = (AtmosphereGrid.CellKey<ResourceKey<Level>>) key;
+            var level = server.getLevel(cell.dimension());
+            if (level != null) runtime.applyCellRule(level, cell, s.rule);
+        }
+        return true;
     }
     /**
      * Serves due checks rule by rule until the budget is spent, and returns where the next pass goes on.
