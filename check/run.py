@@ -20,7 +20,7 @@ subprocess.run(["java", "-jar", str(installer), "--installServer"], cwd=work, ch
 (work / "eula.txt").write_text("eula=true\n")
 (work / "server.properties").write_text(
     "server-ip=127.0.0.1\nserver-port=0\nlevel-seed=4242424242\nview-distance=4\nsimulation-distance=4\n"
-    "spawn-protection=0\nmax-tick-time=-1\nspawn-monsters=false\nspawn-animals=false\n")
+    "spawn-protection=0\nmax-tick-time=-1\nspawn-monsters=false\nspawn-animals=true\n")
 (work / "mods").mkdir()
 shutil.copy2(jar, work / "mods/dynamicatmosphere.jar")
 (work / "mods/flowing_fluids.jar").write_bytes(smoke.pinned(smoke.FLOWING_FLUIDS_URL, smoke.FLOWING_FLUIDS_SHA512))

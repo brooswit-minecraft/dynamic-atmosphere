@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        jar: [good, broken]
+        jar: [good, broken, forgets]
     steps:
       - uses: actions/checkout@v4
         with:
