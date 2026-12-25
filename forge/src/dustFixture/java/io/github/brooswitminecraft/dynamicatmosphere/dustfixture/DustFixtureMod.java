@@ -37,6 +37,7 @@ public final class DustFixtureMod {
         NeoForge.EVENT_BUS.addListener(NaturalGlowstoneFixture::onLoad);
         NeoForge.EVENT_BUS.addListener(NaturalGlowstoneFixture::onUnload);
         NeoForge.EVENT_BUS.addListener(NaturalGlowstoneFixture::audit);
+        BucketFixture.listen(NeoForge.EVENT_BUS);
     }
 
     private static void onRegisterCommands(RegisterCommandsEvent event) {

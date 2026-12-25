@@ -3,13 +3,13 @@ name: Natural glowstone check
 # Throwaway check. This branch is never merged and nothing here releases anything.
 on:
   push:
-    branches: [claude/natural-glowstone-check-2]
+    branches: [claude/natural-glowstone-check-3]
 
 permissions:
   contents: read
 
 concurrency:
-  group: natural-glowstone-2
+  group: natural-glowstone-3
   cancel-in-progress: true
 
 jobs:
