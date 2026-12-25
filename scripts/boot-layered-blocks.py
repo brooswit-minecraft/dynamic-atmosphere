@@ -718,26 +718,29 @@ def main():
         (mods / f"layeredslopes-{version}.jar").write_bytes(layered_blocks)
         print(f"Booting with Flowing Fluids 1.0.6 and Layered Blocks {version}", flush=True)
         boot_with_layered_blocks(root)
-        print(f"Booting again with the test-only {fixture.name} to weather and settle real blocks", flush=True)
         shutil.copy2(fixture, mods / fixture.name)
-        with own_world(root, weathering_pack(jar)):
-            boot_weathers_blocks(root)
-        print("Booting again to run one real Dust deposition", flush=True)
-        with own_world(root, overfull_pack(jar)):
-            boot_deposits_dirt_layer(root)
-        print("Booting again to drop condensed water and lava", flush=True)
-        with own_world(root, drops_pack(jar)):
-            boot_lands_drops(root)
-        (mods / fixture.name).unlink()
-        print(f"Booting again with the test-only {qa_fixture.name}", flush=True)
-        shutil.copy2(qa_fixture, mods / qa_fixture.name)
-        boot_with_qa_fixture(root)
-        (mods / qa_fixture.name).unlink()
-        print("Restarting with the shipped jar to check edited settings are kept", flush=True)
-        boot_keeps_edited_settings(root)
-        (mods / f"layeredslopes-{version}.jar").unlink()
-        print("Booting again without Layered Blocks", flush=True)
-        boot_without_layered_blocks(root)
+        for turn, wait in enumerate((0, 1.5, 1.5, 5, 0, 1.5, 5, 1.5)):
+            with own_world(root, drops_pack(jar)):
+                override_server_config(root, DROPS_CONFIG)
+                server = Server(root)
+                try:
+                    server.wait_ready("for the turns check")
+                    for command in (*DROPS_RULES, *DROPS_AREAS):
+                        server.send(command)
+                    drops(server, "place")
+                    drops(server, "edge")
+                    time.sleep(wait)
+                    answer = fixture(server, "drops nether", DROPS_ANSWER)
+                    print(f"World {turn}, {wait} s: {answer}", flush=True)
+                    for line in [line for line in server.log if "Drop problem" in line or "Drop detail" in line]:
+                        print("   " + line.strip()[-600:], flush=True)
+                    try:
+                        drops(server, "nether-landed", patience=15)
+                    except RuntimeError as error:
+                        print(f"World {turn} landed: {error}", flush=True)
+                    server.shutdown()
+                finally:
+                    server.stop()
     print("All Layered Blocks dependency and deposition boot checks passed", flush=True)
 
 

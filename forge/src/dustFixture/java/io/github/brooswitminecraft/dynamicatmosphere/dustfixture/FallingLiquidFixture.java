@@ -258,6 +258,7 @@ final class FallingLiquidFixture {
             if (lava != SHOWER_LEVELS) problems.add("Nether: " + lava + " levels of lava instead of " + SHOWER_LEVELS);
             return problems;
         }
+        problems.add("DETAIL at first: " + detail(level));
         fog(level, 100);
         shower(level, problems, "a deposit", 100_000, 1200, SHOWER_COST, 1);
         shower(level, problems, "no room for its drop", 0, 1, 0, 1);
@@ -275,8 +276,18 @@ final class FallingLiquidFixture {
         int before = WeatheringFixture.amountAndCapacity(level, ROOM.above(8), FOG)[0];
         rain(level, maxDrops, perMinute);
         int used = before - WeatheringFixture.amountAndCapacity(level, ROOM.above(8), FOG)[0], now = drops(level, room()).size();
+        problems.add("DETAIL " + what + ": used " + used + ", before " + before + ", drops " + now + ", " + detail(level));
         if (used != spent) problems.add("Nether, " + what + ": used " + used + " fog instead of " + spent);
         if (now != drops) problems.add("Nether, " + what + ": " + now + " drops instead of " + drops);
+    }
+
+    private static String detail(ServerLevel level) {
+        int all = 0; var where = new StringBuilder();
+        for (var entity : level.getAllEntities()) if (entity instanceof FallingCondensation) { all++; where.append(entity.position()).append(entity.isAlive()); }
+        var odd = new StringBuilder();
+        for (var pos : BlockPos.betweenClosed(ROOM, ROOM.offset(3, ROOM_HEIGHT - 1, 3))) if (!level.getBlockState(pos).isAir()) odd.append(pos.toShortString()).append(level.getBlockState(pos)).append(' ');
+        return "all " + all + " " + where + ", live " + drop("live", level) + ", " + drop("status") + ", ticking " + level.isPositionEntityTicking(ROOM.above(8)) + ", loaded " + level.areEntitiesLoaded(net.minecraft.world.level.ChunkPos.asLong(ROOM)) + ", odd " + odd
+            + ", may " + java.util.stream.IntStream.range(0, 16).mapToObj(i -> "" + WeatheringFixture.call("mayDepositLava", level, ROOM.offset(i % 4, 0, i / 4))).toList();
     }
 
     private static AABB room() { return new AABB(ROOM).expandTowards(3, ROOM_HEIGHT, 3); }
