@@ -51,7 +51,9 @@ final class QaIllumination {
                     }
                     case "unloadedProbe" -> {
                         require(!level.isLoaded(at(-3,1,0)),"source chunk still loaded");
+                        int before=level.getChunkSource().getLoadedChunksCount();
                         require(light(-3,1,0)==0,"unloaded source does not protect spawn");
+                        require(level.getChunkSource().getLoadedChunksCount()==before,"unloaded query did not add chunks");
                         require(!level.isLoaded(at(-3,1,0)),"light query did not load source chunk");
                     }
                     case "vapor" -> require(io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereMod.emitVapor(level,at(-3,2,3),io.github.brooswitminecraft.dynamicatmosphere.AtmosphereGridLayout.FULL_CELL),"vapor emitted into sealed fixture");
@@ -92,6 +94,7 @@ final class QaIllumination {
     }
     private static void probe(){
         require(source instanceof ItemEntity,"actual dropped source");
+        int loadedBefore=level.getChunkSource().getLoadedChunksCount();
         long start=System.nanoTime();int origin=light(-3,1,0);long elapsed=System.nanoTime()-start;
         require(origin==14,"64 torches give exactly 14");require(light(-2,1,0)==13,"one block attenuation");
         require(light(2,1,0)==0,"opaque wall blocks propagation");
@@ -100,6 +103,7 @@ final class QaIllumination {
         require(SpawnPlacements.checkSpawnRules(EntityType.ZOMBIE,level,MobSpawnType.NATURAL,at(2,1,0),RandomSource.create(1)),"unlit side remains eligible");
         require(SpawnPlacements.checkSpawnRules(EntityType.ZOMBIE,level,MobSpawnType.SPAWNER,at(-2,1,0),RandomSource.create(1)),"ordinary spawner eligibility unchanged");
         start=System.nanoTime();for(int i=0;i<1000;i++) require(light(-2,1,0)==13,"stationary sample cached");long cached=System.nanoTime()-start;
+        require(level.getChunkSource().getLoadedChunksCount()==loadedBefore,"read probes did not load extra chunks");
         System.out.printf("ILLUMINATION METRIC firstSampleMs=%.3f cached1000Ms=%.3f%n",elapsed/1e6,cached/1e6);
     }
 }

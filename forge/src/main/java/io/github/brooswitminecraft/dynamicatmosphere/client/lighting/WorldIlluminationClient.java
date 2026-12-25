@@ -6,12 +6,12 @@ import io.github.brooswitminecraft.dynamicatmosphere.WorldIlluminationConfig.Set
 import io.github.brooswitminecraft.dynamicatmosphere.WorldIlluminationConfig.Mode;
 import static io.github.brooswitminecraft.dynamicatmosphere.client.lighting.WorldLightField.*;
 import net.minecraft.client.Minecraft;
+import io.github.brooswitminecraft.dynamicatmosphere.illumination.LoadedLightView;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.chunk.LevelChunk;
-import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.lighting.LevelLightEngine;
 import net.minecraft.world.level.lighting.LightEngine;
 import net.minecraft.world.level.block.state.BlockState;
@@ -95,7 +95,8 @@ public final class WorldIlluminationClient {
         int count=Math.max(1,current.work()/8); boolean propagated=false;
         for(Source source:desired) if(!active.containsKey(source)) {
             if(count--<=0 || (propagated&&System.nanoTime()>deadline)) break;
-            Map<Section,byte[]> result=propagate(source,WorldIlluminationClient::opacity);
+            var view=new LoadedLightView(level);
+            Map<Section,byte[]> result=propagate(source,(a,b,dir)->opacity(view,a,b,dir));
             active.put(source,result); changed.addAll(result.keySet()); coverageDirty=true; propagated=true;
         }
         // At least one sky section each frame when pending, even after a slow source scan.
@@ -103,7 +104,8 @@ public final class WorldIlluminationClient {
         for(Section s:order) if(skyPending.contains(s)) {
             if(!discovered.containsKey(s)||!hasSkyColumns(s)) continue;
             if(skyCount--<=0 || (skyUpdated&&System.nanoTime()>deadline)) break;
-            byte[] result=level.dimensionType().hasSkyLight()?sky(s,WorldIlluminationClient::lowestSky,WorldIlluminationClient::opacity):new byte[4096];
+            var view=new LoadedLightView(level);
+            byte[] result=level.dimensionType().hasSkyLight()?sky(s,WorldIlluminationClient::lowestSky,(a,b,dir)->opacity(view,a,b,dir)):new byte[4096];
             skyField.put(s,result); skyPending.remove(s); markDirty(s); skyUpdated=true;
         }
         boolean fieldUpdated=!changed.isEmpty(); if(fieldUpdated) rebuild();
@@ -135,21 +137,21 @@ public final class WorldIlluminationClient {
         snapshot=Snapshot.EMPTY; settings=null; center=null; order=List.of(); wanted=Set.of(); desired=Set.of();
         discovered.clear(); overflow.clear(); active.clear(); field.clear(); skyField.clear(); skyPending.clear(); changed.clear(); dirty.clear(); day=-1; scanCursor=0; coverageDirty=true;
     }
-    private static LevelChunk chunk(Section s) { return level.getChunkSource().getChunk(s.x(),s.z(),ChunkStatus.FULL,false); }
+    private static LevelChunk chunk(Section s) { return level.getChunkSource().getChunkNow(s.x(),s.z()); }
     private static void scan(int work,long deadline) {
         boolean scanned=false;
         while(scanCursor<order.size() && work>0 && (!scanned||System.nanoTime()<deadline)) {
             Section s=order.get(scanCursor++); if(discovered.containsKey(s)) continue;
             LevelChunk chunk=chunk(s); if(chunk==null) continue;
             work--; scanned=true; var section=chunk.getSection(level.getSectionIndexFromSectionY(s.y()));
-            ArrayList<Source> sources=new ArrayList<>();
+            ArrayList<Source> sources=new ArrayList<>();var view=new LoadedLightView(level);
             if(!section.hasOnlyAir()) {
                 // Context-specific light emission allows modded blocks to consult their state/position.
                 for(int y=0;y<16;y++) for(int z=0;z<16;z++) for(int x=0;x<16;x++) {
                     var state=section.getBlockState(x,y,z);
                     if(state.isAir()) continue;
                     BlockPos p=new BlockPos(s.x()*16+x,s.y()*16+y,s.z()*16+z);
-                    int brightness=state.getLightEmission(level,p); if(brightness<=0) continue;
+                    int brightness=state.getLightEmission(view,p); if(brightness<=0) continue;
                     String id=BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
                     sources.add(new Source(p,Math.min(15,brightness),WorldIlluminationConfig.emitterColor(id,settings.colors())));
                 }
@@ -174,14 +176,14 @@ public final class WorldIlluminationClient {
             var entry=it.next(); if(!desired.contains(entry.getKey())) { changed.addAll(entry.getValue().keySet()); it.remove(); }
         }
     }
-    private static int opacity(BlockPos from,BlockPos p,Direction dir) {
+    private static int opacity(LoadedLightView view,BlockPos from,BlockPos p,Direction dir) {
         if(level.isOutsideBuildHeight(p)) return p.getY()>=level.getMaxBuildHeight()?1:15;
-        LevelChunk target=chunk(Section.at(p)); if(target==null) return 15;
-        var state=target.getBlockState(p); int cost=Math.max(1,state.getLightBlock(level,p));
-        if(cost>=15) return cost;
-        LevelChunk source=chunk(Section.at(from)); if(source==null) return 15;
-        var a=source.getBlockState(from);
-        return LightEngine.getLightBlockInto(level,a,from,state,p,dir,cost);
+        if(!view.loaded(p))return 15;
+        var state=view.getBlockState(p); int cost=Math.max(1,state.getLightBlock(view,p));
+        if(cost>=15)return cost;
+        if(from.getY()>=level.getMaxBuildHeight())return LightEngine.getLightBlockInto(view,net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(),from,state,p,dir,cost);
+        if(!view.loaded(from))return 15;
+        return LightEngine.getLightBlockInto(view,view.getBlockState(from),from,state,p,dir,cost);
     }
     private static boolean hasSkyColumns(Section section) {
         if(!level.dimensionType().hasSkyLight()) return true;
@@ -189,7 +191,7 @@ public final class WorldIlluminationClient {
         return true;
     }
     private static int lowestSky(int x,int z) {
-        LevelChunk chunk=level.getChunkSource().getChunk(x>>4,z>>4,ChunkStatus.FULL,false);
+        LevelChunk chunk=level.getChunkSource().getChunkNow(x>>4,z>>4);
         return chunk==null?Integer.MAX_VALUE:chunk.getSkyLightSources().getLowestSourceY(x&15,z&15);
     }
     private static void rebuild() {
@@ -231,7 +233,7 @@ public final class WorldIlluminationClient {
     /** Client block packets invalidate both emitter discovery and all nearby source propagation. */
     public static void blockChanged(ClientLevel changedLevel,BlockPos p,BlockState oldState,BlockState newState) {
         if(changedLevel!=level || settings==null || (settings.mode()==Mode.VANILLA&&!fogDemand)) return;
-        if(!LightEngine.hasDifferentLightProperties(level,p,oldState,newState)) return;
+        if(!LightEngine.hasDifferentLightProperties(new LoadedLightView(level),p,oldState,newState)) return;
         Section s=Section.at(p);
         if(wanted.contains(s)) { discovered.remove(s); overflow.remove(s); selectionDirty=true; coverageDirty=true; scanCursor=0; }
         invalidateSky(s.x(),s.z());

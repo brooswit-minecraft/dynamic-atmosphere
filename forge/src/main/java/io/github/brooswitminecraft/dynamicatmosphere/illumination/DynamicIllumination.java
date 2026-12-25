@@ -98,8 +98,9 @@ public final class DynamicIllumination {
         LightSourceIndex.Source source=null;
         if(brightness>0) {
             BlockPos pos=BlockPos.containing(entity.getX(),item?entity.getY()+.15:entity.getEyeY()-.25,entity.getZ());
-            if(level.isLoaded(pos)&&!level.isOutsideBuildHeight(pos)) {
-                if(level.getFluidState(pos).is(FluidTags.WATER)) {mainLight=emission(main,true);offLight=emission(off,true);brightness=Math.max(mainLight,offLight);}
+            var chunk=LoadedLightView.chunkNow(level,pos);
+            if(chunk!=null) {
+                if(chunk.getBlockState(pos).getFluidState().is(FluidTags.WATER)) {mainLight=emission(main,true);offLight=emission(off,true);brightness=Math.max(mainLight,offLight);}
                 int tint=level.isClientSide?DynamicLightColor.combinedTint(tint(main),mainLight,tint(off),offLight):DynamicLightColor.WHITE;
                 if(brightness>0) source=new LightSourceIndex.Source(pos.asLong(),brightness,tint);
             }
@@ -123,7 +124,7 @@ public final class DynamicIllumination {
     }
     public static void blockChanged(Level level,BlockPos pos,net.minecraft.world.level.block.state.BlockState previous,net.minecraft.world.level.block.state.BlockState next) {
         var i=LEVELS.get(level);
-        if(i!=null && i.cachedNear(pos) && net.minecraft.world.level.lighting.LightEngine.hasDifferentLightProperties(level,pos,previous,next))i.invalidate(pos);
+        if(i!=null && i.cachedNear(pos) && net.minecraft.world.level.lighting.LightEngine.hasDifferentLightProperties(new LoadedLightView(level),pos,previous,next))i.invalidate(pos);
     }
     private DynamicIllumination() {}
 }

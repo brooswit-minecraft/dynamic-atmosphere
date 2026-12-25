@@ -53,19 +53,19 @@ public final class DynamicLightField {
         return solve(level,origin,emission,true);
     }
     static Long2ByteOpenHashMap solve(Level level, BlockPos origin, int emission, boolean obstructionAware) {
-        if (level.isOutsideBuildHeight(origin) || !level.isLoaded(origin)) return new Long2ByteOpenHashMap();
-        if (!obstructionAware) return solve(origin,emission,(from,to,direction)->level.isOutsideBuildHeight(to)||!level.isLoaded(to)?16:1);
-        if (level.getBlockState(origin).getLightBlock(level, origin)>=15) return new Long2ByteOpenHashMap();
-        // Cache actual cell states within a solve; each edge otherwise repeats world queries.
+        var view=new LoadedLightView(level);
+        if (!view.loaded(origin)) return new Long2ByteOpenHashMap();
+        if (!obstructionAware) return solve(origin,emission,(from,to,direction)->view.loaded(to)?1:16);
+        if (view.getBlockState(origin).getLightBlock(view, origin)>=15) return new Long2ByteOpenHashMap();
+        // Cache actual cell states within a solve; all neighbor/shape reads use the same no-ticket view.
         var states = new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<BlockState>();
-        java.util.function.Function<BlockPos,BlockState> state = pos -> states.computeIfAbsent(pos.asLong(), k ->
-            level.isOutsideBuildHeight(pos) || !level.isLoaded(pos) ? net.minecraft.world.level.block.Blocks.BEDROCK.defaultBlockState() : level.getBlockState(pos));
+        java.util.function.Function<BlockPos,BlockState> state = pos -> states.computeIfAbsent(pos.asLong(), k->view.getBlockState(pos));
         return solve(origin, emission, (from, to, direction) -> {
-            if (level.isOutsideBuildHeight(to) || !level.isLoaded(to)) return 16;
+            if (!view.loaded(to)) return 16;
             BlockState destination = state.apply(to);
-            int opacity = Math.max(1, destination.getLightBlock(level, to));
+            int opacity = Math.max(1, destination.getLightBlock(view, to));
             if (opacity >= 15) return 16;
-            return LightEngine.getLightBlockInto(level, state.apply(from), from, destination, to, direction, opacity);
+            return LightEngine.getLightBlockInto(view, state.apply(from), from, destination, to, direction, opacity);
         });
     }
 
