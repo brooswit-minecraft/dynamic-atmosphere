@@ -2,6 +2,8 @@ package io.github.brooswitminecraft.dynamicatmosphere.client.lighting;
 
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import java.util.*;
+import java.util.function.Consumer;
+import net.minecraft.core.BlockPos;
 
 /**
  * Column heights the current skylight sections were built from. A block change reports only the
@@ -33,6 +35,15 @@ final class SkylightColumns {
         if(heights==null||!heights.known.get(i)) return height;
         int previous=heights.y[i]; heights.y[i]=height;
         return previous;
+    }
+    /**
+     * Visits the sections a light change at p can make stale. The column's actual height is compared
+     * every time: a change in emission alone can still move it, through a neighbour whose own
+     * occlusion depends on the block at p.
+     */
+    void changed(BlockPos p,int height,boolean occlusionChanged,int bottom,int top,Consumer<WorldLightField.Section> sink) {
+        int previous=replace(p.getX(),p.getZ(),height);
+        if(occlusionChanged||previous!=height) WorldLightField.skyDependents(p,previous,height,bottom,top,sink);
     }
     List<Moved> drainMoved() {
         if(moved.isEmpty()) return List.of();

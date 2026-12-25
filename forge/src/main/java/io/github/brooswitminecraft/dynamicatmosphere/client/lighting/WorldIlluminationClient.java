@@ -283,9 +283,11 @@ public final class WorldIlluminationClient {
             !emitterIdentityChanged(oldState.getLightEmission(view,p),newState.getLightEmission(view,p),oldState.getBlock()==newState.getBlock()))return;
         Section s=Section.at(p);
         if(wanted.contains(s)) { discovered.remove(s); overflow.remove(s); coverage.touch(s); selectionDirty=true; scanCursor=0; }
-        // A torch in open air changes emission alone; skylight passes it as before.
-        if(oldState.useShapeForLightOcclusion()||newState.useShapeForLightOcclusion()||
-            oldState.getLightBlock(view,p)!=newState.getLightBlock(view,p))invalidateSkyNear(p);
+        // Chunk heights and blocks are current before the client is told of a change. A torch in
+        // open air changes emission alone and leaves its column's height; skylight passes it as before.
+        if(level.dimensionType().hasSkyLight()) // otherwise every section is constant
+            skyColumns.changed(p,lowestSky(p.getX(),p.getZ()),occlusionChanged(view,p,oldState,newState),
+                level.getMinSection(),level.getMaxSection(),WorldIlluminationClient::dropSky);
         for(var it=active.entrySet().iterator();it.hasNext();) {
             var e=it.next(); if(e.getKey().pos().distManhattan(p)<=15) { changed.addAll(e.getValue().keySet()); coverage.touch(Section.at(e.getKey().pos())); it.remove(); }
         }
@@ -305,11 +307,15 @@ public final class WorldIlluminationClient {
     private static void forgetDiscovery(java.util.function.Predicate<Section> gone) {
         discovered.keySet().removeIf(s->{ if(!gone.test(s))return false; coverage.touch(s);return true; });overflow.removeIf(gone);
     }
-    /** Drops only skylight this block, or the column height it moved, can reach. Heights are current before the client is told of a change. */
-    private static void invalidateSkyNear(BlockPos p) {
-        if(!level.dimensionType().hasSkyLight())return; // every section is constant there
-        int height=lowestSky(p.getX(),p.getZ());
-        skyDependents(p,skyColumns.replace(p.getX(),p.getZ(),height),height,level.getMinSection(),level.getMaxSection(),WorldIlluminationClient::dropSky);
+    private static boolean occlusionChanged(LoadedLightView view,BlockPos p,BlockState oldState,BlockState newState) {
+        if(oldState.useShapeForLightOcclusion()||newState.useShapeForLightOcclusion()||
+            oldState.getLightBlock(view,p)!=newState.getLightBlock(view,p))return true;
+        // Only blocks with a dynamic shape have their occlusion evaluated in place, where it may read p.
+        for(Direction direction:Direction.values()) {
+            BlockPos beside=p.relative(direction);
+            if(!level.isOutsideBuildHeight(beside)&&view.loaded(beside)&&view.getBlockState(beside).getBlock().hasDynamicShape())return true;
+        }
+        return false;
     }
     /** Incomplete until rebuilt: a changed section falls back to native skylight, never to its old field. */
     private static void dropSky(Section s) {

@@ -89,8 +89,60 @@ class SkylightInvalidationTest {
         assertEquals(dependents(new BlockPos(8,100,8),50,50),dependents(new BlockPos(8,100,8),Integer.MIN_VALUE,Integer.MIN_VALUE));
         assertEquals(dependents(new BlockPos(8,100,8),50,50),dependents(new BlockPos(8,100,8),Integer.MAX_VALUE,Integer.MAX_VALUE));
     }
-    private static Set<Section> dependents(BlockPos p,int from,int to) { Set<Section> result=new HashSet<>();skyDependents(p,from,to,-4,20,result::add);return result; }
+    private static Set<Section> dependents(BlockPos p,int from,int to) { return dependents(p,from,to,-4,20); }
+    private static Set<Section> dependents(BlockPos p,int from,int to,int bottom,int top) { Set<Section> result=new HashSet<>();skyDependents(p,from,to,bottom,top,result::add);return result; }
     private static int count(BlockPos p,int from,int to,int bottom,int top) { int[] n={0};skyDependents(p,from,to,bottom,top,s->n[0]++);return n[0]; }
+
+    /** A cover whose occlusion depends on the block under it: open over a lamp, closed over anything else. */
+    private static final class Covered {
+        final World world=new World(); final BlockPos lamp=new BlockPos(40,20,40);
+        final SkylightColumns columns=new SkylightColumns();
+        Covered() {
+            for(int x=0;x<SIDE;x++)for(int z=0;z<SIDE;z++)world.cost[world.at(x,21,z)]=15;
+            for(int x=0;x<SIDE;x++)for(int z=0;z<SIDE;z++)for(int y=FLOOR;y<4;y++)world.cost[world.at(x,y,z)]=15;
+        }
+        /** Emission alone changes at the lamp; its own cost stays that of air. */
+        void light(boolean on) { world.cost[world.at(40,21,40)]=(byte)(on?0:15); }
+        Map<Section,byte[]> lightAll() {
+            Map<Section,byte[]> result=new HashMap<>();
+            for(int x=1;x<4;x++)for(int y=BOTTOM;y<TOP;y++)for(int z=1;z<4;z++) {
+                Section s=new Section(x,y,z);
+                result.put(s,sky(s,(cx,cz)->columns.use(cx,cz,world.lowestDirectY(cx,cz)),(from,to,direction)->world.opacity(to)));
+            }
+            return result;
+        }
+        Set<Section> changed(BlockPos p,boolean occlusion) {
+            Set<Section> dropped=new HashSet<>();
+            columns.changed(p,world.lowestDirectY(p.getX(),p.getZ()),occlusion,BOTTOM,TOP,dropped::add);
+            return dropped;
+        }
+    }
+
+    @Test void emissionChangeThatMovesTheColumnThroughItsNeighbourDropsWhatItLit() {
+        var covered=new Covered();var before=covered.lightAll();
+        for(boolean on:new boolean[]{true,false}) {
+            int from=covered.world.lowestDirectY(40,40);
+            covered.light(on);
+            assertNotEquals(from,covered.world.lowestDirectY(40,40));
+            assertEquals(0,covered.world.cost[covered.world.at(40,20,40)],"the edited block itself never blocks light");
+            Set<Section> dropped=covered.changed(covered.lamp,false);
+            var after=covered.lightAll();int stale=0;
+            for(var e:after.entrySet())if(!Arrays.equals(e.getValue(),before.get(e.getKey()))) {
+                stale++;assertTrue(dropped.contains(e.getKey()),()->"stale skylight in "+e.getKey());
+            }
+            assertTrue(stale>0,"opening the cover must change skylight");
+            assertEquals(List.of(),covered.columns.drainMoved(),"the block event already accounted for the height");
+            before=after;
+        }
+    }
+
+    @Test void emissionChangeAtAnUnmovedHeightLeavesSkylightAlone() {
+        var covered=new Covered();covered.lightAll();
+        assertEquals(Set.of(),covered.changed(covered.lamp,false));
+        assertEquals(Set.of(),covered.changed(new BlockPos(41,30,40),false)); // a torch above the cover
+        // The same place with a change in occlusion still counts, whether or not the height moved.
+        assertEquals(dependents(covered.lamp,22,22,BOTTOM,TOP),covered.changed(covered.lamp,true));
+    }
 
     @Test void columnsRememberTheHeightSectionsWereBuiltFrom() {
         var columns=new SkylightColumns();
