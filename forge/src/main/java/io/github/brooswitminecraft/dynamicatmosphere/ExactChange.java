@@ -40,6 +40,7 @@ final class ExactChange {
         boolean back = world.apply(pos) == before;
         // Without its lower half, the top of the old plant would be left standing on whatever is there now.
         if (above != null && (back || !clears)) writer.set(top, beforeAbove, QUIET);
-        return !back || world.apply(top) != beforeAbove;
+        // Putting the top back can set off a change below it, so both are looked at again.
+        return world.apply(pos) != before || world.apply(top) != beforeAbove;
     }
 }
