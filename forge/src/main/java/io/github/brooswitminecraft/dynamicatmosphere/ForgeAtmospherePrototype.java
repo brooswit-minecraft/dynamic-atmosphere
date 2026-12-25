@@ -476,8 +476,12 @@ final class ForgeAtmospherePrototype {
         return false;
     }
 
-    /** One layer of the block at {@code pos} for exactly {@code amount} units: both happen, or neither. */
+    /**
+     * One layer of the block at {@code pos} for exactly {@code amount} units: both happen, or neither. Not at the
+     * edge of loaded land, where telling the neighbours of the change would load the next chunk.
+     */
     boolean emitLayer(ServerLevel level, BlockPos pos, BlockState state, BlockPos destination, String material, int amount) {
+        if (!level.hasChunksAt(pos.offset(-1,-1,-1),pos.offset(1,1,1))) return false;
         if (!hasExactHeadroom(packCell(level,destination,material).amount(),amount) || !LayerExchange.canTake(level,pos,state)) return false;
         // The gas first, as in evaporate: neighbours that react to the layer already find it paid out.
         if (!emitPack(level,destination,material,amount)) return false;

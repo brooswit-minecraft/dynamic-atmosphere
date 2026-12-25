@@ -205,7 +205,7 @@ LAYERS_ANSWER = r"Layer (check: .*|cells .*)"
 NATURAL_AREA = "execute in minecraft:the_nether run forceload add 1600 1600 1791 1791"
 NATURAL_CHUNKS = 16 * 16  # these, and the two rows around them
 NATURAL_LEAST = 200 * 16 * 64  # gas in 200 glowstone blocks
-NATURAL_REPORT = re.compile(r"Natural glowstone: chunks=(\d+), waiting=(\d+), generated=(\d+), gas=(\d+), now=(\d+), free=(\d+)")
+NATURAL_REPORT = re.compile(r"Natural glowstone: chunks=(\d+), waiting=(\d+), generated=(\d+), gas=(\d+), now=(\d+), free=(\d+), beyond=(\d+)")
 NATURAL_ANSWER = r"Natural glowstone(: .*| failed: .*)"
 
 
@@ -589,15 +589,18 @@ def boot_trades_layers(root):
 
 
 def natural_state(server):
-    """Chunks, chunks still waiting for their first gas, and the Glow Gas generated, in the air and in all."""
+    """Chunks, chunks still waiting for their first gas, the paid gas generated, in the air and in all, free gas and chunks beyond."""
     return tuple(int(value) for value in NATURAL_REPORT.search(fixture(server, "glowstone", NATURAL_ANSWER)).groups())
 
 
 def require_natural(state, made):
-    """All glowstone and its gas together is still exactly what was generated, however much free Glow Gas there is."""
-    chunks, waiting, _, gas, now, free = state
-    if chunks != NATURAL_CHUNKS or waiting or made < NATURAL_LEAST or gas < 64 or free < 1 or now != made:
-        raise RuntimeError(f"Natural glowstone does not add up to {made}: chunks, waiting, generated, gas, now, free = {state}")
+    """
+    All glowstone and its gas together is still exactly what was generated, however much free Glow Gas there is, and
+    giving off gas at the edge of loaded land loaded nothing beyond it.
+    """
+    chunks, waiting, _, gas, now, free, beyond = state
+    if chunks != NATURAL_CHUNKS or waiting or made < NATURAL_LEAST or gas < 64 or free < 1 or now != made or beyond:
+        raise RuntimeError(f"Natural glowstone does not add up to {made}: chunks, waiting, generated, gas, now, free, beyond = {state}")
 
 
 def boot_keeps_natural_glowstone(root):
