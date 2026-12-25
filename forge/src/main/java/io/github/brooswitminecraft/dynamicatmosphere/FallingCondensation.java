@@ -20,6 +20,7 @@ import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 
 /**
@@ -68,13 +69,22 @@ public final class FallingCondensation extends Entity {
             merged++;
             return true;
         }
-        if (live(level) >= config.maxPerDimension()) return false;
+        return launch(level, new Vec3(pos.getX() + 0.5, pos.getY() + 0.375, pos.getZ() + 0.5), Vec3.ZERO, liquid, load, material, rule);
+    }
+
+    /**
+     * One drop of its own from {@code at}, moving at {@code velocity} blocks per tick. False, with
+     * nothing changed, for an empty load or when the dimension already holds its full number of drops.
+     */
+    static boolean launch(ServerLevel level, Vec3 at, Vec3 velocity, LiquidBlock liquid, LiquidLoad load, String material, String rule) {
+        if (load.isEmpty() || live(level) >= DynamicAtmosphereServerConfig.snapshot().fallingLiquid().maxPerDimension()) return false;
         var drop = new FallingCondensation(DynamicAtmosphereRegistry.FALLING_CONDENSATION.get(), level);
         drop.entityData.set(LIQUID, liquid.defaultBlockState());
         drop.load = load;
         drop.material = material;
         drop.rule = rule;
-        drop.setPos(pos.getX() + 0.5, pos.getY() + 0.375, pos.getZ() + 0.5);
+        drop.setPos(at);
+        drop.setDeltaMovement(velocity);
         if (!level.addFreshEntity(drop)) return false;
         formed++;
         return true;
