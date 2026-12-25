@@ -83,12 +83,16 @@ final class AtmosphericEvents {
             PrecipitationDirection.DOWN, slime.rainMaterialCost(),
             List.of(new PrecipitationAction(new AtmosphericAction(AtmosphericAction.Type.SPAWN_ITEM,
                 Map.of("item", "minecraft:slime_ball")), slime.rainChance())));
-        var snow = new PrecipitationRule("snow",
-            List.of(new Condition.ConcentrationAtLeast(slime.snowMinConcentration()),
-                new Condition.BiomeTemperatureAtMost(slime.snowMaxBiomeTemperature())),
-            PrecipitationDirection.DOWN, slime.snowMaterialCost(),
-            List.of(new PrecipitationAction(new AtmosphericAction(AtmosphericAction.Type.PLACE_BLOCK,
-                Map.of("block", "minecraft:slime_block")), slime.snowChance())));
-        return List.of(rain, snow);
+        return List.of(rain);
+    }
+
+    /**
+     * Nine slimeballs craft into a slime block, whose sixteen layers give {@code slime_emits_layers}
+     * back their gas. A slimeball never costs less than its share of that, so no crafting makes slime.
+     */
+    static final int SLIMEBALL_MIN_COST = 36;
+
+    static int slimeballCost(double fraction, int capacity) {
+        return Math.max(SLIMEBALL_MIN_COST, (int) Math.round(fraction * capacity));
     }
 }

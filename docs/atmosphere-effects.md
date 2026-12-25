@@ -1,12 +1,13 @@
 # Atmospheric exposure and potion effects
 
-Rules live in `data/<namespace>/atmosphere/atmosphere_to_effect_entity/`. An eligible cell rolls once per check and applies the configured potion effect to each qualifying living entity. Leaving the cell stops refreshes; the remaining duration counts down normally. Vanilla effect immunity and stacking apply. Any configured cost is charged once for the check if at least one application succeeds.
+Rules live in `data/<namespace>/atmosphere/atmosphere_to_effect_entity/`. An eligible cell rolls once per check and applies the configured potion effect to each qualifying living entity. Leaving the cell stops refreshes; the remaining duration counts down normally. Vanilla effect immunity and stacking apply. Any configured cost is charged once for the check if at least one application succeeds, or once for each creature with `cost_per_entity`.
 
 | Field | Meaning |
 |---|---|
 | `material`, `effect` | Atmospheric material ID and registered mob effect ID. |
 | `min_fullness`, `chance_per_check` | Minimum cell density and probability per eligible cell check. |
 | `check_interval_ticks`, `duration_ticks`, `amplifier` | Check cadence, duration after application and zero-based effect amplifier. |
+| `cost_on_success`, `cost_per_entity` | Units spent (default 0). With `cost_per_entity: true` every creature that gets or renews the effect costs that much, and the check stops when the cell runs out. |
 | `exposure` | `eyes` (default), `feet` (entity position), or `body` (any bounding-box overlap). |
 | `activity` | `any` (default), `on_ground`, `airborne` (off ground and outside water/lava), `eyes_in_water`, `sprinting`, or `burning`. |
 | `affected_entities`, `excluded_entities` | Arrays of entity IDs or `#namespace:tag` selectors. Empty inclusion allows all living types. Exclusion takes precedence. Spectators are skipped. |
@@ -61,6 +62,7 @@ For example, dense sculk reveals sprinting creatures first. At 82% fullness a se
 | lush_spores | regeneration | 0.5 | body / eyes_in_water | axolotl | 110 / 120 |
 | basement_dust | mining_fatigue | 0.75 | eyes / any | player | 65 / 80 |
 | slime | jump_boost | 0.52 | feet / on_ground | slime, frog, player | 80 / 60 |
+| glow_gas | glowing | 0.3 | body / any | All except armor_stand | 100 / 80, 4 units each |
 | emberfall | glowing | 0.48 | body / burning | All living | 90 / 80 |
 | brimstone | weakness | 0.72 | eyes / any | All except blaze, magma_cube, strider | 80 / 80 |
 | basalt_fume | mining_fatigue | 0.72 | eyes / any | player | 65 / 80 |

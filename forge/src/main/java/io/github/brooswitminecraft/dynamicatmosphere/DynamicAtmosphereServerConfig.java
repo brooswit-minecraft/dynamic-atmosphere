@@ -115,8 +115,6 @@ public final class DynamicAtmosphereServerConfig {
     private static final DoubleOption SLIME_BIG_DENSITY_THRESHOLD;
     private static final IntOption SLIME_PREFERRED_HEIGHT;
 
-    private static final IntOption GLOW_GAS_GLOWSTONE;
-
     private static final DoubleOption NETHER_FOG_MAX_CONDENSATION_CHANCE;
     private static final BooleanOption NETHER_FOG_LAVA_RAIN;
     private static final BooleanOption FALLING_LIQUID_ENABLED;
@@ -190,10 +188,6 @@ public final class DynamicAtmosphereServerConfig {
     private static final DoubleOption SLIME_RAIN_MIN_TEMPERATURE;
     private static final DoubleOption SLIME_RAIN_CHANCE;
     private static final DoubleOption SLIME_RAIN_MATERIAL_COST;
-    private static final DoubleOption SLIME_SNOW_MIN_CONCENTRATION;
-    private static final DoubleOption SLIME_SNOW_MAX_TEMPERATURE;
-    private static final DoubleOption SLIME_SNOW_CHANCE;
-    private static final DoubleOption SLIME_SNOW_MATERIAL_COST;
     private static final IntOption SLIME_PRECIPITATION_SURFACE_ATTEMPTS;
 
     private static final BooleanOption DYNAMIC_LIGHTS, DYNAMIC_HELD, DYNAMIC_DROPPED, DYNAMIC_BLOCK_ITEMS,
@@ -368,13 +362,6 @@ public final class DynamicAtmosphereServerConfig {
         builder.comment("MINECRAFT-1 (B1): Slime's preferred resting height (home), absolute and the",
             "same in every dimension, clamped to that dimension's build range.");
         SLIME_PREFERRED_HEIGHT = integer(builder, "preferredHeight", 64, -2048, 2048);
-        builder.pop();
-
-        builder.push("glowGas");
-        // No worldRestart/gameRestart marker is applied in this section: NeoForge's default is RestartType.NONE.
-        builder.comment("Emission per glowstone block found by the bounded, palette-gated section scan.");
-        GLOW_GAS_GLOWSTONE = materialAmount(builder, "glowstoneEmission", 51, 0, 1_000_000);
-        // MINECRAFT-1 (B2): Glow Gas's home is a literal Y=0, not configurable.
         builder.pop();
 
         builder.push("netherFog");
@@ -579,24 +566,17 @@ public final class DynamicAtmosphereServerConfig {
 
         builder.push("slimePrecipitation");
         // Spec section 44, Slime Fog's precipitation example: rain mode occasionally drops
-        // slimeballs, snow mode occasionally places slime blocks, selected by biome
-        // temperature exactly like vanilla rain/snow. This is independent of, and does not
+        // slimeballs where the biome is warm enough. This is independent of, and does not
         // replace, Slime's existing MINECRAFT-18 dissipation-triggered spawn.
-        builder.comment("Slime concentration (amount/capacity) required for either precipitation mode.");
+        builder.comment("Slime concentration (amount/capacity) required for rain mode.");
         SLIME_RAIN_MIN_CONCENTRATION = decimal(builder, "rainMinConcentration", 0.65, 0, 1);
-        builder.comment("Biome base temperature at or above which rain mode (not snow mode) applies.");
+        builder.comment("Biome base temperature at or above which rain mode applies.");
         SLIME_RAIN_MIN_TEMPERATURE = decimal(builder, "rainMinBiomeTemperature", 0.15, -10, 10);
         builder.comment("Chance, per processed cell per tick, that rain mode drops a slimeball.");
         SLIME_RAIN_CHANCE = decimal(builder, "rainChance", 0.02, 0, 1);
-        builder.comment("Fraction of the cell's capacity consumed when rain mode fires.");
+        builder.comment("Fraction of the cell's capacity consumed when rain mode fires, and never less than",
+            "36 units, a slimeball's share of the gas a slime block's layers give off.");
         SLIME_RAIN_MATERIAL_COST = decimal(builder, "rainMaterialCost", 0.01, 0, 1);
-        SLIME_SNOW_MIN_CONCENTRATION = decimal(builder, "snowMinConcentration", 0.65, 0, 1);
-        builder.comment("Biome base temperature at or below which snow mode (not rain mode) applies.");
-        SLIME_SNOW_MAX_TEMPERATURE = decimal(builder, "snowMaxBiomeTemperature", 0.15, -10, 10);
-        builder.comment("Chance, per processed cell per tick, that snow mode places a slime block.");
-        SLIME_SNOW_CHANCE = decimal(builder, "snowChance", 0.002, 0, 1);
-        builder.comment("Fraction of the cell's capacity consumed when snow mode fires.");
-        SLIME_SNOW_MATERIAL_COST = decimal(builder, "snowMaterialCost", 0.04, 0, 1);
         builder.comment("Bounded loaded-column search attempts for the precipitation_surface target.");
         SLIME_PRECIPITATION_SURFACE_ATTEMPTS = integer(builder, "surfaceSearchAttempts", 8, 1, 64);
         builder.pop();
@@ -688,7 +668,6 @@ public final class DynamicAtmosphereServerConfig {
                 ENDER_PEARL_IMPACT.get(), ENDER_MOB_INTERVAL.get(),
                 ENDER_PORTAL_INTERVAL.get(), ENDER_PORTAL_BLOCK.get(),
                 ENDER_END.get(), ENDER_END_GATE_CHANCE.get(), ENDER_END_SAND_CONDENSATION_CHANCE.get()),
-            new GlowGas(GLOW_GAS_GLOWSTONE.get()),
             new NetherFog(NETHER_FOG_MAX_CONDENSATION_CHANCE.get(), NETHER_FOG_LAVA_RAIN.get(),
                 NETHER_FOG_RAIN_MIN_FULLNESS.get(), NETHER_FOG_RAIN_CHANCE.get(), NETHER_FOG_RAIN_COST.get(),
                 NETHER_FOG_DEPOSIT_CHANCE.get(), NETHER_FOG_DEPOSITS_PER_MINUTE.get(), NETHER_FOG_RAIN_MAX_FALL.get(),
@@ -707,8 +686,7 @@ public final class DynamicAtmosphereServerConfig {
                 ZOMBIE_FOG_SPAWN_MULTIPLIER.get(), ZOMBIE_FOG_HEAT_MIN_TEMPERATURE.get(),
                 ZOMBIE_FOG_HEAT_CHANCE.get(), ZOMBIE_FOG_HEAT_MATERIAL_COST.get()),
             new SlimePrecipitation(SLIME_RAIN_MIN_CONCENTRATION.get(), SLIME_RAIN_MIN_TEMPERATURE.get(),
-                SLIME_RAIN_CHANCE.get(), SLIME_RAIN_MATERIAL_COST.get(), SLIME_SNOW_MIN_CONCENTRATION.get(),
-                SLIME_SNOW_MAX_TEMPERATURE.get(), SLIME_SNOW_CHANCE.get(), SLIME_SNOW_MATERIAL_COST.get(),
+                SLIME_RAIN_CHANCE.get(), SLIME_RAIN_MATERIAL_COST.get(),
                 SLIME_PRECIPITATION_SURFACE_ATTEMPTS.get()),
             new NetherGas(NETHER_GAS_NETHERRACK.get(), NETHER_GAS_MILD_FULLNESS.get(), NETHER_GAS_DANGEROUS_FULLNESS.get()),
             new Dimensions(new DimensionAtmosphereConfig(
@@ -813,7 +791,7 @@ public final class DynamicAtmosphereServerConfig {
     }
 
     public record Snapshot(RuntimeTuning runtime, Vapor vapor, VerticalMovement verticalMovement, Smoke smoke, Dust dust, VoidGas voidGas,
-                           Exhaust exhaust, Slime slime, ObsidianPowder obsidianPowder, GlowGas glowGas,
+                           Exhaust exhaust, Slime slime, ObsidianPowder obsidianPowder,
                            NetherFog netherFog, FallingLiquid fallingLiquid, EndSand endSand, PlantGrowth plantGrowth,
                            Integrations integrations, HeavyGas heavyGas, Magma magma,
                            Lightning lightning, GhastSpawn ghastSpawn, ZombieFog zombieFog,
@@ -869,8 +847,6 @@ public final class DynamicAtmosphereServerConfig {
                            int mobIntervalTicks, int portalIntervalTicks,
                            int portalBlockEmission, int endEmission, double endGateChance,
                            double endSandCondensationChance) { }
-    /** MINECRAFT-1 (B2): Glow Gas's home is a literal Y=0, not configurable. */
-    public record GlowGas(int glowstoneEmission) { }
     /** MINECRAFT-1 (B3): Nether Fog's home is the dimension's own bottom, not configurable. */
     public record NetherFog(double maxCondensationChance, boolean lavaRain, double lavaRainMinFullness,
                             double lavaRainChance, int lavaRainCost, double lavaDepositChance,
@@ -890,8 +866,7 @@ public final class DynamicAtmosphereServerConfig {
     public record ZombieFog(int deathEmission, double spawnConcentrationThreshold, double spawnMultiplier,
                             double heatMinBiomeTemperature, double heatChance, double heatMaterialCost) { }
     public record SlimePrecipitation(double rainMinConcentration, double rainMinBiomeTemperature,
-                                     double rainChance, double rainMaterialCost, double snowMinConcentration,
-                                     double snowMaxBiomeTemperature, double snowChance, double snowMaterialCost,
+                                     double rainChance, double rainMaterialCost,
                                      int surfaceSearchAttempts) { }
     public record NetherGas(int netherrackEmission, double mildFullness, double dangerousFullness) { }
 

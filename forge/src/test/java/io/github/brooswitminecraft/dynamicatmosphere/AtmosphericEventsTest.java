@@ -1,7 +1,6 @@
 package io.github.brooswitminecraft.dynamicatmosphere;
 
 import io.github.brooswitminecraft.dynamicatmosphere.engine.event.AtmosphericAction;
-import io.github.brooswitminecraft.dynamicatmosphere.engine.event.Condition;
 import io.github.brooswitminecraft.dynamicatmosphere.engine.event.EventContext;
 import io.github.brooswitminecraft.dynamicatmosphere.engine.event.PrecipitationDirection;
 import io.github.brooswitminecraft.dynamicatmosphere.engine.event.TargetSelection;
@@ -89,11 +88,11 @@ class AtmosphericEventsTest {
     }
 
     @Test
-    void slimePrecipitationBuildsRainAndSnowBySpecExample() {
+    void slimePrecipitationOnlyRainsSlimeballsWhereItIsWarm() {
         var config = configWith(null, null, null,
-            new DynamicAtmosphereServerConfig.SlimePrecipitation(0.65, 0.15, 0.02, 0.01, 0.65, 0.15, 0.002, 0.04, 8));
+            new DynamicAtmosphereServerConfig.SlimePrecipitation(0.65, 0.15, 0.02, 0.01, 8));
         var rules = AtmosphericEvents.slimePrecipitation(config);
-        assertEquals(2, rules.size());
+        assertEquals(1, rules.size());
         var rain = rules.get(0);
         assertEquals("rain", rain.mode());
         assertEquals(PrecipitationDirection.DOWN, rain.direction());
@@ -102,12 +101,17 @@ class AtmosphericEventsTest {
         assertEquals(0.02, rain.actions().get(0).chance());
         assertTrue(rain.conditionsMatch(new EventContext(0.70, false, 0.20)));
         assertFalse(rain.conditionsMatch(new EventContext(0.70, false, 0.10)), "too cold for rain mode");
+    }
 
-        var snow = rules.get(1);
-        assertEquals("snow", snow.mode());
-        assertEquals(AtmosphericAction.Type.PLACE_BLOCK, snow.actions().get(0).action().type());
-        assertEquals("minecraft:slime_block", snow.actions().get(0).action().param("block"));
-        assertTrue(snow.conditionsMatch(new EventContext(0.70, false, 0.10)));
-        assertFalse(snow.conditionsMatch(new EventContext(0.70, false, 0.20)), "too warm for snow mode");
+    @Test
+    void nineSlimeballsNeverCostLessThanTheSlimeBlockTheyCraftInto() throws Exception {
+        int perLayer;
+        try (var in = getClass().getResourceAsStream(
+                "/data/dynamicatmosphere/atmosphere/block_to_atmosphere/slime_emits_layers.json")) {
+            perLayer = com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(in)).getAsJsonObject().get("amount").getAsInt();
+        }
+        for (int capacity : new int[] {1, 64, 512, 4096})
+            assertTrue(9 * AtmosphericEvents.slimeballCost(0.01, capacity) >= 16 * perLayer, "capacity " + capacity);
+        assertEquals(256, AtmosphericEvents.slimeballCost(0.5, 512));
     }
 }

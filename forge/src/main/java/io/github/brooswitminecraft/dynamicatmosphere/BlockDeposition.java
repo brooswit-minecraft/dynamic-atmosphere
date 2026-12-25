@@ -144,14 +144,6 @@ record BlockDeposition(Block support, TagKey<Block> supportTag, Exposure exposur
         return wet == (moisture == Moisture.WET);
     }
 
-    /** One layer of {@code layer} at a supported empty position or on a stack of it that has room, else null. */
-    BlockState settle(ServerLevel level, BlockPos pos, BlockState old, Block layer) {
-        return DirtLayerDeposition.placementAt(spot(level, pos, old, layer), maxLayers)
-            .map(placed -> (placed.stacked() ? old : layer.defaultBlockState())
-                .setValue(LayeredBlock.ANCHOR, placed.anchor()).setValue(LayeredBlock.LAYERS, placed.layers()))
-            .orElse(null);
-    }
-
     /** What a layer of {@code layer} would find at {@code pos}, for every rule that lays one. */
     static DirtLayerDeposition.Spot spot(BlockGetter level, BlockPos pos, BlockState state, Block layer) {
         if (!state.isAir() && !state.is(layer)) return DirtLayerDeposition.Spot.other();

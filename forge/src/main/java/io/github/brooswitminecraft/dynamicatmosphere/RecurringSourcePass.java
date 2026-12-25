@@ -80,6 +80,11 @@ final class RecurringSourcePass {
         // Ambient filters run after the chance roll so skipped blocks cost no biome or grid lookup.
         if (rule.exposedAbove() && !level.getBlockState(pos.above()).isAir()) return;
         if (rule.biome() != null && !level.getBiome(pos).is(rule.biome())) return;
+        if (rule.takesLayer()) {
+            var cell = runtime.packCell(level,target,rule.material());
+            if (rule.fits(whole, cell.amount(), cell.capacity())) runtime.emitLayer(level,pos,state,target,rule.material(),whole);
+            return;
+        }
         if (rule.maxFullness() < 1) {
             var cell = runtime.packCell(level,target,rule.material());
             whole = rule.capped(whole, cell.amount(), cell.capacity());

@@ -1,0 +1,10 @@
+{
+  "material": "dynamicatmosphere:slime",
+  "replace": "minecraft:air",
+  "block": "dynamicterrain:layered_slime_block",
+  "settle_layers": 4,
+  "min_fullness": 0.6,
+  "chance_per_check": 0.05,
+  "cost_on_success": 20,
+  "check_interval_ticks": 1200
+}

@@ -1,0 +1,66 @@
+package io.github.brooswitminecraft.dynamicatmosphere;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.io.InputStreamReader;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** The shipped glowstone and slime rules give and take the same amount for one layer. */
+class LayerExchangeRulesTest {
+    @BeforeAll static void bootstrap() {
+        if (net.neoforged.fml.loading.LoadingModList.get() == null)
+            net.neoforged.fml.loading.LoadingModList.of(List.of(),List.of(),List.of(),List.of(),Map.of());
+        net.minecraft.SharedConstants.tryDetectVersion();
+        net.minecraft.server.Bootstrap.bootStrap();
+    }
+
+    @Test void aLayerCostsExactlyWhatItGivesBack() throws Exception {
+        for (var name : List.of("glow", "slime")) {
+            var emits = json("block_to_atmosphere/" + (name.equals("glow") ? "glowstone" : name) + "_emits_layers");
+            var settles = json("atmosphere_to_block/" + name + "_settles");
+            assertTrue(emits.get("takes_layer").getAsBoolean());
+            assertEquals(emits.get("material"), settles.get("material"));
+            assertEquals(emits.get("amount").getAsInt(), settles.get("cost_on_success").getAsInt(), name);
+            assertTrue(emits.getAsJsonArray("blocks").contains(settles.get("block")), "what settles can be given off again");
+            // A block stops giving off before the gas is thick enough to settle, so neither feeds the other.
+            assertTrue(emits.get("max_fullness").getAsDouble() < settles.get("min_fullness").getAsDouble(), name);
+        }
+    }
+
+    /** Breaking glowstone used to release gas while still dropping the glowstone. */
+    @Test void brokenGlowstoneAndSlimeReleaseNothing() {
+        for (var name : List.of("glowstone_removed_glow_gas", "slime_block_removed_slime"))
+            assertNull(getClass().getResource("/data/dynamicatmosphere/atmosphere/block_to_atmosphere/" + name + ".json"));
+    }
+
+    @Test void onlyWholeUnitsBuyALayer() {
+        assertTrue(source("\"amount\":64").takesLayer());
+        for (var bad : List.of("\"amount\":0.5", "\"amount\":1.5", "\"amount\":0", "\"amount\":2,\"amount_property\":\"candles\""))
+            assertThrows(IllegalArgumentException.class, () -> source(bad), bad);
+    }
+
+    @Test void theGlowingEffectIsPaidForEachCreature() throws Exception {
+        var json = json("atmosphere_to_effect_entity/glow_outline");
+        assertTrue(AtmosphereExposure.parse(json).costPerEntity());
+        json.remove("cost_on_success");
+        assertThrows(IllegalArgumentException.class, () -> AtmosphereExposure.parse(json), "free");
+        json.addProperty("cost_on_success", 4);
+        json.addProperty("material", "dynamicatmosphere:vapor");
+        assertThrows(IllegalArgumentException.class, () -> AtmosphereExposure.parse(json), "vapor");
+    }
+
+    private static RecurringBlockSource source(String fields) {
+        return RecurringBlockSource.parse(JsonParser.parseString("{\"on\":\"ongoing\",\"block\":\"minecraft:glowstone\","
+            + "\"material\":\"dynamicatmosphere:glow_gas\",\"placement\":\"at_block\",\"takes_layer\":true," + fields + "}").getAsJsonObject());
+    }
+
+    private static JsonObject json(String path) throws Exception {
+        try (var in = LayerExchangeRulesTest.class.getResourceAsStream("/data/dynamicatmosphere/atmosphere/" + path + ".json")) {
+            return JsonParser.parseReader(new InputStreamReader(in)).getAsJsonObject();
+        }
+    }
+}

@@ -252,7 +252,7 @@ emission sources, thresholds, and costs did not change.
 | Glow Gas | 4 blocks | 200 ticks | Warm gold (`glowGasColor`, default `0xFFC83C`) | 2x |
 | Nether Fog | 4 blocks | 200 ticks | Very dark red (`netherFogColor`, default `0x400000`) | 1x |
 
-Glow Gas (MINECRAFT-1 B2) is visual only: it carries no real block light and is
+Glow Gas (MINECRAFT-1 B2) carries no real block light and is
 rendered unlit, purely atmospheric haze colored to suggest glowstone's glow.
 
 `0.22.0-alpha.1` (MINECRAFT-21, transferred from MINECRAFT-20) made every
@@ -384,7 +384,7 @@ and migrated chunks are saved in the new format.
   blocks or fluids, never adds to a full stack, and consumes 25% of current Dust,
   rounded down with a minimum of 1 unit, only on successful placement. The config
   key keeps its old name, `dust.gravelChance`. Gravel placed by earlier versions
-  stays as it is. Requires Layered Blocks 0.7.0 or newer (mod ID `layeredslopes`)
+  stays as it is. Requires Layered Blocks 0.12.0 or newer (mod ID `layeredslopes`)
   on both sides.
   Dust that stays thick also weathers its surroundings slowly: thin dirt layers settle
   on floors and roofs, dry grass turns to dirt and then coarse dirt, exposed stone and
@@ -445,10 +445,12 @@ and migrated chunks are saved in the new format.
   `netherGas.dangerousFullness` (default 50%) it also applies Poison. Movement
   and dissipation reuse the shared `heavyGas` rules above, alongside Void Gas,
   Obsidian Powder and Slime.
-- **Glow Gas (MINECRAFT-1 B2):** a bounded, palette-gated section scan of each
-  loaded-chunk producer check emits 100 units per glowstone block found; only
-  sections whose palette actually contains glowstone pay the scan. Visual
-  only — no entity effects, no spawn gating, no real block light.
+- **Glow Gas (MINECRAFT-1 B2):** glowstone slowly turns into it, one Layered Blocks
+  layer for 64 units, and thick gas settles back as glowstone layers at the same
+  price. Players and mobs inside it get the Glowing effect for 4 units each. It gives
+  no real block light and gates no spawns. Slime blocks and thick Slime trade layers
+  the same way, for 20 units. The rates are datapack rules; see
+  [Glowstone and Slime](docs/block-sources.md#glowstone-and-slime).
 
 Producer hooks and effect scans are bounded and loaded-only; not every block or
 entity is sampled each tick. Effects requiring material cannot spend unavailable
@@ -1010,7 +1012,7 @@ required mod is missing.
    `dynamicatmosphere-<version>.jar.sha512`. In that folder, run
    `sha512sum -c dynamicatmosphere-<version>.jar.sha512`; it must print `OK`.
 2. Download Layered Blocks (mod ID `layeredslopes`) from its official GitHub
-   release, at the version the release notes name (0.7.0 or newer today):
+   release, at the version the release notes name (0.12.0 or newer today):
    https://github.com/brooswit-minecraft/layered-blocks/releases
 3. Download Flowing Fluids 1.0.6 or newer for NeoForge 1.21.1 from its official
    project page: https://modrinth.com/mod/s1I3BT95
