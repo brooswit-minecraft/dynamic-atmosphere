@@ -322,7 +322,7 @@ final class DustCheck {
                 int spent = c.amount - now - price;
                 if (spent != (c.amount + 1) / 2 && spent != (c.amount - price + 1) / 2) fail("older mud step took " + spent + " of " + c.amount);
                 price += spent;
-                if (c.changes + changed == 0) { c.wet = false; c.steps = chain(BuiltInRegistries.BLOCK.get(ResourceLocation.parse(c.name)), false); }
+                if (c.changes + changed == 0) { c.wet = false; c.steps = 0; } // half the dust is under every threshold of a dry place
             }
             boolean free = MODE.equals("rate"); // several shipped rules may each act on one tick there
             if (changed > 1 && !free) fail("two changes for one check in " + c.kind + " " + c.name);
