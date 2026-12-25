@@ -43,6 +43,7 @@ public class DynamicAtmosphereMod {
             DynamicAtmosphereServerConfig.FILE_NAME);
         modContainer.registerConfig(ModConfig.Type.CLIENT, DynamicAtmosphereClientConfig.SPEC,
             DynamicAtmosphereClientConfig.FILE_NAME);
+        modContainer.registerConfig(ModConfig.Type.CLIENT, WorldIlluminationConfig.SPEC, "dynamicatmosphere-world-light-client.toml");
         modEventBus.addListener(DynamicAtmosphereServerConfig::onLoading);
         modEventBus.addListener(DynamicAtmosphereServerConfig::onReloading);
         modEventBus.addListener(DynamicAtmosphereServerConfig::onUnloading);

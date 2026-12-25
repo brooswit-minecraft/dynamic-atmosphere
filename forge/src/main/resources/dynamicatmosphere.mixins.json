@@ -11,7 +11,10 @@
     "FlowingFluidTransportMixin",
     "CreateStressAccess",
     "BiomeRainMixin",
-    "LocalRainMixin"
+    "LocalRainMixin",
+    "IlluminationSpawnScopeMixin",
+    "IlluminationMonsterSpawnMixin",
+    "IlluminationBlockChangeMixin"
   ],
   "injectors": {
     "defaultRequire": 1

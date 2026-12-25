@@ -1,6 +1,7 @@
 package io.github.brooswitminecraft.dynamicatmosphere.client;
 
 
+import io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereClientConfig;
 import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
 import java.util.Map;
 import net.minecraft.world.level.ChunkPos;
@@ -70,7 +71,7 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
      * their colour (see {@link PitchDarkness#lightFactor}). Opacity is unchanged; only colour is
      * scaled. Light is re-sampled every 8 ticks per volume, staggered like the vapor shade.
      */
-    private static int darken(int rgb, ClientLevel level, AtmosphereLodHierarchy.Volume cell, float strength) {
+    private static int darken(int rgb, ClientLevel level, AtmosphereLodHierarchy.Volume cell, float strength,int dynamic) {
         long period = Math.floorDiv(level.getGameTime() + ((cell.x*31L+cell.y*17L+cell.z)&7),8);
         var cached = volumeLights.get(cell);
         if (cached == null || cached.period() != period) {
@@ -79,6 +80,7 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
         }
         int light = cached.light();
         if (light < 0) return rgb;
+        light=Math.max(light>>4,dynamic)<<4 | (light&15);
         return PitchDarkness.scaleRgb(rgb, PitchDarkness.lightFactor(light >> 4, light & 15, strength));
     }
 
@@ -95,7 +97,7 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
         for (double[] point : size > 4 ? COARSE_POINTS : CENTER_POINT) {
             pos.set((int)Math.floor(cell.blockX()+size*point[0]), (int)Math.floor(cell.blockY()+size*point[1]),
                 (int)Math.floor(cell.blockZ()+size*point[2]));
-            int light = PitchDarknessClient.sample(level, pos);
+            int light = PitchDarknessClient.sampleVanilla(level, pos);
             if (light < 0) continue;
             block = Math.max(block, light >> 4);
             sky = Math.max(sky, light & 15);
@@ -236,8 +238,10 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
                     int rgb = batch.color(level,cell,material,ambient);
                     if (material == AtmosphereRenderMaterial.VAPOR) rgb = shadeVapor(rgb,level,cache,cell);
                     // Glow Gas is drawn as self-lit haze (README), so darkness leaves it alone.
-                    if (batch.darkness > 0 && !material.selfLit()) {
-                        rgb = darken(rgb, level, cell, batch.darkness);
+                    if (!material.selfLit()) {
+                        var light=WorldFogIllumination.volume(level,cell,COARSE_POINTS,CENTER_POINT);
+                        if(batch.darkness>0)rgb=darken(rgb,level,cell,batch.darkness,light.dynamicBrightness());
+                        rgb=FogLightColor.apply(rgb,light.rgb(),DynamicAtmosphereClientConfig.fogColorAbsorption());
                     }
                     java.util.Arrays.fill(geometry.rgb, first, geometry.size, rgb);
                     if (cell.level > 0) renderedCoarseCount++;

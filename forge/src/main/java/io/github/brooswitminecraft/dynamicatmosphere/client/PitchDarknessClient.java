@@ -103,7 +103,14 @@ public final class PitchDarknessClient {
     /** Packed (block << 4 | sky) light at a position, or -1 when its chunk is not loaded. */
     static int sample(ClientLevel level, BlockPos pos) {
         if (level.isOutsideBuildHeight(pos) || !level.isLoaded(pos)) return -1;
-        return level.getBrightness(LightLayer.BLOCK, pos) << 4 | level.getBrightness(LightLayer.SKY, pos);
+        int vanilla=sampleVanilla(level,pos);
+        if(vanilla<0 || DynamicAtmosphereClientConfig.dynamicAtmosphereIllumination()==DynamicAtmosphereClientConfig.AtmosphereIllumination.OFF)return vanilla;
+        return Math.max(vanilla>>4,DynamicIlluminationClient.light(level,pos))<<4 | (vanilla&15);
+    }
+
+    static int sampleVanilla(ClientLevel level,BlockPos pos) {
+        if(level.isOutsideBuildHeight(pos)||!level.isLoaded(pos))return -1;
+        return level.getBrightness(LightLayer.BLOCK,pos)<<4 | level.getBrightness(LightLayer.SKY,pos);
     }
 
     @SubscribeEvent(priority = EventPriority.LOW)
@@ -126,10 +133,18 @@ public final class PitchDarknessClient {
         } else {
             fogFactor = PitchDarkness.approach(fogFactor, target, elapsed, FOG_SECONDS);
         }
-        if (fogFactor >= 0.999f) return;
-        event.setRed(event.getRed() * fogFactor);
-        event.setGreen(event.getGreen() * fogFactor);
-        event.setBlue(event.getBlue() * fogFactor);
+        float red=event.getRed()*fogFactor,green=event.getGreen()*fogFactor,blue=event.getBlue()*fogFactor;
+        if(level!=null && event.getCamera().getFluidInCamera()==FogType.NONE) {
+            int incident=WorldFogIllumination.camera(level,event.getCamera().getBlockPosition()).rgb();
+            if(incident!=0) {
+                int color=FogLightColor.apply(Math.round(red*255)<<16|Math.round(green*255)<<8|Math.round(blue*255),
+                    incident,DynamicAtmosphereClientConfig.fogColorAbsorption());
+                red=((color>>16)&255)/255f;green=((color>>8)&255)/255f;blue=(color&255)/255f;
+            }
+        }
+        if(fogFactor<0.999f || red!=event.getRed() || green!=event.getGreen() || blue!=event.getBlue()) {
+            event.setRed(red);event.setGreen(green);event.setBlue(blue);
+        }
     }
 
     private PitchDarknessClient() { }

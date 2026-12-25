@@ -35,15 +35,63 @@ import java.util.Map;
 public final class QaClientProbe {
     public static final String ROOT = "qafixtureclient";
     private static final int MAX_LINES = 16;
+    private static long automaticTick,automaticFrame;
+    @SubscribeEvent public static void automaticLightFrame(net.neoforged.neoforge.client.event.RenderFrameEvent.Post event) {
+        if(!Boolean.getBoolean("dynamicatmosphere.qa.lightTimeline"))return;
+        var mc=Minecraft.getInstance();var level=mc.level;
+        if(level==null||mc.player==null||!mc.gameRenderer.getMainCamera().isInitialized()||++automaticFrame%3!=0)return;
+        var pos=mc.gameRenderer.getMainCamera().getBlockPosition();
+        var block=io.github.brooswitminecraft.dynamicatmosphere.client.lighting.WorldIlluminationClient.sample(level,pos);
+        System.out.printf(java.util.Locale.ROOT,"ILLUMINATION TIMELINE interpolation=%s fraction=%.4f flicker=%s propagation=%s dynamic=%06x static=%06x/%06x complete=%s pos=%s%n",DynamicAtmosphereClientConfig.dynamicLightInterpolation(),io.github.brooswitminecraft.dynamicatmosphere.client.DynamicIlluminationClient.interpolationFraction(),DynamicAtmosphereClientConfig.lightFlicker(),DynamicAtmosphereClientConfig.dynamicLightPropagation(),io.github.brooswitminecraft.dynamicatmosphere.client.DynamicIlluminationClient.color(level,pos),block.blockRgb(),block.baseBlockRgb(),block.complete(),pos.toShortString());
+    }
+    /** Test-only opt-in for software-rendered clients where keyboard chat input may be delayed.
+     * Samples the actual joined world's renderer state, not a synthetic field or screenshot. */
+    @SubscribeEvent public static void automaticProbe(net.neoforged.neoforge.client.event.ClientTickEvent.Post event) {
+        if(!Boolean.getBoolean("dynamicatmosphere.qa.autoLightProbe"))return;
+        var mc=Minecraft.getInstance();var level=mc.level;
+        if(level==null||mc.player==null||!mc.gameRenderer.getMainCamera().isInitialized()||++automaticTick%20!=0)return;
+        System.out.println(illuminationReport(mc,level));
+        var eyes=mc.gameRenderer.getMainCamera().getBlockPosition();
+        var lines=new ArrayList<String>();float strength=PitchDarknessClient.strength(1f);
+        AtmosphereClientSession vapor=Hidden.VAPOR_SESSION.read();
+        list(lines,level,eyes,0,strength,"VAPOR",false,vapor.cache());
+        Map<?,?> materials=Hidden.MATERIAL_SESSIONS.read();
+        for(var entry:materials.entrySet()) {
+            String name=Hidden.MATERIAL_NAME.readFrom(entry.getKey());
+            boolean selfLit=Hidden.MATERIAL_SELF_LIT.<Boolean>readFrom(entry.getKey());
+            list(lines,level,eyes,0,strength,name,selfLit,Hidden.MATERIAL_CACHE.readFrom(entry.getValue()));
+        }
+        for(String line:lines)System.out.println("ILLUMINATION MATERIAL "+line);
+    }
 
     @SubscribeEvent
     public static void registerCommands(RegisterClientCommandsEvent event) {
         event.getDispatcher().register(Commands.literal(ROOT)
+            .then(Commands.literal("illumination").executes(context -> illumination(context.getSource())))
             .then(Commands.literal("probe")
                 .executes(context -> probe(context.getSource(), 1))
                 .then(Commands.argument("radius", IntegerArgumentType.integer(0, 4))
                     .executes(context -> probe(context.getSource(),
                         IntegerArgumentType.getInteger(context, "radius"))))));
+    }
+
+    private static int illumination(CommandSourceStack source) {
+        var mc=Minecraft.getInstance();
+        var level=mc.level;if(level==null||mc.player==null)return 0;
+        send(source,illuminationReport(mc,level));return 1;
+    }
+
+    private static String illuminationReport(Minecraft mc,ClientLevel level) {
+        var p=mc.gameRenderer.getMainCamera().getBlockPosition();
+        var staticLight=io.github.brooswitminecraft.dynamicatmosphere.client.lighting.WorldIlluminationClient.sample(level,p);
+        int d=io.github.brooswitminecraft.dynamicatmosphere.client.DynamicIlluminationClient.light(level,p);
+        int rgb=io.github.brooswitminecraft.dynamicatmosphere.client.DynamicIlluminationClient.color(level,p);
+        var fog=io.github.brooswitminecraft.dynamicatmosphere.client.WorldFogIllumination.camera(level,p);
+        int nativePacked=net.minecraft.client.renderer.LightTexture.pack(level.getBrightness(net.minecraft.world.level.LightLayer.BLOCK,p),level.getBrightness(net.minecraft.world.level.LightLayer.SKY,p));
+        int terrainPacked=io.github.brooswitminecraft.dynamicatmosphere.client.DynamicIlluminationClient.packed(level,p,nativePacked);
+        return String.format("ILLUMINATION VISUAL mode=%s block=%06x/%s sky=%06x/%s dynamic=%d/%06x fog=%d/%06x native=%x terrain=%x fps=%d",
+            staticLight.mode(),staticLight.blockRgb(),staticLight.blockComplete(),staticLight.skyRgb(),staticLight.skyComplete(),d,rgb,
+            fog.dynamicBrightness(),fog.rgb(),nativePacked,terrainPacked,mc.getFps());
     }
 
     private static int probe(CommandSourceStack source, int radius) {
