@@ -146,10 +146,15 @@ final class FallingLiquidFixture {
         refused(level, problems);
 
         var nether = nether(level);
-        for (var pos : BlockPos.betweenClosed(ROOM.offset(-8, -8, -8), ROOM.offset(11, ROOM_HEIGHT + 7, 11))) {
+        if (Boolean.getBoolean("drops.old")) for (var pos : BlockPos.betweenClosed(ROOM.offset(-8, -8, -8), ROOM.offset(11, ROOM_HEIGHT + 7, 11))) {
             var at = pos.subtract(ROOM);
             boolean open = at.getX() >= 0 && at.getX() < 4 && at.getZ() >= 0 && at.getZ() < 4 && at.getY() >= 0 && at.getY() < ROOM_HEIGHT;
             nether.setBlock(pos, open ? AIR : BEDROCK, QUIET);
+        }
+        else {
+        // All bedrock before the room is opened: lava that a wall replaces moves into any air beside it.
+        for (var pos : BlockPos.betweenClosed(ROOM.offset(-8, -8, -8), ROOM.offset(11, ROOM_HEIGHT + 7, 11))) nether.setBlock(pos, BEDROCK, QUIET);
+        for (var pos : roomBlocks()) nether.setBlock(pos, AIR, QUIET);
         }
         placedAt = level.getServer().getTickCount();
         // The very first shower of a dimension never has a deposit's turn yet; it starts the count.
@@ -252,13 +257,14 @@ final class FallingLiquidFixture {
         if (landed) {
             // Two deposits fell; the first to land leaves no room for the second, whose fog goes back.
             int lava = 0;
-            for (var pos : BlockPos.betweenClosed(ROOM, ROOM.offset(3, ROOM_HEIGHT - 1, 3)))
+            for (var pos : roomBlocks())
                 if (level.getBlockState(pos).is(LAVA)) lava += level.getBlockState(pos).getFluidState().getAmount();
             if (!drops(level, room()).isEmpty()) problems.add("Nether: " + drops(level, room()).size() + " drops still fall");
             if (lava != SHOWER_LEVELS) problems.add("Nether: " + lava + " levels of lava instead of " + SHOWER_LEVELS);
             return problems;
         }
         problems.add("DETAIL at first: " + detail(level));
+        for (var pos : roomBlocks()) if (!level.getBlockState(pos).isAir()) problems.add("Nether: " + level.getBlockState(pos) + " in the room at " + pos.toShortString());
         fog(level, 100);
         shower(level, problems, "a deposit", 100_000, 1200, SHOWER_COST, 1);
         shower(level, problems, "no room for its drop", 0, 1, 0, 1);
@@ -289,6 +295,8 @@ final class FallingLiquidFixture {
         return "all " + all + " " + where + ", live " + drop("live", level) + ", " + drop("status") + ", ticking " + level.isPositionEntityTicking(ROOM.above(8)) + ", loaded " + level.areEntitiesLoaded(net.minecraft.world.level.ChunkPos.asLong(ROOM)) + ", odd " + odd
             + ", may " + java.util.stream.IntStream.range(0, 16).mapToObj(i -> "" + WeatheringFixture.call("mayDepositLava", level, ROOM.offset(i % 4, 0, i / 4))).toList();
     }
+
+    private static Iterable<BlockPos> roomBlocks() { return BlockPos.betweenClosed(ROOM, ROOM.offset(3, ROOM_HEIGHT - 1, 3)); }
 
     private static AABB room() { return new AABB(ROOM).expandTowards(3, ROOM_HEIGHT, 3); }
 

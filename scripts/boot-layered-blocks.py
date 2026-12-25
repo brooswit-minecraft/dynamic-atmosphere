@@ -719,7 +719,9 @@ def main():
         print(f"Booting with Flowing Fluids 1.0.6 and Layered Blocks {version}", flush=True)
         boot_with_layered_blocks(root)
         shutil.copy2(fixture, mods / fixture.name)
-        for turn, wait in enumerate((0, 1.5, 1.5, 5, 0, 1.5, 5, 1.5)):
+        for turn, old in enumerate((True, False, True, False)):
+            wait = "old order" if old else "new order"
+            (root / "user_jvm_args.txt").write_text("-Xmx2G\n-Ddrops.old=" + str(old).lower() + "\n")
             with own_world(root, drops_pack(jar)):
                 override_server_config(root, DROPS_CONFIG)
                 server = Server(root)
@@ -727,11 +729,17 @@ def main():
                     server.wait_ready("for the turns check")
                     for command in (*DROPS_RULES, *DROPS_AREAS):
                         server.send(command)
-                    drops(server, "place")
+                    for area in ("28 62 24 31 72 27", "24 62 28 31 72 31"):
+                        while "filled" not in (said := server.run(f"execute in minecraft:the_nether run fill {area} minecraft:lava", r"(Successfully filled.*|No blocks.*|.*not loaded.*|.*out of this world.*)").group(0)):
+                            time.sleep(1)
+                        print("   " + said, flush=True)
+                    try:
+                        drops(server, "place")
+                    except RuntimeError as error:
+                        print(f"World {turn} place: {error}", flush=True)
                     drops(server, "edge")
-                    time.sleep(wait)
                     answer = globals()["fixture"](server, "drops nether", DROPS_ANSWER)
-                    print(f"World {turn}, {wait} s: {answer}", flush=True)
+                    print(f"World {turn}, {wait}: {answer}", flush=True)
                     for line in [line for line in server.log if "Drop problem" in line or "Drop detail" in line]:
                         print("   " + line.strip()[-600:], flush=True)
                     try:
