@@ -254,6 +254,7 @@ def drops_pack(jar):
 def own_world(root, files):
     """A world of its own, made with the test datapack in place, so nothing natural gets into the test cells."""
     world, other = root / "world", root / "other-world"
+    world.mkdir(exist_ok=True)
     world.rename(other)
     install_pack(root, files)
     yield
