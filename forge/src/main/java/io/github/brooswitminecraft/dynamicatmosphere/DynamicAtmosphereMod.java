@@ -173,6 +173,11 @@ public class DynamicAtmosphereMod {
         return current != null && current.emitVapor(level, source, amount);
     }
 
+    static double vaporFullness(ServerLevel level, BlockPos pos) {
+        ForgeAtmospherePrototype current = prototype;
+        return current == null ? 0 : current.fullness(level, pos, "dynamicatmosphere:vapor");
+    }
+
     /** Returns empty for unloaded, deferred, corrupt, or out-of-world material cells. */
     public static Optional<AtmosphereMaterialState> materialState(
         ServerLevel level, AtmosphereMaterial material, BlockPos source

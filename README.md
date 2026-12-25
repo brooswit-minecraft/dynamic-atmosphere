@@ -369,13 +369,18 @@ and migrated chunks are saved in the new format.
   at 50% fullness to 100% at full capacity, costing half the current amount rounded
   up on success. Waterlogged hosts are not replaced. Above capacity, a 1/16 roll
   deposits one Layered Blocks dirt layer (`dynamicterrain:layered_dirt`): a new
-  one-layer stack on a supported floor or hanging from a supported ceiling, or one
-  more layer on an existing dirt layer stack with room. It never writes over other
+  one-layer stack on a full dry floor face or, over open air, under a full dry ceiling
+  face, or one more layer on an existing dirt layer stack that still has such a face and
+  has room. It never rests on plants or partial blocks. It never writes over other
   blocks or fluids, never adds to a full stack, and consumes 25% of current Dust,
   rounded down with a minimum of 1 unit, only on successful placement. The config
   key keeps its old name, `dust.gravelChance`. Gravel placed by earlier versions
   stays as it is. Requires Layered Blocks 0.7.0 or newer (mod ID `layeredslopes`)
   on both sides.
+  Dust that stays thick also weathers its surroundings slowly: thin dirt layers settle
+  on floors and roofs, dry grass turns to dirt and then coarse dirt, exposed stone and
+  sandstone turn smooth, and dirt at wet or vapor-rich sites turns to mud. See
+  [Dust weathering](docs/atmosphere-to-block.md#dust-weathering).
   Independently, a 1/64 processed-turn roll dissipates up to 40 Dust units.
 - **Obsidian Powder:** Endermen, endermites, the Ender Dragon, witches, shulkers, ender
   chests, portals/portal occupants, soul torches/fire/sand, Crying Obsidian, and ender-pearl use and

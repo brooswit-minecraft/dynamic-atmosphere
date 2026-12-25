@@ -9,14 +9,13 @@ import net.minecraft.world.level.block.state.BlockState;
 final class RefusingBlock extends Block {
     /** Changes refused since the game started; server thread only. */
     static int refusals;
-    static boolean removable;
 
     RefusingBlock(Properties properties) { super(properties); }
 
     @Override
     protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean moved) {
         super.onRemove(state, level, pos, newState, moved);
-        if (removable || level.isClientSide || newState.is(this)) return;
+        if (level.isClientSide || newState.is(this)) return;
         refusals++;
         level.setBlock(pos, state, UPDATE_CLIENTS | UPDATE_KNOWN_SHAPE);
     }

@@ -389,6 +389,8 @@ final class AtmosphereRuleRunner {
         }
         if (rule.spawn() != null) return rule.spawn().attempt(level, origin, BuiltInRegistries.ENTITY_TYPE.get(rule.target()));
         int start = level.random.nextInt(64);
+        // All 64 positions share one vapor cell, so it is looked up at most once.
+        var vapor = com.google.common.base.Suppliers.memoize(() -> DynamicAtmosphereMod.vaporFullness(level,origin));
         for (int i=0;i<64;i++) {
             int index=(start+i)%64;
             var pos=origin.offset(index%4,index/16,index/4%4);
@@ -396,10 +398,13 @@ final class AtmosphereRuleRunner {
             if (rule.family()==ATMOSPHERE_TO_BLOCK) {
                 var state=level.getBlockState(pos);
                 var deposition = rule.deposition();
-                if (!deposition.matchesInput(state, rule.match())
+                var block = BuiltInRegistries.BLOCK.get(rule.target());
+                boolean settles = deposition.maxLayers() > 0;
+                if (!(deposition.matchesInput(state, rule.match()) || settles && state.is(block))
                     || !level.hasChunksAt(pos.offset(-1,-1,-1),pos.offset(1,1,1))
-                    || !deposition.matchesSite(level,pos)) continue;
-                var next = deposition.result(state, deposition.output(state, BuiltInRegistries.BLOCK.get(rule.target())));
+                    || !deposition.matchesSite(level,pos,vapor::get)) continue;
+                var next = settles ? deposition.settle(level, pos, state, block)
+                    : deposition.result(state, deposition.output(state, block));
                 if (next != null && next != state && next.canSurvive(level,pos))
                     return level.setBlockAndUpdate(pos,next);
             }
