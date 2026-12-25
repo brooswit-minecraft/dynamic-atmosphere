@@ -889,6 +889,12 @@ def main():
         (mods / "flowing_fluids.jar").write_bytes(flowing_fluids)
         (mods / f"layeredslopes-{version}.jar").write_bytes(layered_blocks)
         shutil.copy2(fixture, mods / fixture.name)
+        server = Server(root)
+        try:
+            server.wait_ready("for the first boot, which writes the config files")
+            server.shutdown()
+        finally:
+            server.stop()
         for world in range(3):
             with own_world(root, natural_pack(jar)):
                 watch_natural(root, world)
