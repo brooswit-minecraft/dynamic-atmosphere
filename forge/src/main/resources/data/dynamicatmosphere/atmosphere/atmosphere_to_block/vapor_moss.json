@@ -1,0 +1,22 @@
+{
+  "material": "dynamicatmosphere:vapor",
+  "replace": "minecraft:cobblestone",
+  "block": "minecraft:mossy_cobblestone",
+  "also_convert": [
+    {"replace": "minecraft:cobblestone_slab", "block": "minecraft:mossy_cobblestone_slab"},
+    {"replace": "minecraft:cobblestone_stairs", "block": "minecraft:mossy_cobblestone_stairs"},
+    {"replace": "minecraft:cobblestone_wall", "block": "minecraft:mossy_cobblestone_wall"},
+    {"replace": "minecraft:stone_bricks", "block": "minecraft:mossy_stone_bricks"},
+    {"replace": "minecraft:stone_brick_slab", "block": "minecraft:mossy_stone_brick_slab"},
+    {"replace": "minecraft:stone_brick_stairs", "block": "minecraft:mossy_stone_brick_stairs"},
+    {"replace": "minecraft:stone_brick_wall", "block": "minecraft:mossy_stone_brick_wall"},
+    {"replace": "dynamicterrain:layered_cobblestone", "block": "dynamicterrain:layered_mossy_cobblestone", "required": false},
+    {"replace": "dynamicterrain:layered_stone_bricks", "block": "dynamicterrain:layered_mossy_stone_bricks", "required": false}
+  ],
+  "min_fullness": 0.5,
+  "chance_per_check": 0.05,
+  "cost_on_success": 33,
+  "check_interval_ticks": 1200,
+  "exposed_to": "air",
+  "copy_properties": true
+}

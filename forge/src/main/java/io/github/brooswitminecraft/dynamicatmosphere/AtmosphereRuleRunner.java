@@ -399,7 +399,7 @@ final class AtmosphereRuleRunner {
                 if (!deposition.matchesInput(state, rule.match())
                     || !level.hasChunksAt(pos.offset(-1,-1,-1),pos.offset(1,1,1))
                     || !deposition.matchesSite(level,pos)) continue;
-                var next = deposition.result(state, BuiltInRegistries.BLOCK.get(rule.target()));
+                var next = deposition.result(state, deposition.output(state, BuiltInRegistries.BLOCK.get(rule.target())));
                 if (next != null && next != state && next.canSurvive(level,pos))
                     return level.setBlockAndUpdate(pos,next);
             }

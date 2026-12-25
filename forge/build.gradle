@@ -179,11 +179,11 @@ tasks.named("jar", Jar) {
 // Expands `${mod_version}` in neoforge.mods.toml's `version=` line to the
 // same modVersion computed above, so the jar's file name and the version
 // baked into the built jar's mods.toml can never drift apart (SICKOS-40
-// deliverable 4). Also expands `${layeredslopes_version}`, the floor of the
+// deliverable 4). Also expands `${layeredslopes_min_version}`, the floor of the
 // required Layered Blocks dependency. Scoped to just that one file: nothing else under
 // resources uses `${}` syntax, and this must not touch pack.mcmeta.
 tasks.named("processResources", ProcessResources) {
-    def replaceProperties = [mod_version: modVersion, layeredslopes_version: layeredBlocksVersion]
+    def replaceProperties = [mod_version: modVersion, layeredslopes_min_version: rootProject.property("layeredslopes_min_version") as String]
     inputs.properties replaceProperties
     filesMatching("META-INF/neoforge.mods.toml") {
         expand replaceProperties

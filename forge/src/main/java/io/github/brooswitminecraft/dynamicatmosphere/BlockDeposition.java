@@ -1,7 +1,9 @@
 package io.github.brooswitminecraft.dynamicatmosphere;
 
 import com.google.gson.JsonObject;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -18,7 +20,8 @@ import net.minecraft.world.level.block.state.properties.IntegerProperty;
 
 /** Site conditions and the single resulting block state for a non-fluid cell rule. */
 record BlockDeposition(Block support, TagKey<Block> supportTag, Exposure exposure,
-                       boolean copyProperties, IntegerProperty increment, double minTemp, double maxTemp, double dailyVariation) {
+                       boolean copyProperties, IntegerProperty increment, double minTemp, double maxTemp, double dailyVariation,
+                       Map<Block,Block> alsoConvert) {
     enum Exposure { ANY, AIR, WATER }
     private static final Direction[] FACES = Direction.values();
 
@@ -44,18 +47,49 @@ record BlockDeposition(Block support, TagKey<Block> supportTag, Exposure exposur
                 throw new IllegalArgumentException("increment_property requires a same-block integer property: " + name);
             increment = value;
         }
-        if (json.has("fluid_units") && (support != null || tag != null || exposure != Exposure.ANY || copy || increment != null))
+        var also = alsoConvert(json, input);
+        if (increment != null && !also.isEmpty())
+            throw new IllegalArgumentException("also_convert cannot be combined with increment_property");
+        if (json.has("fluid_units") && (support != null || tag != null || exposure != Exposure.ANY || copy || increment != null || json.has("also_convert")))
             throw new IllegalArgumentException("Deposition fields cannot be combined with fluid_units");
         double min = AtmospherePack.decimal(json,"min_temperature",-Double.MAX_VALUE,-Double.MAX_VALUE,Double.MAX_VALUE);
         double max = AtmospherePack.decimal(json,"max_temperature",Double.MAX_VALUE,-Double.MAX_VALUE,Double.MAX_VALUE);
         if (min > max) throw new IllegalArgumentException("Inverted deposition temperature range");
         double dailyVariation = AtmospherePack.decimal(json,"daily_temperature_variation",0.25,0,Double.MAX_VALUE);
-        return new BlockDeposition(support,tag,exposure,copy,increment,min,max,dailyVariation);
+        return new BlockDeposition(support,tag,exposure,copy,increment,min,max,dailyVariation,also);
+    }
+
+    /** Further input and output pairs that share this rule's one check, chance and cost. */
+    private static Map<Block,Block> alsoConvert(JsonObject json, ResourceLocation input) {
+        if (!json.has("also_convert")) return Map.of();
+        var pairs = new HashMap<Block,Block>();
+        for (var element : GsonHelper.getAsJsonArray(json,"also_convert")) {
+            var pair = GsonHelper.convertToJsonObject(element,"also_convert entry");
+            var from = ResourceLocation.parse(GsonHelper.getAsString(pair,"replace"));
+            var to = ResourceLocation.parse(GsonHelper.getAsString(pair,"block"));
+            boolean required = GsonHelper.getAsBoolean(pair,"required",true);
+            boolean known = true;
+            for (var id : new ResourceLocation[] {from, to}) if (!BuiltInRegistries.BLOCK.containsKey(id)) {
+                if (required) throw new IllegalArgumentException("Unknown also_convert block " + id);
+                known = false;
+            }
+            if (from.equals(to)) throw new IllegalArgumentException("also_convert changes nothing: " + from);
+            if (!known) continue;
+            var block = BuiltInRegistries.BLOCK.get(from);
+            if (from.equals(input) || pairs.put(block,BuiltInRegistries.BLOCK.get(to)) != null)
+                throw new IllegalArgumentException("Block listed twice as a deposition input: " + from);
+        }
+        return Map.copyOf(pairs);
     }
 
     boolean matchesInput(BlockState state, ResourceLocation input) {
         Block block = BuiltInRegistries.BLOCK.get(input);
-        return block == Blocks.AIR ? state.isAir() : state.is(block);
+        return (block == Blocks.AIR ? state.isAir() : state.is(block)) || alsoConvert.containsKey(state.getBlock());
+    }
+
+    /** The output for this input: its own pair's block, or the rule's main one. */
+    Block output(BlockState input, Block main) {
+        return alsoConvert.getOrDefault(input.getBlock(), main);
     }
 
     boolean matchesSite(ServerLevel level, BlockPos pos) {

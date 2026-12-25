@@ -15,6 +15,8 @@ import net.minecraft.server.level.ServerLevel;
  * Test-only Dust probe for CI boot checks: read one Dust cell, or add Dust to it through the
  * public loaded-only producer boundary every Dust source uses. It keeps no state of its own; the
  * simulation then processes the cell exactly as it would after any other emission.
+ *
+ * <p>{@code weathering} places, checks and clears the cells of {@link WeatheringFixture}.
  */
 public final class DustFixtureCommands {
     public static final String ROOT = "dustfixture";
@@ -33,7 +35,43 @@ public final class DustFixtureCommands {
                     .then(Commands.argument("amount", IntegerArgumentType.integer(1, MAX_EMIT))
                         .executes(context -> emit(context.getSource(),
                             BlockPosArgument.getLoadedBlockPos(context, "pos"),
-                            IntegerArgumentType.getInteger(context, "amount")))))));
+                            IntegerArgumentType.getInteger(context, "amount"))))))
+            .then(Commands.literal("weathering")
+                .then(Commands.literal("place").executes(context -> weathering(context.getSource(), "place")))
+                .then(Commands.literal("check").executes(context -> weathering(context.getSource(), "check")))
+                .then(Commands.literal("clear").executes(context -> weathering(context.getSource(), "clear")))));
+    }
+
+    private static int weathering(CommandSourceStack source, String action) {
+        ServerLevel level = source.getLevel();
+        try {
+            var cells = WeatheringFixture.cells(level);
+            if (!WeatheringFixture.ready(level, cells)) {
+                source.sendFailure(Component.literal("Weathering cells are not ready"));
+                return 0;
+            }
+            String line = switch (action) {
+                case "place" -> {
+                    WeatheringFixture.place(level, cells);
+                    yield "Weathering cells placed: " + cells.size();
+                }
+                case "clear" -> {
+                    WeatheringFixture.clear(level, cells);
+                    yield "Weathering cells cleared";
+                }
+                default -> {
+                    var report = WeatheringFixture.check(level, cells);
+                    report.problems().stream().limit(20).forEach(problem ->
+                        source.sendSuccess(() -> Component.literal("Weathering problem: " + problem), false));
+                    yield report.line();
+                }
+            };
+            source.sendSuccess(() -> Component.literal(line), false);
+            return 1;
+        } catch (java.io.IOException | RuntimeException e) {
+            source.sendFailure(Component.literal("Weathering " + action + " failed: " + e));
+            return 0;
+        }
     }
 
     public static String describe(BlockPos pos, int amount, int capacity) {

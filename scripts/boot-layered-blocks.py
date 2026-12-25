@@ -7,23 +7,31 @@ and its required mods, then:
    exact layered-dirt states Dust deposits exist, floor and ceiling anchored.
    That boot also confirms the shipped jar has none of the test commands, and that its supported
    operator commands still answer.
-2. Turns on a test-only server config (deposit chance 1, no Dust dissipation, short simulation
-   and gameplay intervals), adds the test-only Dust fixture mod, boots again, makes one sealed
+2. Adds the test-only Dust fixture mod and a test datapack that only makes the shipped vapor_moss and
+   smoke_cracks rules check once a second and always succeed (other rules that would use up Vapor
+   or Smoke are off). The real rule pass must then convert every pair, each Layered Blocks layer at
+   all 16 heights on the floor and under the ceiling, keep its other properties and use up exactly
+   the rule's cost. Cells with no material, too little of it, no open face, an already converted
+   block, or a block that refuses the change must stay as they are and keep all their material.
+   Restarts and requires the same blocks and amounts again.
+3. Turns on a test-only server config (deposit chance 1, no Dust dissipation, short simulation
+   and gameplay intervals), boots again, makes one sealed
    Dust cell overfull through the public Dust producer boundary, and lets the real simulation
    deposit: exactly one floor dirt layer, Dust debited by exactly the deposit cost, and no gravel.
    The fixture is removed again afterwards.
-3. Boots with the test-only QA fixture mod, which holds the demo, wind-injection and probe
+4. Boots with the test-only QA fixture mod, which holds the demo, wind-injection and probe
    commands, and checks that its test crosswind really pushes a dropped item through the mod's own
    wind step. The fixture is removed again afterwards.
-4. Restarts twice more with only the shipped jar and requires the edited server settings to
+5. Restarts twice more with only the shipped jar and requires the edited server settings to
    survive each restart: no config reset, no backup, no per-world override created.
-5. Removes Layered Blocks, boots again, and requires NeoForge to refuse to start with a
+6. Removes Layered Blocks, boots again, and requires NeoForge to refuse to start with a
    missing-dependency error that names ``layeredslopes``.
 
 Usage: python3 scripts/boot-layered-blocks.py <dynamicatmosphere jar> --dust-fixture <fixture jar>
        --qa-fixture <fixture jar>
 """
 import hashlib
+import json
 import os
 from pathlib import Path
 import queue
@@ -36,6 +44,7 @@ import tempfile
 import threading
 import time
 import urllib.request
+import zipfile
 
 NEOFORGE_INSTALLER = (
     "https://maven.neoforged.net/releases/net/neoforged/neoforge/21.1.250/neoforge-21.1.250-installer.jar"
@@ -92,6 +101,41 @@ ENTITY_MEASURE = re.compile(
     r"minecraft:item #\d+ \[loose\]: moved \((-?[\d.]+), -?[\d.]+, (-?[\d.]+)\).*pushed (\d+) ticks")
 DUST_STATUS = re.compile(r"Dust cell at -?\d+,-?\d+,-?\d+: amount=(\d+), capacity=(\d+)")
 FILLED = re.compile(r"Successfully filled (\d+) block|No blocks were filled")
+
+WEATHERING_AREA = "forceload add 60 60 144 144"
+WEATHERING_RULES = ("vapor_moss", "smoke_cracks")
+# Smoke must not thin out by itself while its exact cost is measured.
+WEATHERING_CONFIG = {"smoke": {"dissipationChance": "0.0"}}
+# 13 vanilla pairs in one state each, and 7 layered pairs at 16 heights with 2 anchors.
+WEATHERING_CONVERTED = 13 + 7 * 16 * 2
+# For each of the 20 pairs: already converted, no material, too thin, less than one cost, no open face.
+WEATHERING_UNCHANGED = 20 * 5
+WEATHERING_REFUSED = 2
+WEATHERING_REPORT = re.compile(
+    r"Weathering check: converted=(\d+), unchanged=(\d+), refused=(\d+) after (\d+) attempts, problems=(\d+)")
+WEATHERING_ANSWER = r"Weathering (check: .*|cells .*|\w+ failed: .*)"
+
+
+def weathering_pack(jar):
+    """The test datapack: the jar's own two rules made quick, and everything else that uses up Vapor or Smoke off."""
+    files = {}
+    with zipfile.ZipFile(jar) as archive:
+        for name in archive.namelist():
+            match = re.fullmatch(r"data/dynamicatmosphere/atmosphere/(\w+)/(\w+)\.json", name)
+            if not match:
+                continue
+            family, rule = match.groups()
+            content = json.loads(archive.read(name))
+            if family == "atmosphere_to_block" and rule in WEATHERING_RULES:
+                files[name] = {**content, "chance_per_check": 1, "check_interval_ticks": 20}
+            elif family.endswith("_to_atmosphere") or (
+                    family.startswith("atmosphere_to_")
+                    and content.get("material") in ("dynamicatmosphere:vapor", "dynamicatmosphere:smoke")):
+                files[name] = {"enabled": False}
+    missing = [rule for rule in WEATHERING_RULES if not any(name.endswith(f"/{rule}.json") for name in files)]
+    if missing:
+        raise RuntimeError(f"The jar has no {missing} rule")
+    return files
 
 
 def deposit_cost(amount):
@@ -281,6 +325,73 @@ def boot_with_layered_blocks(root):
     finally:
         server.stop()
     print("Booted with Layered Blocks and confirmed the layered-dirt states Dust writes", flush=True)
+
+
+def weathering(server, action):
+    """Runs one fixture command, waiting for the test chunks to be simulated first."""
+    deadline = time.monotonic() + 120
+    while True:
+        answer = server.run(f"dustfixture weathering {action}", WEATHERING_ANSWER).group(0)
+        if "failed" in answer:
+            raise RuntimeError(answer)
+        if "not ready" not in answer:
+            return answer
+        if time.monotonic() > deadline:
+            raise RuntimeError("The weathering cells' chunks were not simulated within 120 seconds")
+        time.sleep(1)
+
+
+def weathering_counts(server):
+    return tuple(int(value) for value in WEATHERING_REPORT.search(weathering(server, "check")).groups())
+
+
+def require_weathered(counts, least_attempts):
+    converted, unchanged, refused, attempts, problems = counts
+    if problems or (converted, unchanged, refused) != (
+            WEATHERING_CONVERTED, WEATHERING_UNCHANGED, WEATHERING_REFUSED):
+        raise RuntimeError(f"Weathering check failed: {counts}")
+    if attempts < least_attempts:
+        raise RuntimeError(f"Only {attempts} block changes were refused, expected at least {least_attempts}")
+
+
+def boot_weathers_blocks(root, jar):
+    """Real conversions by the shipped rules with Layered Blocks installed, then the same world again."""
+    override_server_config(root, WEATHERING_CONFIG)
+    pack = root / "world" / "datapacks" / "weathering-check"
+    for name, content in weathering_pack(jar).items():
+        path = pack / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(content))
+    (pack / "pack.mcmeta").write_text(json.dumps({"pack": {"pack_format": 48, "description": "Test only"}}))
+    for restarted in (False, True):
+        server = Server(root)
+        try:
+            server.wait_ready("for the weathering check")
+            if not restarted:
+                server.send(WEATHERING_AREA)
+                print(weathering(server, "place"), flush=True)
+                deadline = time.monotonic() + 60
+                while (counts := weathering_counts(server))[0] < WEATHERING_CONVERTED and time.monotonic() < deadline:
+                    time.sleep(2)
+                require_weathered(counts, 0)
+            else:
+                # The first look after loading: nothing may be lost, converted twice or paid for again.
+                require_weathered(weathering_counts(server), 0)
+            time.sleep(12)  # about twelve more checks of every cell
+            counts = weathering_counts(server)
+            require_weathered(counts, 2 * 5)
+            if restarted:
+                weathering(server, "clear")
+                server.run("forceload remove all", r"[Uu]nmarked|[Nn]o force")
+            server.shutdown()
+        except queue.Empty:
+            raise RuntimeError("Timed out during the weathering check") from None
+        finally:
+            server.stop()
+        print(f"Weathering {'after a restart' if restarted else 'conversions'}: {counts[0]} blocks converted for exactly "
+              f"one cost each, {counts[1]} controls and {counts[2]} refused blocks kept all their material "
+              f"({counts[3]} changes refused)", flush=True)
+    shutil.rmtree(pack)
 
 
 def dust_status(server):
@@ -474,8 +585,10 @@ def main():
         (mods / f"layeredslopes-{version}.jar").write_bytes(layered_blocks)
         print(f"Booting with Flowing Fluids 1.0.6 and Layered Blocks {version}", flush=True)
         boot_with_layered_blocks(root)
-        print(f"Booting again with the test-only {fixture.name} to run one real Dust deposition", flush=True)
+        print(f"Booting again with the test-only {fixture.name} to grow real moss and cracks", flush=True)
         shutil.copy2(fixture, mods / fixture.name)
+        boot_weathers_blocks(root, jar)
+        print("Booting again to run one real Dust deposition", flush=True)
         boot_deposits_dirt_layer(root)
         (mods / fixture.name).unlink()
         print(f"Booting again with the test-only {qa_fixture.name}", flush=True)
