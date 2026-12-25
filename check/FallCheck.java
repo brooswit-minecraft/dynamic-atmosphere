@@ -62,11 +62,11 @@ final class FallCheck {
             say("FLOWING FLUIDS SETTER " + LiquidPlacement.usesFlowingFluids());
             check(LiquidPlacement.usesFlowingFluids(), "setter not found");
             for (int x = 0; x <= SIDE; x++) for (int z = 0; z <= SIDE; z++) level.setChunkForced(x, z, true);
-            for (int x = 0; x <= 5; x++) for (int z = 0; z <= 2; z++) nether.setChunkForced(x, z, true);
+            for (int x = 0; x <= 6; x++) for (int z = 0; z <= 2; z++) nether.setChunkForced(x, z, true);
             stage = 1;
         } else if (stage == 1) {
             for (int x = 0; x <= SIDE; x++) for (int z = 0; z <= SIDE; z++) if (!p.fallcheckReady(level, x, z)) return;
-            for (int x = 0; x <= 5; x++) for (int z = 0; z <= 2; z++) if (!p.fallcheckReady(nether, x, z)) return;
+            for (int x = 0; x <= 6; x++) for (int z = 0; z <= 2; z++) if (!p.fallcheckReady(nether, x, z)) return;
             if (ticks < 60) return;
             started = ticks;
             stage = 2;
@@ -136,7 +136,7 @@ final class FallCheck {
             with(level, pit(level, what + " on a full pool", liquid, units, units), 1, fluid(liquid, 8));
             var deep = pit(level, what + " on five deep", liquid, units, units);
             for (int up = 1; up <= 5; up++) with(level, deep, up, fluid(liquid, 8));
-            for (int have = 1; have < 8; have += 2) with(level, pit(level, what + " into " + have, liquid, units, units), 1, fluid(liquid, have));
+            for (int have = 1; have < 8; have++) with(level, pit(level, what + " into " + have, liquid, units, units), 1, fluid(liquid, have));
         }
         var layered = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("dynamicterrain:layered_dirt"));
         for (var state : layered.getStateDefinition().getPossibleStates())
@@ -152,6 +152,9 @@ final class FallCheck {
             var part = pit(level, liquid + " fits half", liquid, 6, 31);
             for (int up = 1; up <= 4; up++) with(level, part, up, up == 1 ? fluid(liquid, 5) : Blocks.LIGHT.defaultBlockState());
             part.wantPlaced = 3; part.wantBack = 15;
+            var top = pit(level, liquid + " three onto six", liquid, 3, 31);
+            for (int up = 1; up <= 4; up++) with(level, top, up, up == 1 ? fluid(liquid, 6) : Blocks.LIGHT.defaultBlockState());
+            top.wantPlaced = 2; top.wantBack = 10;
         }
         // the block above takes what the pool cannot
         for (var pit : pits) {
@@ -261,7 +264,7 @@ final class FallCheck {
     static final int NY = 60;
     static BlockPos room(ServerLevel level, int n) { return new BlockPos(16 + n * 14, NY, 20); }
     static void nether(ForgeAtmospherePrototype p, ServerLevel level) {
-        for (int n = 0; n < 5; n++) {
+        for (int n = 0; n < 6; n++) {
             var mid = room(level, n);
             for (var pos : BlockPos.betweenClosed(mid.offset(-7, -3, -8), mid.offset(6, 15, 8))) {
                 int dx = Math.abs(pos.getX() - mid.getX()), dz = Math.abs(pos.getZ() - mid.getZ());
@@ -274,10 +277,13 @@ final class FallCheck {
             level.setBlock(room(level, 2).offset(3 + dx, dy, 3 + dz), Blocks.AIR.defaultBlockState(), QUIET);       // a hole in the floor
         level.setBlock(room(level, 3), Blocks.STONE_SLAB.defaultBlockState(), QUIET);                      // no sturdy floor left after it formed
         for (int n = 0; n < 4; n++) check(FallingCondensation.spawn(level, room(level, n).above(11), LAVA, new LiquidLoad(3, 40), FOG, NetherLavaRain.DROP_RULE), "nether drop " + n);
+        // two shower drops side by side: they stay apart, the first one to land stops the second
+        for (int d = 0; d < 2; d++) check(FallingCondensation.spawn(level, room(level, 5).offset(d, 11, d), LAVA, new LiquidLoad(3, 40), FOG, NetherLavaRain.DROP_RULE), "competing drop " + d);
+        check(drops(level, room(level, 5).getX(), 20).size() == 2, "shower drops merged");
         check(FallingCondensation.spawn(level, room(level, 4).above(11), WATER, new LiquidLoad(3, 40), VAPOR, "a:a"), "nether water drop");
     }
-    static final int[] fogPeak = new int[5];
-    static final boolean[] landed = new boolean[5];
+    static final int[] fogPeak = new int[6];
+    static final boolean[] landed = new boolean[6];
     static int roomGas(ForgeAtmospherePrototype p, ServerLevel level, int n) {
         int sum = 0;
         var mid = room(level, n);
@@ -286,7 +292,7 @@ final class FallCheck {
         return sum;
     }
     static void netherWatch(ForgeAtmospherePrototype p, ServerLevel level, int elapsed) {
-        for (int n = 0; n < 5; n++) {
+        for (int n = 0; n < 6; n++) {
             int gas = roomGas(p, level, n);
             fogPeak[n] = Math.max(fogPeak[n], gas);
             if (landed[n] || !drops(level, room(level, n).getX(), 20).isEmpty()) continue;
@@ -299,19 +305,19 @@ final class FallCheck {
             }
             say("NETHER room " + n + " tick " + elapsed + " lava " + lava + " water " + water + " gas " + gas);
             check(water == 0, "water in the Nether");
-            check(lava == (n == 0 ? 3 : n == 1 ? 8 : 0), "nether room " + n + " lava " + lava);
+            check(lava == (n == 0 || n == 5 ? 3 : n == 1 ? 8 : 0), "nether room " + n + " lava " + lava);
             check(gas == (n == 0 ? 0 : 40), "nether room " + n + " gas " + gas);
         }
     }
     static void netherEnd(ForgeAtmospherePrototype p, ServerLevel level) {
-        for (int n = 0; n < 5; n++) check(landed[n], "nether room " + n + " never finished");
+        for (int n = 0; n < 6; n++) check(landed[n], "nether room " + n + " never finished");
     }
 
     // ---- a closed box running the shipped condensation rule: vapor + drops + water never grows
     static final int BX = 60, BZ = 184, BW = 16, BY = 80, BH = 24;
     static int voidBack, boxFirst = -1, boxLow, boxDrops, hanging;
     static void box(ForgeAtmospherePrototype p, ServerLevel level) {
-        for (var pos : BlockPos.betweenClosed(BX - 1, BY - 1, BZ - 1, BX + BW, BY + BH, BZ + BW)) {
+        for (var pos : BlockPos.betweenClosed(BX - 8, BY - 8, BZ - 8, BX + BW + 7, BY + BH + 7, BZ + BW + 7)) { // walls two gas cells thick
             boolean open = pos.getX() >= BX && pos.getX() < BX + BW && pos.getZ() >= BZ && pos.getZ() < BZ + BW && pos.getY() >= BY && pos.getY() < BY + BH;
             level.setBlock(pos, (open ? Blocks.AIR : Blocks.BEDROCK).defaultBlockState(), QUIET);
         }

@@ -60,8 +60,9 @@ public final class FallingCondensation extends Entity {
         if (load.isEmpty() || !config.enabled() || !level.isPositionEntityTicking(pos)) return false;
         var cell = new AABB(pos).inflate(1.5);
         for (var other : level.getEntitiesOfClass(FallingCondensation.class, cell, Entity::isAlive)) {
+            // A lava shower's deposit stays the size it was, so those never join.
             var both = other.liquid() == liquid && other.material.equals(material) && other.rule.equals(rule)
-                ? other.load.plus(load) : null;
+                && !rule.equals(NetherLavaRain.DROP_RULE) ? other.load.plus(load) : null;
             if (both == null) continue;
             other.load = both;
             merged++;

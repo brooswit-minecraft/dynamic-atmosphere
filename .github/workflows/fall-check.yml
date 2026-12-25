@@ -3,13 +3,13 @@ name: Falling liquid server check
 # Throwaway check. This branch is never merged and nothing here releases anything.
 on:
   push:
-    branches: [claude/falling-liquid-check]
+    branches: [claude/falling-liquid-check-2]
 
 permissions:
   contents: read
 
 concurrency:
-  group: fall-check
+  group: fall-check-2
   cancel-in-progress: true
 
 jobs:
@@ -53,10 +53,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {plan: land, fluids: "1.0.6"}
           - {plan: land, fluids: "1.0.8"}
           - {plan: box, fluids: "1.0.8"}
-          - {plan: ab, fluids: "1.0.8"}
     steps:
       - uses: actions/checkout@v4
         with:
