@@ -33,10 +33,12 @@ class ExactChangeTest {
     /**
      * Two blocks. One of them can refuse its first change, or turn into a cobweb right after it. Whatever
      * stands at {@code stuck} after its first change stays for good, and {@code never} takes no change at all.
+     * Writing {@code echo} to the top turns the block below it into a cobweb.
      */
     private static final class World {
         final Map<BlockPos, BlockState> blocks = new HashMap<>();
         BlockPos refuses, rewrites, stuck, never;
+        BlockState echo;
         private boolean held;
 
         World(BlockState at, BlockState above) { blocks.put(POS, at); blocks.put(TOP, above); }
@@ -47,6 +49,7 @@ class ExactChangeTest {
             if (pos.equals(stuck)) held = true;
             blocks.put(pos.immutable(), state);
             if (pos.equals(rewrites)) { rewrites = null; blocks.put(pos.immutable(), cobweb); }
+            if (pos.equals(TOP) && state == echo) blocks.put(POS, cobweb);
             return true;
         }
 
@@ -114,6 +117,21 @@ class ExactChangeTest {
         one.rewrites = one.stuck = POS;
         assertTrue(one.change(Blocks.POPPY.defaultBlockState(), null));
         one.holds(cobweb, upper);
+    }
+
+    @Test void puttingTheTopBackCanChangeTheBlockBelow() {
+        var toGrass = new World(lower, upper);
+        toGrass.refuses = POS;
+        toGrass.echo = upper;
+        assertTrue(toGrass.change(grass, air));
+        toGrass.holds(cobweb, upper);
+        for (var before : List.of(air, grass)) {
+            var growing = new World(before, air);
+            growing.refuses = TOP;
+            growing.echo = air;
+            assertTrue(growing.change(lower, upper));
+            growing.holds(cobweb, air);
+        }
     }
 
     @Test void aBlockThatTakesNoChangeAtAllIsUnchanged() {
