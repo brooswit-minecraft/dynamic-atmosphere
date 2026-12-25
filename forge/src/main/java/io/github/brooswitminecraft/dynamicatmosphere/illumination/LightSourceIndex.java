@@ -1,6 +1,7 @@
 package io.github.brooswitminecraft.dynamicatmosphere.illumination;
 
 import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.level.Level;
@@ -8,7 +9,8 @@ import java.util.*;
 
 /** Transient, single-level spatial index. Only the level thread computes fields; client workers read a separate immutable snapshot. */
 public final class LightSourceIndex {
-    public record Source(long pos, int brightness) {
+    public record Source(long pos, int brightness, int rgb) {
+        public Source(long pos,int brightness) {this(pos,brightness,DynamicLightColor.WHITE);}
         public BlockPos block() { return BlockPos.of(pos); }
         long section() { return SectionPos.asLong(block()); }
     }
@@ -74,7 +76,7 @@ public final class LightSourceIndex {
     public synchronized List<Source> nearest(BlockPos pos,int range,int maximum) {
         var best = new ArrayList<Source>();
         int radius = (range+15)/16, sx=SectionPos.blockToSectionCoord(pos.getX()), sy=SectionPos.blockToSectionCoord(pos.getY()), sz=SectionPos.blockToSectionCoord(pos.getZ());
-        Comparator<Source> comparison=Comparator.comparingInt((Source s)->distance(s,pos)).thenComparing(Comparator.comparingInt(Source::brightness).reversed()).thenComparingLong(Source::pos);
+        Comparator<Source> comparison=Comparator.comparingInt((Source s)->distance(s,pos)).thenComparing(Comparator.comparingInt(Source::brightness).reversed()).thenComparingLong(Source::pos).thenComparingInt(Source::rgb);
         for(int x=sx-radius;x<=sx+radius;x++) for(int y=sy-radius;y<=sy+radius;y++) for(int z=sz-radius;z<=sz+radius;z++) {
             Set<Source> bucket = buckets.get(SectionPos.asLong(x,y,z));
             if(bucket==null) continue;
@@ -125,18 +127,22 @@ public final class LightSourceIndex {
         return maximum;
     }
 
-    /** Caller owns the returned map; fields remain private. Deferred builds are retried next tick. */
-    public synchronized Long2ByteOpenHashMap merged(Level level,List<Source> nearest,java.util.function.Predicate<Source> allowBuild) {
-        var out=new Long2ByteOpenHashMap();
+    /** Client owns the returned maps; no mutable field reaches the render workers. */
+    public record MergedField(Long2ByteOpenHashMap brightness, Long2IntOpenHashMap colors) {}
+    public synchronized MergedField merged(Level level,List<Source> nearest,java.util.function.Predicate<Source> allowBuild) {
+        var out=new Long2ByteOpenHashMap();var colors=new Long2IntOpenHashMap();
         for(var source:nearest) {
             var field=field(level,source,allowBuild.test(source));
             if(field==null)continue;
             for(var cell:field.long2ByteEntrySet()) {
                 long pos=cell.getLongKey(); byte value=cell.getByteValue();
                 if(value>out.get(pos))out.put(pos,value);
+                int contribution=DynamicLightColor.atLight(source.rgb(),value);
+                int rgb=DynamicLightColor.max(colors.get(pos),contribution);
+                if(rgb!=0)colors.put(pos,rgb);
             }
         }
-        return out;
+        return new MergedField(out,colors);
     }
     public synchronized boolean ready(List<Source> sources) { return sources.stream().allMatch(fields::containsKey); }
 }

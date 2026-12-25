@@ -75,6 +75,9 @@ public final class DynamicAtmosphereClientConfig {
     public enum AtmosphereIllumination { OFF, BASIC, PER_VOLUME, PER_SAMPLE }
     private static final BooleanOption DYNAMIC_LIGHT_RENDERING, DYNAMIC_DISTANCE_THROTTLE, DYNAMIC_STATIONARY_CACHE;
     private static final IntOption DYNAMIC_UPDATE_INTERVAL, DYNAMIC_SOURCE_DISTANCE, DYNAMIC_SOURCE_LIMIT;
+    private static final String DEFAULT_DYNAMIC_ITEM_COLORS = "minecraft:torch=FFD18A,minecraft:lantern=FFD18A,minecraft:soul_torch=70DFFF,minecraft:soul_lantern=70DFFF,minecraft:redstone_torch=FF5330,minecraft:glowstone=FFD09A,minecraft:sea_lantern=CDFFF2,minecraft:shroomlight=FFAD64,minecraft:ochre_froglight=FFF4B4,minecraft:verdant_froglight=C4FFA0,minecraft:pearlescent_froglight=F5C8FF,minecraft:jack_o_lantern=FFB14D";
+    private static final StringOption DYNAMIC_ITEM_COLORS;
+    public static String dynamicItemColors() {return DYNAMIC_ITEM_COLORS.get();}
     private static final ModConfigSpec.EnumValue<DynamicPropagation> DYNAMIC_PROPAGATION;
     private static final ModConfigSpec.EnumValue<AtmosphereIllumination> ATMOSPHERE_ILLUMINATION;
     public static boolean dynamicLightRendering() { return DYNAMIC_LIGHT_RENDERING.get(); }
@@ -220,6 +223,8 @@ public final class DynamicAtmosphereClientConfig {
         DYNAMIC_SOURCE_LIMIT = integer(builder, "activeSourceLimit", 64, 1, 64);
         builder.comment("DISTANCE ignores obstructions for speed; OBSTRUCTION_AWARE follows actual block opacity/face occlusion. Server always uses obstruction-aware.");
         DYNAMIC_PROPAGATION = builder.defineEnum("propagation", DynamicPropagation.OBSTRUCTION_AWARE);
+        builder.comment("Client-only source-specific RGB tints for enhanced/colored lighting. Comma-separated namespace:item=RRGGBB; unknown luminous items default to white. Does not alter server light strength.");
+        DYNAMIC_ITEM_COLORS = string(builder,"itemLightColors",DEFAULT_DYNAMIC_ITEM_COLORS);
         builder.comment("Contribution of dynamic lights to existing pitch-black fog/volume shading. OFF: none; BASIC: camera-level uniform; PER_VOLUME: each centre; PER_SAMPLE: centre and octant samples in coarse volumes.");
         ATMOSPHERE_ILLUMINATION = builder.defineEnum("dynamicFogIllumination", AtmosphereIllumination.PER_VOLUME);
         builder.comment("Uncached far source fields (beyond half maxSourceDistance) are built at half the update frequency.");

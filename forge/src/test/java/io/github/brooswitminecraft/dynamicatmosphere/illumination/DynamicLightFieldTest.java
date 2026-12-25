@@ -26,6 +26,13 @@ class DynamicLightFieldTest {
         assertEquals(10,field.get(new BlockPos(2,0,0).asLong()));
         assertTrue(DynamicLightField.solve(BlockPos.ZERO,0,(a,b,d)->1).isEmpty());
     }
+    @Test void rgbContributionUsesPerSourceColorAndBlockLightWithoutChangingScalarStrength() {
+        assertEquals(0x880000,DynamicLightColor.atLight(0xff0000,8));
+        assertEquals(0x88cc00,DynamicLightColor.max(0x880000,0x00cc00));
+        assertEquals(0x00ffff,DynamicLightColor.combinedTint(0x00ffff,10,0xff0000,0));
+        assertEquals(0xffaa00,DynamicLightColor.combinedTint(0xff0000,15,0x00ff00,10));
+        assertEquals(0,DynamicLightColor.atLight(DynamicLightColor.WHITE,0));
+    }
     @Test void visualKnobsHaveIndependentDefaultsAndCadence() {
         assertEquals(2,io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereClientConfig.dynamicLightInterval());
         assertEquals(64,io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereClientConfig.dynamicLightDistance());

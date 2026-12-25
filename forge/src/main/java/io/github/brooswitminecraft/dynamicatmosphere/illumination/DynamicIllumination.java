@@ -1,6 +1,7 @@
 package io.github.brooswitminecraft.dynamicatmosphere.illumination;
 
 import io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereMod;
+import io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereClientConfig;
 import io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereServerConfig;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -30,6 +31,8 @@ public final class DynamicIllumination {
     private static final Map<Level,LightSourceIndex> LEVELS=Collections.synchronizedMap(new IdentityHashMap<>());
     private static volatile String configured="";
     private static volatile Map<ResourceLocation,Integer> overrides=Map.of();
+    private static volatile String configuredColors="";
+    private static volatile Map<ResourceLocation,Integer> colors=Map.of();
     private static final ThreadLocal<Boolean> NATURAL_SPAWN=ThreadLocal.withInitial(()->false);
 
     public static LightSourceIndex index(Level level) { return LEVELS.computeIfAbsent(level,k->new LightSourceIndex()); }
@@ -61,6 +64,21 @@ public final class DynamicIllumination {
         return block!=null && (block instanceof BaseTorchBlock || DynamicAtmosphereServerConfig.dynamicEmissiveBlocks())
             ?Math.min(15,block.defaultBlockState().getLightEmission()):0;
     }
+    private static int tint(ItemStack stack) {
+        if(stack.isEmpty())return DynamicLightColor.WHITE;
+        String config=DynamicAtmosphereClientConfig.dynamicItemColors();
+        if(!config.equals(configuredColors)) {
+            Map<ResourceLocation,Integer> next=new HashMap<>();
+            for(String pair:config.split(",")) {
+                String[] kv=pair.trim().split("=",-1);if(kv.length!=2)continue;
+                ResourceLocation id=ResourceLocation.tryParse(kv[0].trim());String rgb=kv[1].trim();
+                if(rgb.startsWith("#"))rgb=rgb.substring(1);
+                if(id!=null && rgb.matches("[0-9A-Fa-f]{6}"))next.put(id,Integer.parseInt(rgb,16));
+            }
+            colors=Map.copyOf(next);configuredColors=config;
+        }
+        return colors.getOrDefault(BuiltInRegistries.ITEM.getKey(stack.getItem()),DynamicLightColor.WHITE);
+    }
     private static void update(Entity entity) {
         if(!(entity instanceof LivingEntity) && !(entity instanceof ItemEntity))return;
         Level level=entity.level();
@@ -75,13 +93,15 @@ public final class DynamicIllumination {
         // Avoid probing the world for the overwhelmingly common empty/non-light item case.
         ItemStack main=item?((ItemEntity)entity).getItem():((LivingEntity)entity).getMainHandItem();
         ItemStack off=item?ItemStack.EMPTY:((LivingEntity)entity).getOffhandItem();
-        int brightness=Math.max(emission(main,false),emission(off,false));
+        int mainLight=emission(main,false), offLight=emission(off,false);
+        int brightness=Math.max(mainLight,offLight);
         LightSourceIndex.Source source=null;
         if(brightness>0) {
             BlockPos pos=BlockPos.containing(entity.getX(),item?entity.getY()+.15:entity.getEyeY()-.25,entity.getZ());
             if(level.isLoaded(pos)&&!level.isOutsideBuildHeight(pos)) {
-                if(level.getFluidState(pos).is(FluidTags.WATER))brightness=Math.max(emission(main,true),emission(off,true));
-                if(brightness>0) source=new LightSourceIndex.Source(pos.asLong(),brightness);
+                if(level.getFluidState(pos).is(FluidTags.WATER)) {mainLight=emission(main,true);offLight=emission(off,true);brightness=Math.max(mainLight,offLight);}
+                int tint=level.isClientSide?DynamicLightColor.combinedTint(tint(main),mainLight,tint(off),offLight):DynamicLightColor.WHITE;
+                if(brightness>0) source=new LightSourceIndex.Source(pos.asLong(),brightness,tint);
             }
         }
         if(source!=null)index(level).update(entity.getId(),source);

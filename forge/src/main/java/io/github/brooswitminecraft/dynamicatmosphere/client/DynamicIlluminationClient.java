@@ -7,6 +7,7 @@ import io.github.brooswitminecraft.dynamicatmosphere.illumination.DynamicIllumin
 import io.github.brooswitminecraft.dynamicatmosphere.illumination.LightSourceIndex;
 import io.github.brooswitminecraft.dynamicatmosphere.illumination.IlluminationVisualPolicy;
 import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -23,8 +24,8 @@ import java.util.*;
 @EventBusSubscriber(modid=DynamicAtmosphereMod.MODID,value=Dist.CLIENT)
 public final class DynamicIlluminationClient {
     private static final int DIRTY_PER_TICK=12, MAX_PENDING=1024;
-    private record Snapshot(ClientLevel level,Long2ByteOpenHashMap values) {}
-    private static volatile Snapshot snapshot=new Snapshot(null,new Long2ByteOpenHashMap());
+    private record Snapshot(ClientLevel level,Long2ByteOpenHashMap values,Long2IntOpenHashMap colors) {}
+    private static volatile Snapshot snapshot=new Snapshot(null,new Long2ByteOpenHashMap(),new Long2IntOpenHashMap());
     private static final LongOpenHashSet dirty=new LongOpenHashSet();
     private static List<LightSourceIndex.Source> selected=List.of();
     private static long revision=-1;
@@ -36,6 +37,10 @@ public final class DynamicIlluminationClient {
         Snapshot current=snapshot;
         return level==current.level?current.values.get(pos.asLong()):0;
     }
+    /** Packed RGB contributions for the shared client lighting path. Zero when absent. */
+    public static int color(Level level,BlockPos pos) {
+        Snapshot current=snapshot;return level==current.level?current.colors.get(pos.asLong()):0;
+    }
     public static int packed(Level level,BlockPos pos,int original) {
         int block=(original>>4)&15, dynamic=light(level,pos);
         return dynamic<=block?original:(original&~0xf0)|(dynamic<<4);
@@ -43,7 +48,7 @@ public final class DynamicIlluminationClient {
     @SubscribeEvent public static void tick(ClientTickEvent.Post event) {
         Minecraft minecraft=Minecraft.getInstance(); ClientLevel level=minecraft.level;
         if(snapshot.level!=level) {
-            snapshot=new Snapshot(level,new Long2ByteOpenHashMap()); dirty.clear(); selected=List.of(); revision=-1; complete=false; ticks=0; refreshCursor=0;
+            snapshot=new Snapshot(level,new Long2ByteOpenHashMap(),new Long2IntOpenHashMap()); dirty.clear(); selected=List.of(); revision=-1; complete=false; ticks=0; refreshCursor=0;
         }
         if(level==null||minecraft.player==null)return;
         BlockPos eye= minecraft.gameRenderer.getMainCamera().isInitialized()?minecraft.gameRenderer.getMainCamera().getBlockPosition():minecraft.player.blockPosition();
@@ -66,10 +71,13 @@ public final class DynamicIlluminationClient {
             }
             long nextRevision=index.fieldRevision();
             if(revision!=nextRevision || !selected.equals(nearest) || !complete) {
-                Long2ByteOpenHashMap next=index.merged(level,nearest,mayBuild), before=snapshot.values;
+                var merged=index.merged(level,nearest,mayBuild);var next=merged.brightness();var nextColors=merged.colors();
+                var before=snapshot.values;var beforeColors=snapshot.colors;
                 for(var e:before.long2ByteEntrySet())if(e.getByteValue()!=next.get(e.getLongKey()))changed(e.getLongKey());
                 for(var e:next.long2ByteEntrySet())if(!before.containsKey(e.getLongKey()))changed(e.getLongKey());
-                snapshot=new Snapshot(level,next); revision=nextRevision; selected=List.copyOf(nearest);complete=index.ready(nearest);
+                for(var e:beforeColors.long2IntEntrySet())if(e.getIntValue()!=nextColors.get(e.getLongKey()))changed(e.getLongKey());
+                for(var e:nextColors.long2IntEntrySet())if(!beforeColors.containsKey(e.getLongKey()))changed(e.getLongKey());
+                snapshot=new Snapshot(level,next,nextColors); revision=nextRevision; selected=List.copyOf(nearest);complete=index.ready(nearest);
             }
         }
         // Pending changed sections are dirtied by distance to the camera rather than rebuilding all terrain.
