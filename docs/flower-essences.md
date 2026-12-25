@@ -31,6 +31,10 @@ Each flower has a 1.25% chance per 300 ticks to give off 8 units, about once per
 
 Essence fades: on each gameplay turn a cell loses 10% of it (`dissipation_per_check` in the material's file, 0 to 1, default 0). A material without this field keeps its own way of fading, or doesn't fade. Vapor and smoke refuse it, because the server config sets how they fade. The dimension's `globalDissipationMultiplier` applies on top.
 
+## Server work
+
+Essences never take server work away from anything older. Their sources and their spreading each have a limit per tick of their own, next to the limit that all other gases share. In a very busy world essences may lag behind the rates above, and every other gas and source keeps the pace it had without them.
+
 ## How colors are linked
 
 `data/dynamicatmosphere/atmosphere/color_graph/dyes.json` holds the 16 colors and the links between them. A color always moves one link at a time, along a shortest path to the other color.
