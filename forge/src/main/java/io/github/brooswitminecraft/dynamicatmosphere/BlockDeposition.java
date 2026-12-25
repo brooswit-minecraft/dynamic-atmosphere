@@ -154,7 +154,7 @@ record BlockDeposition(Block support, TagKey<Block> supportTag, Exposure exposur
 
     /** What a layer of {@code layer} would find at {@code pos}, for every rule that lays one. */
     static DirtLayerDeposition.Spot spot(BlockGetter level, BlockPos pos, BlockState state, Block layer) {
-        if (!state.isAir() && !state.is(layer)) return DirtLayerDeposition.Spot.other();
+        if (!state.getFluidState().isEmpty() || !state.isAir() && !state.is(layer)) return DirtLayerDeposition.Spot.other();
         var below = level.getBlockState(pos.below());
         var held = DirtLayerDeposition.held(below.isAir(), firm(level, below, pos.below(), Direction.UP),
             () -> firm(level, level.getBlockState(pos.above()), pos.above(), Direction.DOWN));
