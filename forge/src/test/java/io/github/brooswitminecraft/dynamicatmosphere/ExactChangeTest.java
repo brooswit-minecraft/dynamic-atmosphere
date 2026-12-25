@@ -30,15 +30,21 @@ class ExactChangeTest {
         cobweb = Blocks.COBWEB.defaultBlockState();
     }
 
-    /** Two blocks. One of them can refuse its first change, or turn into a cobweb right after it. */
+    /**
+     * Two blocks. One of them can refuse its first change, or turn into a cobweb right after it. Whatever
+     * stands at {@code stuck} after its first change stays for good, and {@code never} takes no change at all.
+     */
     private static final class World {
         final Map<BlockPos, BlockState> blocks = new HashMap<>();
-        BlockPos refuses, rewrites;
+        BlockPos refuses, rewrites, stuck, never;
+        private boolean held;
 
         World(BlockState at, BlockState above) { blocks.put(POS, at); blocks.put(TOP, above); }
 
         boolean set(BlockPos pos, BlockState state, int flags) {
+            if (pos.equals(never) || held && pos.equals(stuck)) return false;
             if (pos.equals(refuses)) { refuses = null; return false; }
+            if (pos.equals(stuck)) held = true;
             blocks.put(pos.immutable(), state);
             if (pos.equals(rewrites)) { rewrites = null; blocks.put(pos.immutable(), cobweb); }
             return true;
@@ -79,6 +85,47 @@ class ExactChangeTest {
             rewriting.rewrites = where;
             assertFalse(rewriting.change(grass, air));
             rewriting.holds(lower, upper);
+        }
+    }
+
+    @Test void aChangeThatCannotBePutBackIsNeverCalledUndone() {
+        for (var before : List.of(air, grass)) {
+            // The top is always refused and the new lower half can't be taken away again.
+            var kept = new World(before, air);
+            kept.never = TOP;
+            kept.stuck = POS;
+            assertTrue(kept.change(lower, upper));
+            kept.holds(lower, air);
+            // Something else took the lower half's place for good, so the top must not stay on it.
+            var replaced = new World(before, air);
+            replaced.rewrites = replaced.stuck = POS;
+            assertTrue(replaced.change(lower, upper));
+            replaced.holds(cobweb, air);
+            var top = new World(before, air);
+            top.rewrites = top.stuck = TOP;
+            assertTrue(top.change(lower, upper));
+            top.holds(before, cobweb);
+        }
+        var toGrass = new World(lower, upper);
+        toGrass.rewrites = toGrass.stuck = POS;
+        assertTrue(toGrass.change(grass, air));
+        toGrass.holds(cobweb, air);
+        var one = new World(grass, upper);
+        one.rewrites = one.stuck = POS;
+        assertTrue(one.change(Blocks.POPPY.defaultBlockState(), null));
+        one.holds(cobweb, upper);
+    }
+
+    @Test void aBlockThatTakesNoChangeAtAllIsUnchanged() {
+        for (var where : List.of(POS, TOP)) {
+            var growing = new World(grass, air);
+            growing.never = where;
+            assertFalse(growing.change(lower, upper));
+            growing.holds(grass, air);
+            var fading = new World(lower, upper);
+            fading.never = where;
+            assertFalse(fading.change(grass, air));
+            fading.holds(lower, upper);
         }
     }
 
