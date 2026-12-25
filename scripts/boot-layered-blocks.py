@@ -713,7 +713,7 @@ def boot_keeps_natural_glowstone(root):
             deadline = time.monotonic() + 180
             while time.monotonic() < deadline:
                 state = natural_state(server)
-                if state[0] == NATURAL_CHUNKS and not state[1] and state[3] >= 64 and (not restarted or state[4] == made):
+                if state[0] == NATURAL_CHUNKS and not state[1] and state[3] >= 64 and state[5] and (not restarted or state[4] == made):
                     break
                 time.sleep(2)
             made = made or state[2]
