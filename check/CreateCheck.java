@@ -32,7 +32,7 @@ import net.neoforged.neoforge.items.ItemHandlerHelper;
 
 /** Throwaway: Create's own deployers, fixed and pushed by a mechanical piston, use Flowing Fluids buckets in sealed cells. */
 final class CreateCheck {
-    static final int DONE = 900;
+    static final int DONE = 500;
 
     static final class Lane {
         final boolean moving, water; final int units, before, n;
@@ -118,12 +118,12 @@ final class CreateCheck {
             return;
         }
         for (int x = -4; x <= 7; x++) quiet(level, lane.at(x, 5, 0), air);
-        for (int x = 1; x <= 5; x++) quiet(level, lane.at(x, 4, 0), air);
-        for (int x = 1; x <= 5; x += 2) quiet(level, lane.at(x, 3, 0), air);
-        if (lane.before > 0) quiet(level, lane.at(3, 3, 0), BucketFixture.liquid(lane.liquid(), lane.before));
+        // Create gives a moving deployer that faces up or down an eye beside its target, so these face sideways, over three closed pockets.
+        for (int x = 1; x <= 5; x += 2) quiet(level, lane.at(x, 5, 2), air);
+        if (lane.before > 0) quiet(level, lane.at(3, 5, 2), BucketFixture.liquid(lane.liquid(), lane.before));
         for (int x = -4; x < 0; x++) level.setBlock(lane.at(x, 5, 0), block(level, "create:piston_extension_pole[facing=east]"), Block.UPDATE_ALL);
         level.setBlock(lane.at(0, 5, 0), block(level, "create:mechanical_piston[facing=east,axis_along_first=false]"), Block.UPDATE_ALL);
-        level.setBlock(lane.at(1, 5, 0), deployer, Block.UPDATE_ALL);
+        level.setBlock(lane.at(1, 5, 0), block(level, "create:deployer[facing=south,axis_along_first=false]"), Block.UPDATE_ALL);
     }
 
     /** A real player in the same world: throws when throwing is on, and pours when it is off. */
@@ -153,7 +153,6 @@ final class CreateCheck {
                 var machine = level.getEntitiesOfClass(Entity.class, lane.box()).stream()
                     .filter(entity -> entity.getClass().getName().endsWith("ControlledContraptionEntity")).findFirst().orElse(null);
                 lane.travelled |= machine != null;
-                if (machine != null && (lane.n == 6 || lane.n == 7)) trace(lane, machine);
                 int placed = levels(level, lane);
                 var held = held(level, lane);
                 if (machine != null) held.addAll(carried(machine));
@@ -170,21 +169,6 @@ final class CreateCheck {
             if (lane.seen.isEmpty() || !lane.seen.getLast().equals(state)) lane.seen.add(state);
             if ((placed + units(held) != lane.units || held.size() != 1) && lane.wrong.length() < 200) lane.wrong += " [tick " + time + ": " + state + "]";
         }
-    }
-
-    static void trace(Lane lane, Entity machine) {
-        try {
-            var out = new StringBuilder("Create trace " + lane.name() + " t=" + time + " at " + machine.position().subtract(lane.at(0, 0, 0).getX(), lane.at(0, 0, 0).getY(), lane.at(0, 0, 0).getZ()) + " age " + machine.tickCount);
-            var contraption = machine.getClass().getMethod("getContraption").invoke(machine);
-            for (var pair : (List<?>) contraption.getClass().getMethod("getActors").invoke(contraption)) {
-                var context = pair.getClass().getMethod("getRight").invoke(pair);
-                if (context == null) { out.append(" no context"); continue; }
-                for (var name : new String[] {"position", "motion", "firstMovement", "stall", "disabled", "blockEntityData", "data"}) out.append(" ").append(name).append("=").append(context.getClass().getField(name).get(context));
-                if (context.getClass().getField("temporaryData").get(context) instanceof Player player)
-                    out.append(" player ").append(player.position()).append(" look ").append(player.getXRot()).append("/").append(player.getYRot()).append(" eye ").append(player.getEyeHeight()).append(" selected ").append(player.getInventory().selected).append(" holds ").append(player.getMainHandItem()).append(" reach ").append(player.blockInteractionRange());
-            }
-            System.out.println(out);
-        } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
     }
 
     /** What the deployers of a moving machine hold: their own player's things once they have acted, their saved things before. */
@@ -209,12 +193,12 @@ final class CreateCheck {
         return out;
     }
 
-    /** Where the liquid of the lane lies, as x/height=levels. */
+    /** Where the liquid of the lane lies, as x=levels. */
     static String where(ServerLevel level, Lane lane) {
         var out = new StringBuilder();
         for (var pos : BlockPos.betweenClosed(lane.at(-8, -1, -3), lane.at(9, 9, 3))) {
             int amount = level.getFluidState(pos).getAmount();
-            if (amount > 0) out.append(" ").append(pos.getX() - 168).append("/").append(pos.getY() - 90).append("=").append(amount);
+            if (amount > 0) out.append(" ").append(pos.getX() - 168).append("=").append(amount);
         }
         return out.toString();
     }
