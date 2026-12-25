@@ -26,7 +26,8 @@ class AtmospherePackTest {
             for (var color : snapshot.colors().colors()) {
                 var essence = snapshot.colors().essence(color);
                 assertEquals(0.1, snapshot.materials().get(essence).dissipation(), essence);
-                assertEquals(1, snapshot.recurring().stream().filter(r -> r.material().equals(essence)).count(), essence);
+                assertEquals(2, snapshot.recurring().stream().filter(r -> r.material().equals(essence)).count(), essence);
+                assertEquals(2, snapshot.rules().stream().filter(r -> r.flowers() != null && r.material().equals(essence)).count(), essence);
                 assertEquals(java.util.List.of("minecraft:" + color), snapshot.rules().stream()
                     .filter(r -> r.family() == AtmospherePack.Family.ATMOSPHERE_TO_WOOL && r.material().equals(essence))
                     .map(r -> String.valueOf(r.target())).toList());

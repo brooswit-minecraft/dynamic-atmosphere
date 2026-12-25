@@ -1,0 +1,16 @@
+{
+  "values": [
+    {
+      "id": "#c:ores/lead",
+      "required": false
+    },
+    {
+      "id": "#c:ores/tungsten",
+      "required": false
+    },
+    {
+      "id": "#c:ores/titanium",
+      "required": false
+    }
+  ]
+}

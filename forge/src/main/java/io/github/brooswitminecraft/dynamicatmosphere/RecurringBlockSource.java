@@ -9,15 +9,19 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.DoublePlantBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.Property;
 
 record RecurringBlockSource(String material, Set<Block> blocks, List<TagKey<Block>> tags,
                             Map<String, Set<String>> state, String multiplier, boolean above,
                             int interval, double chance, double amount, Kinetics kinetics,
-                            TagKey<Biome> biome, boolean exposedAbove, double maxFullness) {
+                            TagKey<Biome> biome, boolean exposedAbove, double maxFullness, SourceChange change) {
+    RecurringBlockSource(String material, Set<Block> blocks, List<TagKey<Block>> tags, Map<String, Set<String>> state,
+                         String multiplier, boolean above, int interval, double chance, double amount, Kinetics kinetics,
+                         TagKey<Biome> biome, boolean exposedAbove, double maxFullness) {
+        this(material, blocks, tags, state, multiplier, above, interval, chance, amount, kinetics, biome, exposedAbove, maxFullness, null);
+    }
+
     record Point(double load, double amount) {}
     record Kinetics(double minRpm, List<Point> curve) {
         double yield(float rpm, float stress, float capacity) {
@@ -76,13 +80,17 @@ record RecurringBlockSource(String material, Set<Block> blocks, List<TagKey<Bloc
         }
         String placement = GsonHelper.getAsString(json,"placement","at_block");
         if (!Set.of("above","at_block").contains(placement)) throw new IllegalArgumentException("Invalid recurring placement");
-        return new RecurringBlockSource(ResourceLocation.parse(GsonHelper.getAsString(json,"material")).toString(),
+        String material = ResourceLocation.parse(GsonHelper.getAsString(json,"material")).toString();
+        SourceChange change = json.has("source_becomes") ? SourceChange.parse(json.getAsJsonObject("source_becomes")) : null;
+        if (change != null && (kinetics != null || Set.of("dynamicatmosphere:vapor","dynamicatmosphere:smoke").contains(material)))
+            throw new IllegalArgumentException("source_becomes needs an ongoing source of a gas other than vapor and smoke");
+        return new RecurringBlockSource(material,
             Set.copyOf(blocks),List.copyOf(tags),Map.copyOf(filters),GsonHelper.getAsString(json,"amount_property",""),
             placement.equals("above"), AtmospherePack.integer(json,"check_interval_ticks",0,1,Integer.MAX_VALUE),
             AtmospherePack.decimal(json,"chance_per_check",1,0,1),
             AtmospherePack.decimal(json,"amount",1,0,AtmosphereGrid.MAX_STORED_AMOUNT), kinetics,
             biome(json), GsonHelper.getAsBoolean(json,"exposed_above",false),
-            AtmospherePack.decimal(json,"max_fullness",1,0,1));
+            AtmospherePack.decimal(json,"max_fullness",1,0,1), change);
     }
 
     private static TagKey<Biome> biome(JsonObject json) {
@@ -106,8 +114,7 @@ record RecurringBlockSource(String material, Set<Block> blocks, List<TagKey<Bloc
 
     /** The upper half of a two-block plant never emits: its lower half stands for the whole plant. */
     boolean matches(BlockState block) {
-        if (block.getBlock() instanceof DoublePlantBlock && block.getValue(DoublePlantBlock.HALF) == DoubleBlockHalf.UPPER)
-            return false;
+        if (FlowerEcology.upperHalf(block)) return false;
         if (!blocks.contains(block.getBlock()) && tags.stream().noneMatch(block::is)) return false;
         for (var e : state.entrySet()) {
             var property = block.getBlock().getStateDefinition().getProperty(e.getKey());

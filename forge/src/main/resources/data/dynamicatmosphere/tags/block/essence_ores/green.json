@@ -1,0 +1,13 @@
+{
+  "values": [
+    "#c:ores/emerald",
+    {
+      "id": "#c:ores/uranium",
+      "required": false
+    },
+    {
+      "id": "#c:ores/jade",
+      "required": false
+    }
+  ]
+}

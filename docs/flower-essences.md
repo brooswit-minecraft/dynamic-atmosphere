@@ -60,4 +60,38 @@ The ring red, orange, yellow, green, cyan, blue, purple, magenta has no shortcut
 
 A pack can replace the file. It is refused, and the previous rules stay, when a link names an unlisted color, repeats, links a color to itself or leaves a color unreachable, or when two colors share an essence.
 
-[Wool and sheep](wool-and-sheep.md) change color along these links.
+## How meadow flowers spread
+
+Only blocks in `#dynamicatmosphere:essence_wildflowers` take part: dandelion, poppy, allium, azure bluet, the four tulips, oxeye daisy, cornflower, lily of the valley, lilac, rose bush, peony and the five new flowers. One planted by a player, in any biome, takes part too. Every other flower only gives off essence. It never spreads, never turns into grass and is never grown by essence, but its essence can still affect the wildflowers around it.
+
+- **Giving off essence:** when a wildflower gives off essence, there is a 50% chance that it becomes short grass, the one-block plant. The essence and the change happen together or not at all. The ground under it stays as it is.
+- **Spreading:** essence in a cell picks one wildflower there as the parent. The child's color is one link from the parent's color toward the essence, or the same color when they match. Green near blue essence gives cyan. The child is a random permitted species of that color. The parent never changes.
+- **Growing from grass:** essence turns one short grass plant in its cell into a wildflower of the essence's own color.
+
+A child only grows in air, and a flower from grass only replaces that grass plant. Both need ground the flower can live on, light level 8 and fewer than 4 wildflowers within 4 blocks. A two-block flower also needs air above.
+
+Once a parent, a species and a free spot are found, a spread attempt spends 2 units and has an even chance to grow the child or come to nothing. With no parent, species or spot, nothing is spent.
+
+No wildflower is light blue, gray or black, so a step to one of those colors grows nothing and spends nothing. A pack can add one to the wildflower tag and to its color's tag.
+
+### Settings
+
+`atmosphere/essence_to_flower/` holds two rules per color, `<color>_spread.json` and `<color>_grass.json`:
+
+| Field | Spread | Grass | Meaning |
+|---|---:|---:|---|
+| `check_interval_ticks` | 800 | 800 | Time between checks of one cell |
+| `chance_per_check` | 0.5 | 0.25 | Chance that a check makes an attempt |
+| `cost_on_success` | 2 | 2 | Units spent by an attempt, at least 1 |
+| `grow_chance` | 0.5 | 1 | Chance that a paid attempt grows something |
+| `reach` | 3 | | How far from its parent a child grows, 1 to 8 |
+| `replace` | | short grass | The one-block plant that becomes a flower |
+| `tries` | 8 | 8 | Spots looked at, 1 to 32 |
+| `nearby_radius`, `max_nearby` | 4, 4 | 4, 4 | No growth where this many wildflowers are this close |
+| `min_light` | 8 | 8 | Lowest light level to grow in |
+
+`source_becomes` in a `<color>_flowers.json` rule sets what an emitting block turns into: `block`, `chance`, and `only`, the tag of blocks it applies to. It works for any ongoing block source except vapor, smoke and kinetic ones.
+
+## Wool and sheep
+
+Essence also recolors wool blocks and sheep along these links: see [wool and sheep](wool-and-sheep.md).

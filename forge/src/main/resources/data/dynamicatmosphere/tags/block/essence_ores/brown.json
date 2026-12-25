@@ -1,0 +1,14 @@
+{
+  "values": [
+    "#c:ores/iron",
+    "#c:ores/netherite_scrap",
+    {
+      "id": "#c:ores/monazite",
+      "required": false
+    },
+    {
+      "id": "#c:ores/bauxite",
+      "required": false
+    }
+  ]
+}

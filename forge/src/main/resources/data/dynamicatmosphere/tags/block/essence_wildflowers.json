@@ -1,0 +1,23 @@
+{
+  "values": [
+    "minecraft:dandelion",
+    "minecraft:poppy",
+    "minecraft:allium",
+    "minecraft:azure_bluet",
+    "minecraft:red_tulip",
+    "minecraft:orange_tulip",
+    "minecraft:white_tulip",
+    "minecraft:pink_tulip",
+    "minecraft:oxeye_daisy",
+    "minecraft:cornflower",
+    "minecraft:lily_of_the_valley",
+    "minecraft:lilac",
+    "minecraft:rose_bush",
+    "minecraft:peony",
+    "dynamicatmosphere:green_hellebore",
+    "dynamicatmosphere:bells_of_ireland",
+    "dynamicatmosphere:turquoise_puya",
+    "dynamicatmosphere:chocolate_cosmos",
+    "dynamicatmosphere:wild_violet"
+  ]
+}
