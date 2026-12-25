@@ -1,6 +1,6 @@
 # Atmosphere to item
 
-A rule drops a short-lived item on a floor of the cell. The item can be picked up like any other, and is then an ordinary item. If nobody takes it, it vanishes when its time is up. It never becomes a block and never goes into a container by itself.
+A rule drops a short-lived item on a floor of the cell. The item can be collected like any other, by a player, a mob or a hopper, and is then an ordinary item. If nothing takes it, it vanishes when its time is up. It never becomes a block and is never put into a container at the end.
 
 Files belong in `data/<namespace>/atmosphere/atmosphere_to_item/`. The base mod ships none: its gases settle as layers instead. Do not enable both for one material unless you want both.
 
