@@ -102,23 +102,36 @@ final class AtmosphereRuleRunner {
     void tick(MinecraftServer server,long now) {
         tick = now;
         for (var map : cooldowns.values()) while (!map.isEmpty() && map.firstEntry().getValue() <= now) map.pollFirstEntry();
-        if (scheduled.isEmpty()) return;
-        int budget = 128; // Scheduled datapack checks share a separate budget from material spread.
-        int start = Math.floorMod(first++,scheduled.size());
-        for (int i=0; i<scheduled.size() && budget>0; i++) {
-            var s = scheduled.get((i+start)%scheduled.size());
-            while (budget>0 && !s.waiting.isEmpty() && now-s.waiting.firstEntry().getValue() >= s.interval()) {
-                Object key = s.waiting.pollFirstEntry().getKey();
-                s.track(key,now);
+        // Scheduled datapack checks share a separate budget from material spread.
+        first = serveInTurn(scheduled.size(), first, 128, index -> {
+            var s = scheduled.get(index);
+            if (s.waiting.isEmpty() || now-s.waiting.firstEntry().getValue() < s.interval()) return false;
+            Object key = s.waiting.pollFirstEntry().getKey();
+            s.track(key,now);
+            if (key instanceof ForgeAtmospherePrototype.ChunkKey chunk) sample(server,chunk,s.rule);
+            else {
+                @SuppressWarnings("unchecked") var cell = (AtmosphereGrid.CellKey<ResourceKey<Level>>) key;
+                var level = server.getLevel(cell.dimension());
+                if (level != null) runtime.applyCellRule(level, cell, s.rule);
+            }
+            return true;
+        });
+    }
+    /**
+     * Serves due checks rule by rule until the budget is spent, and returns where the next pass goes on.
+     * Only a rule that was served counts as a turn: rules with nothing due would otherwise hand theirs to
+     * whichever rule comes after them, and every idle rule in a pack would slow the busy ones down.
+     */
+    static int serveInTurn(int rules, int first, int budget, java.util.function.IntPredicate serveNext) {
+        int next = first;
+        for (int i=0; i<rules && budget>0; i++) {
+            int rule = Math.floorMod(first+i,rules);
+            while (budget>0 && serveNext.test(rule)) {
                 budget--;
-                if (key instanceof ForgeAtmospherePrototype.ChunkKey chunk) sample(server,chunk,s.rule);
-                else {
-                    @SuppressWarnings("unchecked") var cell = (AtmosphereGrid.CellKey<ResourceKey<Level>>) key;
-                    var level = server.getLevel(cell.dimension());
-                    if (level != null) runtime.applyCellRule(level, cell, s.rule);
-                }
+                next = rule+1;
             }
         }
+        return next;
     }
     void trackGeneration(ForgeAtmospherePrototype.ChunkKey key, LevelChunk chunk,
                          boolean newlyGenerated) {
