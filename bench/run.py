@@ -136,7 +136,7 @@ for name, _ in jars:
         lines.append(f"- {k} tick, us: " + ", ".join(f"{s} {mean(lambda r: r[k][s]):.0f}" for s in ("mean", "p50", "p95", "p99", "max")))
     lines.append(f"- sections checked {mean(lambda r: r['sections_checked']):.0f}, walked {mean(lambda r: r['sections_walked']):.0f} per window")
     for field in ("checks", "waiting"):
-        lines.append(f"- {field} per window: " + ", ".join(f"{k} {mean(lambda r: r[field].get(k, 0)):.0f}" for k in rows[0][field]))
+        lines.append(f"- {field} per window: " + ", ".join(f"{k} {mean(lambda r: r[field].get(k, 0)):.0f}" for k in sorted({k for r in rows for k in r[field]})))
     lines += ["", "| phase | mean us/tick | worst us | bytes/tick |", "|---|---|---|---|"]
     for p in rows[0]["phases"]:
         lines.append(f"| {p} | {mean(lambda r: r['phases'][p][0]):.1f} | {max(r['phases'][p][1] for r in rows):.0f} | {mean(lambda r: r['phases'][p][2]):.0f} |")

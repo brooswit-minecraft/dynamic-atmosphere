@@ -16,7 +16,9 @@ def edit(name, pairs):
 
 
 edit("AtmosphereRuleRunner.java", [
-    ("                budget--;\n", "                budget--;\n                BenchTimer.check(s.rule.id());\n"),
+    ("                Object key = s.waiting.pollFirstEntry().getKey();\n", "                Object key = s.waiting.pollFirstEntry().getKey();\n                BenchTimer.check(s.rule.id());\n")
+    if "serveInTurn" not in (pkg / "AtmosphereRuleRunner.java").read_text() else
+    ("            Object key = s.waiting.pollFirstEntry().getKey();\n", "            Object key = s.waiting.pollFirstEntry().getKey();\n            BenchTimer.check(s.rule.id());\n"),
     ("    int benchSeeding() {", """    String benchWaiting() {
         var out = new StringBuilder();
         for (var s : scheduled) if (s.rule.material().equals("dynamicatmosphere:vapor") || s.rule.material().equals("dynamicatmosphere:smoke"))
@@ -38,8 +40,7 @@ edit("BenchTimer.java", [
         var out = new StringBuilder();
         for (var e : checks.entrySet()) {
             all += e.getValue()[0];
-            if (e.getKey().toString().matches(".*(cold_water|vapor_moss|smoke_cracks|smoke_ash_layer)$"))
-                out.append(",\\"").append(e.getKey()).append("\\":").append(e.getValue()[0]);
+            out.append(",\\"").append(e.getKey()).append("\\":").append(e.getValue()[0]);
         }
         return "{\\"all\\":" + all + out + "}";
     }
