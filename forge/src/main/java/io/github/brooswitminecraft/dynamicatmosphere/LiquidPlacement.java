@@ -1,0 +1,95 @@
+package io.github.brooswitminecraft.dynamicatmosphere;
+
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.FlowingFluid;
+import org.slf4j.Logger;
+
+/**
+ * Puts an exact number of liquid levels where a drop came to rest. Only air and the same liquid with
+ * room take any; every other block, waterlogged ones included, is left alone. Amounts are written
+ * through Flowing Fluids' own amount setter.
+ */
+final class LiquidPlacement {
+    private static final Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
+    /** Flowing Fluids' {@code FFFluidUtils.setFluidStateAtPosToNewAmount}, null when it is absent. */
+    private static final MethodHandle SET_AMOUNT = findSetter();
+
+    private LiquidPlacement() { }
+
+    private static MethodHandle findSetter() {
+        try {
+            var utils = Class.forName("traben.flowing_fluids.FFFluidUtils", true, LiquidPlacement.class.getClassLoader());
+            return MethodHandles.publicLookup().findStatic(utils, "setFluidStateAtPosToNewAmount",
+                MethodType.methodType(boolean.class, LevelAccessor.class, BlockPos.class, Fluid.class, int.class));
+        } catch (ReflectiveOperationException | LinkageError missing) {
+            LOGGER.info("Flowing Fluids' amount setter was not found; condensed liquid is written as plain fluid levels");
+            return null;
+        }
+    }
+
+    static boolean usesFlowingFluids() { return SET_AMOUNT != null; }
+
+    /** Levels of {@code liquid} the block at {@code pos} still takes, 0 when it is anything else. */
+    static int room(ServerLevel level, BlockPos pos, LiquidBlock liquid) {
+        if (!level.isInWorldBounds(pos)) return 0;
+        var state = level.getBlockState(pos);
+        if (state.isAir()) return LiquidLoad.MAX_UNITS;
+        return state.is(liquid) ? Math.max(0, LiquidLoad.MAX_UNITS - state.getFluidState().getAmount()) : 0;
+    }
+
+    /**
+     * Places as much as fits into the resting block, then the one above it (the resting block may be
+     * a slab, a layer or full liquid), then the open blocks beside it. Returns how many units went in.
+     * {@code exchange} marks the liquid as moved material rather than liquid that newly appeared.
+     */
+    static int place(ServerLevel level, BlockPos rest, LiquidBlock liquid, int units, boolean exchange) {
+        int left = units - fill(level, rest, liquid, units, exchange);
+        if (left > 0) left -= fill(level, rest.above(), liquid, left, exchange);
+        // Sideways only from a block a drop can really be in the middle of.
+        if (left > 0 && level.getBlockState(rest).getCollisionShape(level, rest).isEmpty()) {
+            for (var side : Direction.Plane.HORIZONTAL) {
+                if (left > 0) left -= fill(level, rest.relative(side), liquid, left, exchange);
+            }
+        }
+        return units - left;
+    }
+
+    /** Adds up to {@code units} to one block and returns how many it took. */
+    static int fill(ServerLevel level, BlockPos pos, LiquidBlock liquid, int units, boolean exchange) {
+        int moved = Math.min(units, room(level, pos, liquid));
+        if (moved <= 0 || !level.hasChunksAt(pos.offset(-1, -1, -1), pos.offset(1, 1, 1))) return 0;
+        var old = level.getBlockState(pos);
+        int next = (old.isAir() ? 0 : old.getFluidState().getAmount()) + moved;
+        return write(level, pos.immutable(), liquid, next, exchange) || level.getBlockState(pos) != old ? moved : 0;
+    }
+
+    private static boolean write(ServerLevel level, BlockPos pos, LiquidBlock liquid, int amount, boolean exchange) {
+        if (exchange) AtmosphereFluidTransport.enter();
+        try {
+            if (SET_AMOUNT == null) {
+                var state = FluidExchange.change(net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), liquid, amount);
+                return state != null && level.setBlockAndUpdate(pos, state);
+            }
+            return (boolean) SET_AMOUNT.invokeExact((LevelAccessor) level, pos, (Fluid) source(liquid), amount);
+        } catch (RuntimeException | Error failure) {
+            throw failure;
+        } catch (Throwable failure) {
+            throw new IllegalStateException("Flowing Fluids refused a liquid amount", failure);
+        } finally {
+            if (exchange) AtmosphereFluidTransport.exit();
+        }
+    }
+
+    private static Fluid source(LiquidBlock liquid) {
+        var fluid = liquid.defaultBlockState().getFluidState().getType();
+        return fluid instanceof FlowingFluid flowing ? flowing.getSource() : fluid;
+    }
+}

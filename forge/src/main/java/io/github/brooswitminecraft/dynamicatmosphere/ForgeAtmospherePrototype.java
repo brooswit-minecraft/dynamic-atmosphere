@@ -499,7 +499,7 @@ final class ForgeAtmospherePrototype {
         if (cost>0) target.set(key,cell.amount()-cost,serverTicks,capacity);
         boolean waterExchange = rule.exchange()!=null && target==grid && rule.target().toString().equals("minecraft:water");
         if (waterExchange) condensationChecks++;
-        if (AtmosphereRuleRunner.perform(level,origin,rule)) {
+        if (AtmosphereRuleRunner.perform(level,origin,rule,cost)) {
             if (waterExchange) {
                 waterBlocksCreated++;
                 materialCondensed += cost;
@@ -867,6 +867,7 @@ final class ForgeAtmospherePrototype {
         condensationChecks = 0;
         waterBlocksCreated = 0;
         materialCondensed = 0;
+        FallingCondensation.resetCounters();
         waterRemovalEmissions = 0;
         blockedOverflow = 0;
         sourcesProcessed = 0;
@@ -1073,6 +1074,7 @@ final class ForgeAtmospherePrototype {
                 + ", condensationChecks=" + condensationChecks
                 + ", waterBlocksCreated=" + waterBlocksCreated
                 + ", materialCondensed=" + materialCondensed
+                + ", " + FallingCondensation.status()
                 + ", waterRemovalEmissions=" + waterRemovalEmissions
                 + ", blockedOverflow=" + blockedOverflow
                 + ", sourcesProcessed=" + sourcesProcessed
@@ -1449,7 +1451,11 @@ final class ForgeAtmospherePrototype {
                 }
             }
         }
-        if (chosen == null || !level.setBlockAndUpdate(chosen, Blocks.LAVA.defaultBlockState())) return false;
+        if (chosen == null) return false;
+        boolean falls = tuning().fallingLiquid().enabled() && !FluidExchange.holds(level, chosen.below());
+        if (falls ? !FallingCondensation.spawn(level, chosen, (net.minecraft.world.level.block.LiquidBlock) Blocks.LAVA,
+                new LiquidLoad(LiquidLoad.MAX_UNITS, cost), AtmosphereMaterial.NETHER_FOG.key(), NetherLavaRain.SOURCE_RULE)
+            : !level.setBlockAndUpdate(chosen, Blocks.LAVA.defaultBlockState())) return false;
         materialGrid.set(key, cell.amount() - cost, serverTicks, capacityAt.applyAsInt(key));
         return true;
     }
@@ -1539,10 +1545,24 @@ final class ForgeAtmospherePrototype {
         level.sendParticles(ParticleTypes.FALLING_LAVA, x + 0.5, origin.getY() + 0.2, z + 0.5, 3, 0.3, 0.1, 0.3, 0);
         // True only when a block changed, so the caller refreshes its cached capacities.
         return level.random.nextDouble() < config.lavaDepositChance()
-            && depositLavaDrop(level, new BlockPos(x, landing, z), config);
+            && depositLavaDrop(level, new BlockPos(x, landing, z), origin.getY(), config);
     }
 
-    private boolean depositLavaDrop(ServerLevel level, BlockPos landing, DynamicAtmosphereServerConfig.NetherFog config) {
+    private boolean depositLavaDrop(ServerLevel level, BlockPos landing, int startY, DynamicAtmosphereServerConfig.NetherFog config) {
+        if (!mayDepositLava(level, landing)) return false;
+        if (!lavaRainBudget.tryTake(level.dimension(), serverTicks, config.maxLavaDepositsPerMinute())) return false;
+        if (tuning().fallingLiquid().enabled()) {
+            // No block changed yet: the drop places its lava when it lands, or hands the fog back.
+            FallingCondensation.spawn(level, landing.atY(startY), (net.minecraft.world.level.block.LiquidBlock) Blocks.LAVA,
+                new LiquidLoad(NetherLavaRain.DROP_AMOUNT, config.lavaRainCost()), AtmosphereMaterial.NETHER_FOG.key(), NetherLavaRain.DROP_RULE);
+            return false;
+        }
+        return level.setBlockAndUpdate(landing, net.minecraft.world.level.material.Fluids.FLOWING_LAVA
+            .getFlowing(NetherLavaRain.DROP_AMOUNT, false).createLegacyBlock());
+    }
+
+    /** The whole landing policy of a lava deposit, asked when a shower starts and again where its drop lands. */
+    boolean mayDepositLava(ServerLevel level, BlockPos landing) {
         // Vanilla placement notifies neighbors; defer at unloaded edges, as the legacy cycle does.
         for (int dx = -16; dx <= 16; dx += 16) {
             for (int dz = -16; dz <= 16; dz += 16) {
@@ -1550,11 +1570,9 @@ final class ForgeAtmospherePrototype {
             }
         }
         boolean air = level.getBlockState(landing).isAir();
-        if (!NetherLavaRain.mayDeposit(air, air && lavaDepositContained(level, landing),
-            air ? lavaWithinSpacing(level, landing) : 0)) return false;
-        if (!lavaRainBudget.tryTake(level.dimension(), serverTicks, config.maxLavaDepositsPerMinute())) return false;
-        return level.setBlockAndUpdate(landing, net.minecraft.world.level.material.Fluids.FLOWING_LAVA
-            .getFlowing(NetherLavaRain.DROP_AMOUNT, false).createLegacyBlock());
+        return (level.dimensionType().ultraWarm() || level.getBiome(landing).is(net.minecraft.tags.BiomeTags.IS_NETHER))
+            && NetherLavaRain.mayDeposit(air, air && lavaDepositContained(level, landing),
+                air ? lavaWithinSpacing(level, landing) : 0);
     }
 
     /**

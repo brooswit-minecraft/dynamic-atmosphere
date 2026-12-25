@@ -86,6 +86,12 @@ public final class AtmosphereClient {
         }
 
         @SubscribeEvent
+        public static void registerRenderers(net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterRenderers event) {
+            event.registerEntityRenderer(io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereRegistry.FALLING_CONDENSATION.get(),
+                FallingCondensationRenderer::new);
+        }
+
+        @SubscribeEvent
         public static void initialize(FMLClientSetupEvent event) {
             event.enqueueWork(() -> {
                 VaporRain.clientCandidates((level, cellX, cellZ, minBlockY, height, target) -> {

@@ -119,6 +119,9 @@ public final class DynamicAtmosphereServerConfig {
 
     private static final DoubleOption NETHER_FOG_MAX_CONDENSATION_CHANCE;
     private static final BooleanOption NETHER_FOG_LAVA_RAIN;
+    private static final BooleanOption FALLING_LIQUID_ENABLED;
+    private static final IntOption FALLING_LIQUID_MAX;
+    private static final IntOption FALLING_LIQUID_TIMEOUT;
     private static final DoubleOption NETHER_FOG_RAIN_MIN_FULLNESS;
     private static final DoubleOption NETHER_FOG_RAIN_CHANCE;
     private static final IntOption NETHER_FOG_RAIN_COST;
@@ -413,6 +416,16 @@ public final class DynamicAtmosphereServerConfig {
         // MINECRAFT-1 (B3): Nether Fog's home is the dimension's own bottom; see the note under dust.
         builder.pop();
 
+        builder.push("fallingLiquid");
+        builder.comment("Condensed water and lava fall as one small drop and become blocks where they land.",
+            "Off places them in the air of their cell at once, as before.");
+        FALLING_LIQUID_ENABLED = bool(builder, "enabled", true);
+        builder.comment("Drops one dimension may hold. At the limit nothing condenses and nothing is spent.");
+        FALLING_LIQUID_MAX = integer(builder, "maxPerDimension", 512, 0, 16_384);
+        builder.comment("Ticks a landed drop waits for room before what is left goes back into the air.");
+        FALLING_LIQUID_TIMEOUT = integer(builder, "timeoutTicks", 200, 20, 72_000);
+        builder.pop();
+
         builder.push("heavyGas");
         // Shared by Void Gas, Obsidian Powder and Slime: their dissipation chance is Smoke's own
         // dissipationChance() divided by this factor, keeping Smoke's dissipationAmount() as maxLoss.
@@ -681,6 +694,7 @@ public final class DynamicAtmosphereServerConfig {
                 NETHER_FOG_DEPOSIT_CHANCE.get(), NETHER_FOG_DEPOSITS_PER_MINUTE.get(), NETHER_FOG_RAIN_MAX_FALL.get(),
                 NETHER_FOG_NETHERRACK_SAMPLES.get(), NETHER_FOG_NETHERRACK_EMISSION.get(),
                 NETHER_FOG_NETHERRACK_MAX_FULLNESS.get()),
+            new FallingLiquid(FALLING_LIQUID_ENABLED.get(), FALLING_LIQUID_MAX.get(), FALLING_LIQUID_TIMEOUT.get()),
             new EndSand(END_SAND_RISE_INTERVAL.get()),
             new PlantGrowth(PLANT_CHANCE.get(), PLANT_COST.get()),
             new Integrations(CREATE_FAN_RPM_COEFFICIENT.get(), CREATE_FAN_INTERVAL.get(), CREATE_FAN_CHUNK_BUDGET.get()),
@@ -800,7 +814,7 @@ public final class DynamicAtmosphereServerConfig {
 
     public record Snapshot(RuntimeTuning runtime, Vapor vapor, VerticalMovement verticalMovement, Smoke smoke, Dust dust, VoidGas voidGas,
                            Exhaust exhaust, Slime slime, ObsidianPowder obsidianPowder, GlowGas glowGas,
-                           NetherFog netherFog, EndSand endSand, PlantGrowth plantGrowth,
+                           NetherFog netherFog, FallingLiquid fallingLiquid, EndSand endSand, PlantGrowth plantGrowth,
                            Integrations integrations, HeavyGas heavyGas, Magma magma,
                            Lightning lightning, GhastSpawn ghastSpawn, ZombieFog zombieFog,
                            SlimePrecipitation slimePrecipitation,
@@ -863,6 +877,7 @@ public final class DynamicAtmosphereServerConfig {
                             int maxLavaDepositsPerMinute, int lavaRainMaxFall, int netherrackSamplesPerChunk,
                             int netherrackEmission, double netherrackMaxFullness) { }
     /** MINECRAFT-1 (B4): the first config section whose key is read by a registered Block, not simulation code. */
+    public record FallingLiquid(boolean enabled, int maxPerDimension, int timeoutTicks) { }
     public record EndSand(int riseIntervalTicks) { }
     public record PlantGrowth(double chance, int cost) { }
     public record Integrations(double createFanTransportPerRpm, int createFanIntervalTicks,

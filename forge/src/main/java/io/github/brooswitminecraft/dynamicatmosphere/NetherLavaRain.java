@@ -39,6 +39,9 @@ final class NetherLavaRain {
      */
     static final ResourceLocation LAYERED_NETHERRACK = ResourceLocation.fromNamespaceAndPath("dynamicterrain", "layered_netherrack");
 
+    /** Falling deposits of a shower keep this policy; the older cycle's falling sources have their own id. */
+    static final String DROP_RULE = "dynamicatmosphere:nether_fog_rain", SOURCE_RULE = "dynamicatmosphere:nether_fog_source";
+
     private NetherLavaRain() { }
 
     /**
