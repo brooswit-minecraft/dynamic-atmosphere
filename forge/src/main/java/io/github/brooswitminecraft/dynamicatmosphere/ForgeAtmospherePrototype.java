@@ -37,6 +37,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.Comparator;
 import java.util.ArrayList;
+import java.util.Arrays;
 
 
 import java.util.HashMap;
@@ -53,6 +54,8 @@ import java.util.Objects;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.IntConsumer;
+import java.util.function.IntPredicate;
 import java.util.function.IntUnaryOperator;
 import java.util.function.Supplier;
 import java.util.function.ToIntFunction;
@@ -69,9 +72,12 @@ final class ForgeAtmospherePrototype {
     // A small slice also bounds the number of terrain capacity queries before yielding.
     static final int SPREAD_SLICE = 64;
     static final int SPREAD_SLICES_PER_TICK = 4;
+    /** Essences have limits of their own everywhere, so that adding them never slows an older gas or source. */
+    static final int ESSENCE_SPREAD_SLICES_PER_TICK = 2;
     static final int DIRTY_KEYS_PER_GRID_PER_TICK = 512;
     static final int MATERIAL_DIRTY_KEYS_PER_TICK = 2048;
     private int simulationCursor;
+    private int essenceSimulationCursor;
     private int materialDirtyCursor;
 
     private static DynamicAtmosphereServerConfig.Snapshot tuning() {
@@ -159,7 +165,7 @@ final class ForgeAtmospherePrototype {
     private final AtmosphereGrid<ResourceKey<Level>> smokeGrid =
         AtmosphereGrid.staggered(SmokeGridLayout::nextSimulationTick, "dynamicatmosphere:smoke");
     private final List<RecurringSourcePass> recurringPasses = new ArrayList<>();
-    private int nextRecurringPass;
+    private final int[] nextRecurringPass = new int[2]; // one place in the list for essences, one for the rest
     private final SmokeSyncPlanner<UUID, ResourceKey<Level>> smokeSyncPlanner =
         new SmokeSyncPlanner<>(SmokeGridPayload.MAX_CELLS_PER_PAYLOAD);
     private final PacedSyncQueue<UUID, SmokeSyncPlanner.Update<ResourceKey<Level>>> smokeSyncQueue =
@@ -280,12 +286,13 @@ final class ForgeAtmospherePrototype {
         naturalSpawns.clear();
         packRules.configure(snapshot,serverTicks);
         recurringPasses.clear();
-        nextRecurringPass = 0;
-        var passes = new LinkedHashMap<Integer,RecurringSourcePass>();
+        Arrays.fill(nextRecurringPass, 0);
+        var passes = new LinkedHashMap<List<Object>,RecurringSourcePass>();
         var mods = net.neoforged.fml.ModList.get();
         for (var rule : snapshot.recurring()) {
             if (rule.kinetics() != null && (mods == null || !mods.isLoaded("create"))) continue;
-            var pass = passes.computeIfAbsent(rule.interval(), RecurringSourcePass::new);
+            boolean essence = snapshot.colors().isEssence(rule.material());
+            var pass = passes.computeIfAbsent(List.of(rule.interval(), essence), unused -> new RecurringSourcePass(rule.interval(), essence));
             (rule.kinetics() == null ? pass.burning : pass.kinetic).add(rule);
         }
         recurringPasses.addAll(passes.values());
@@ -853,7 +860,7 @@ final class ForgeAtmospherePrototype {
     void onServerStopped(ServerStoppedEvent event) {
         optionalMetrics.reset();
         serverTicks = 0;
-        simulationCursor = materialDirtyCursor = 0;
+        simulationCursor = essenceSimulationCursor = materialDirtyCursor = 0;
         producerCycles = 0;
         producerChecks = 0;
         producerSamples = 0;
@@ -1142,12 +1149,19 @@ final class ForgeAtmospherePrototype {
     }
 
     private void processSmokeProducerChunks(MinecraftServer server) {
-        int idle = 0;
         int budget = tuning().runtime().maxSmokeProducerChunksPerTick();
+        processRecurringPasses(server, false, budget);
+        processRecurringPasses(server, true, Math.max(1, budget / 2));
+    }
+
+    /** Essence sources take turns only among themselves, so older sources keep the budget and pace they had. */
+    private void processRecurringPasses(MinecraftServer server, boolean essence, int budget) {
+        int lane = essence ? 1 : 0;
+        int idle = 0;
         while (idle < recurringPasses.size() && budget > 0) {
-            var pass = recurringPasses.get(nextRecurringPass);
-            nextRecurringPass = (nextRecurringPass + 1) % recurringPasses.size();
-            if (pass.schedule.pending() == 0) { idle++; continue; }
+            var pass = recurringPasses.get(nextRecurringPass[lane]);
+            nextRecurringPass[lane] = (nextRecurringPass[lane] + 1) % recurringPasses.size();
+            if (pass.essence != essence || pass.schedule.pending() == 0) { idle++; continue; }
             idle = 0;
             budget--;
             for (var key : pass.schedule.poll(1, candidate -> true)) {
@@ -1715,15 +1729,21 @@ final class ForgeAtmospherePrototype {
         var materials = AtmosphereMaterial.values();
         int count = materials.length + 2;
         int limit = Math.min(SPREAD_SLICE, tuning().runtime().maxSpreadSourcesPerMaterialPerTick());
+        var colors = AtmospherePack.current.colors();
+        IntPredicate essence = next -> next >= 2 && colors.isEssence(materials[next - 2].key());
+        IntPredicate due = next -> {
+            var selected = next == 0 ? grid : next == 1 ? smokeGrid : materialGrids.get(materials[next - 2]);
+            return selected.hasDueWork(serverTicks);
+        };
+        IntConsumer advance = next -> {
+            if (next == 0) advanceSimulation(server, limit);
+            else if (next == 1) advanceSmokeSimulation(server, limit);
+            else advanceMaterialSimulation(server, materials[next - 2], limit);
+        };
         simulationCursor = AtmosphereTickBudget.run(count, simulationCursor, SPREAD_SLICES_PER_TICK,
-            next -> {
-                var selected = next == 0 ? grid : next == 1 ? smokeGrid : materialGrids.get(materials[next - 2]);
-                return selected.hasDueWork(serverTicks);
-            }, next -> {
-                if (next == 0) advanceSimulation(server, limit);
-                else if (next == 1) advanceSmokeSimulation(server, limit);
-                else advanceMaterialSimulation(server, materials[next - 2], limit);
-            });
+            next -> !essence.test(next) && due.test(next), advance);
+        essenceSimulationCursor = AtmosphereTickBudget.run(count, essenceSimulationCursor, ESSENCE_SPREAD_SLICES_PER_TICK,
+            next -> essence.test(next) && due.test(next), advance);
         workRemaining |= grid.hasDueWork(serverTicks) || smokeGrid.hasDueWork(serverTicks)
             || materialGrids.values().stream().anyMatch(candidate -> candidate.hasDueWork(serverTicks));
     }
