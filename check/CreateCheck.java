@@ -7,10 +7,13 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
@@ -35,7 +38,7 @@ final class CreateCheck {
         final boolean moving, water; final int units, before, n;
         final List<String> seen = new ArrayList<>();
         String wrong = "", started = "";
-        boolean travelled;
+        boolean travelled, poured;
         Lane(boolean moving, boolean water, int units, int before, int n) { this.moving = moving; this.water = water; this.units = units; this.before = before; this.n = n; }
         BlockPos at(int x, int up, int z) { return new BlockPos(168 + x, 90 + up, 168 + n * 8 + z); }
         LiquidBlock liquid() { return (LiquidBlock) (water ? Blocks.WATER : Blocks.LAVA); }
@@ -83,10 +86,11 @@ final class CreateCheck {
             if (placed + units(held) != lane.units + lane.before) lane.wrong += " [total " + (placed + units(held)) + "]";
             if (held.size() != 1) lane.wrong += " [buckets " + held + "]";
             if (!lane.started.equals("1")) lane.wrong += " [the bucket never got in]";
-            if (lane.moving ? !lane.travelled || !level.getBlockState(lane.at(5, 5, 0)).is(block(level, "create:deployer").getBlock()) || placed == lane.before && held.toString().contains(" " + lane.units + "]")
+            // A moving lane must have been seen with its liquid out of the bucket, in the world, and have arrived at the far end.
+            if (lane.moving ? !lane.travelled || !lane.poured || !level.getBlockState(lane.at(5, 5, 0)).is(block(level, "create:deployer").getBlock())
                 : lane.seen.size() < 3) lane.wrong += " [it did not work: " + state + "]";
             if (!lane.wrong.isEmpty()) bad++;
-            out.add((lane.wrong.isEmpty() ? "good " : "BAD ") + lane.name() + ": " + (lane.moving ? state : String.join(" > ", lane.seen.subList(0, Math.min(4, lane.seen.size())))) + lane.wrong);
+            out.add((lane.wrong.isEmpty() ? "good " : "BAD ") + lane.name() + ": " + (lane.moving ? String.join(" > ", lane.seen) : String.join(" > ", lane.seen.subList(0, Math.min(4, lane.seen.size())))) + lane.wrong);
         }
         out.add("control " + control);
         out.add("result bad=" + bad + " drops=" + joined);
@@ -146,8 +150,17 @@ final class CreateCheck {
             block(level, "create:creative_motor[facing=" + (lane.moving ? "north]" : "south]")), Block.UPDATE_ALL);
         if (time > 5 && time <= DONE) for (var lane : LANES) {
             if (lane.moving) {
-                lane.travelled |= level.getEntitiesOfClass(Entity.class, lane.box()).stream()
-                    .anyMatch(entity -> entity.getClass().getName().endsWith("ControlledContraptionEntity"));
+                var machine = level.getEntitiesOfClass(Entity.class, lane.box()).stream()
+                    .filter(entity -> entity.getClass().getName().endsWith("ControlledContraptionEntity")).findFirst().orElse(null);
+                lane.travelled |= machine != null;
+                int placed = levels(level, lane);
+                var held = held(level, lane);
+                if (machine != null) held.addAll(carried(machine));
+                lane.poured |= machine != null && placed > lane.before;
+                var state = (machine == null ? "still" : "x=" + String.format("%.2f", machine.getX() - lane.at(0, 0, 0).getX())) + " " + state(placed, held) + where(level, lane);
+                var last = lane.seen.isEmpty() ? "" : lane.seen.getLast();
+                if (!last.substring(last.indexOf(' ') + 1).equals(state.substring(state.indexOf(' ') + 1)) || last.startsWith("still") != (machine == null)) lane.seen.add(state);
+                if ((placed + units(held) != lane.units + lane.before || held.size() != 1) && lane.wrong.length() < 200) lane.wrong += " [tick " + time + ": " + state + "]";
                 continue;
             }
             int placed = levels(level, lane);
@@ -156,6 +169,38 @@ final class CreateCheck {
             if (lane.seen.isEmpty() || !lane.seen.getLast().equals(state)) lane.seen.add(state);
             if ((placed + units(held) != lane.units || held.size() != 1) && lane.wrong.length() < 200) lane.wrong += " [tick " + time + ": " + state + "]";
         }
+    }
+
+    /** What the deployers of a moving machine hold: their own player's things once they have acted, their saved things before. */
+    static List<ItemStack> carried(Entity machine) {
+        var out = new ArrayList<ItemStack>();
+        try {
+            var contraption = machine.getClass().getMethod("getContraption").invoke(machine);
+            for (var pair : (List<?>) contraption.getClass().getMethod("getActors").invoke(contraption)) {
+                var context = pair.getClass().getMethod("getRight").invoke(pair);
+                if (context == null) continue;
+                var items = new ArrayList<ItemStack>();
+                if (context.getClass().getField("temporaryData").get(context) instanceof Player player) {
+                    for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) items.add(player.getInventory().getItem(slot).copy());
+                } else {
+                    var saved = (CompoundTag) context.getClass().getField("blockEntityData").get(context);
+                    for (var tag : saved.getList("Inventory", Tag.TAG_COMPOUND)) items.add(ItemStack.parseOptional(machine.registryAccess(), (CompoundTag) tag));
+                }
+                items.removeIf(ItemStack::isEmpty);
+                out.addAll(items);
+            }
+        } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
+        return out;
+    }
+
+    /** Where the liquid of the lane lies, as x/height=levels. */
+    static String where(ServerLevel level, Lane lane) {
+        var out = new StringBuilder();
+        for (var pos : BlockPos.betweenClosed(lane.at(-8, -1, -3), lane.at(9, 9, 3))) {
+            int amount = level.getFluidState(pos).getAmount();
+            if (amount > 0) out.append(" ").append(pos.getX() - 168).append("/").append(pos.getY() - 90).append("=").append(amount);
+        }
+        return out.toString();
     }
 
     static String state(int placed, List<ItemStack> held) {
