@@ -7,7 +7,7 @@ A rule drops a short-lived item on a floor of the cell. The item can be collecte
 Files belong in `data/<namespace>/atmosphere/atmosphere_to_item/`. The base mod ships none: its gases settle as layers instead. Do not enable both for one material unless you want both.
 
 * `material` has to be `paid_only`, like Glowstone Gas and Slime Block Gas. Free gas would make items from nothing, so any other material is refused when the pack loads.
-* `item` is the item to drop, and `count` how many at once (default 1, at most one stack).
+* `item` is the item to drop, and `count` how many at once (default 1, at most one stack). `minecraft:air` is refused, since a drop of it would be nothing.
 * `cost_per_item` is required and at least 1. A drop costs `cost_per_item` times `count`, so a bigger stack is never cheaper. `cost_on_success` and `cost_capacity_fraction` are refused here. Nothing is spent when no item was dropped, also when another mod refuses it.
 * `lifetime_ticks` is how long it lies there (default 100, 1 to 1200). The time stops while its chunk is unloaded and continues after a restart.
 * `nearby_limit` (default 8, 1 to 64) is how many short-lived items may lie within `nearby_radius` blocks of the cell (default 8). With that many around, the rule waits.

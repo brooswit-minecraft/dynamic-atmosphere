@@ -21,6 +21,8 @@ record AtmosphereItem(Item item, int count, int lifetime, int nearbyLimit, int n
     private static final int MAX_LIFETIME = 1200;
 
     static AtmosphereItem parse(JsonObject json, Item item) {
+        // Air is a registered item too, but a stack of it is nothing at all.
+        if (new ItemStack(item).isEmpty()) throw new IllegalArgumentException("Air can't be dropped");
         // Such an item turns itself into another entity in the world, which no longer has the short time.
         if (item.hasCustomEntity(new ItemStack(item))) throw new IllegalArgumentException("This item can't be made to vanish");
         return new AtmosphereItem(item, count(json, item), AtmospherePack.integer(json,"lifetime_ticks",100,1,MAX_LIFETIME),
@@ -47,6 +49,8 @@ record AtmosphereItem(Item item, int count, int lifetime, int nearbyLimit, int n
     /** False, with nothing dropped, without Dynamic Despawn, a floor to lie on, or with enough of these around already. */
     boolean drop(ServerLevel level, BlockPos origin) {
         if (!available()) return false;
+        var stack = new ItemStack(item,count);
+        if (stack.isEmpty()) return false;
         var area = new AABB(origin).expandTowards(3,3,3).inflate(nearbyRadius);
         if (level.getEntitiesOfClass(ItemEntity.class, area, near -> near.isAlive() && ShortLivedDrops.isShortLived(near)).size() >= nearbyLimit)
             return false;
@@ -56,7 +60,7 @@ record AtmosphereItem(Item item, int count, int lifetime, int nearbyLimit, int n
             var pos = origin.offset(index%4,index/16,index/4%4);
             if (!level.isInWorldBounds(pos) || !level.isPositionEntityTicking(pos) || !level.getBlockState(pos).isAir()
                 || !level.getBlockState(pos.below()).isFaceSturdy(level,pos.below(),Direction.UP)) continue;
-            var drop = new ItemEntity(level, pos.getX()+0.5, pos.getY(), pos.getZ()+0.5, new ItemStack(item,count), 0, 0, 0);
+            var drop = new ItemEntity(level, pos.getX()+0.5, pos.getY(), pos.getZ()+0.5, stack, 0, 0, 0);
             drop.setDefaultPickUpDelay();
             return ShortLivedDrops.makeShortLived(drop, lifetime) && level.addFreshEntity(drop);
         }

@@ -30,6 +30,11 @@ class AtmosphereItemTest {
             assertThrows(IllegalArgumentException.class, () -> { price(fields); parse(fields); }, fields);
     }
 
+    @Test void airIsNoItem() {
+        var json = JsonParser.parseString("{\"cost_per_item\":320}").getAsJsonObject();
+        assertTrue(assertThrows(IllegalArgumentException.class, () -> AtmosphereItem.parse(json, Items.AIR)).getMessage().contains("Air"));
+    }
+
     @Test void theWholeStackIsPaidFor() {
         assertEquals(320, price("\"cost_per_item\":320"));
         assertEquals(5 * 320, price("\"cost_per_item\":320,\"count\":5"));
