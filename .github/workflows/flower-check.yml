@@ -1,0 +1,54 @@
+name: Flower spreading server check
+
+# Throwaway check. This branch is never merged and nothing here releases anything.
+on:
+  push:
+    branches: [claude/flower-spreading-check]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flower-spreading-check
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - run: ./gradlew build --no-daemon
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [rules, broken, meadow, flower_forest]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Build with the throwaway driver
+        run: |
+          set -euo pipefail
+          if [ "${{ matrix.run }}" = broken ]; then python3 check/break.py .; fi
+          python3 check/instrument.py .
+          ./gradlew :forge:assemble --no-daemon -q
+          mkdir jars
+          cp "$(ls forge/build/libs/dynamicatmosphere-*.jar | grep -v sources | head -n1)" jars/da.jar
+      - run: |
+          mode=${{ matrix.run }}
+          if [ "$mode" = broken ]; then mode=rules; fi
+          python3 check/run.py . "$RUNNER_TEMP/server" jars/da.jar "$mode" 30
