@@ -1,6 +1,8 @@
 package io.github.brooswitminecraft.dynamicatmosphere.client.lighting;
 
 import io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereMod;
+import io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereClientConfig;
+import io.github.brooswitminecraft.dynamicatmosphere.illumination.VisualLightMath;
 import io.github.brooswitminecraft.dynamicatmosphere.WorldIlluminationConfig;
 import io.github.brooswitminecraft.dynamicatmosphere.WorldIlluminationConfig.Settings;
 import io.github.brooswitminecraft.dynamicatmosphere.WorldIlluminationConfig.Mode;
@@ -27,17 +29,18 @@ import java.util.*;
 @EventBusSubscriber(modid=DynamicAtmosphereMod.MODID,value=Dist.CLIENT)
 public final class WorldIlluminationClient {
     private WorldIlluminationClient() {}
-    public record Sample(int blockRgb,int skyRgb,boolean blockComplete,boolean skyComplete,Mode mode,int day,int sun,int moon,
+    public record Sample(int blockRgb,int baseBlockRgb,int skyRgb,boolean blockComplete,boolean skyComplete,Mode mode,int day,int sun,int moon,
                          boolean blockColors,boolean skyColors,boolean dynamicColors) {
         public int rgb() { return blockRgb; }
         public boolean complete() { return blockComplete&&skyComplete; }
     }
     private record Snapshot(LevelLightEngine engine, Settings settings, Map<Section,int[]> field,
-                            Map<Section,byte[]> skyField, Set<Section> covered, Set<Section> wanted, int day, boolean visionOverride) {
-        private static final Snapshot EMPTY=new Snapshot(null,new Settings(Mode.VANILLA,false,false,false,2,1,1,0xFFFFFF,0xFFFFFF,Map.of()),Map.of(),Map.of(),Set.of(),Set.of(),15,false);
+                            Map<Section,int[]> animated,Map<Section,byte[]> skyField, Set<Section> covered, Set<Section> wanted, int day, boolean visionOverride) {
+        private static final Snapshot EMPTY=new Snapshot(null,new Settings(Mode.VANILLA,false,false,false,2,1,1,0xFFFFFF,0xFFFFFF,Map.of()),Map.of(),Map.of(),Map.of(),Set.of(),Set.of(),15,false);
         Sample sample(BlockPos p) {
             Section s=Section.at(p); int[] a=wanted.contains(s)?field.get(s):null; byte[] sky=wanted.contains(s)?skyField.get(s):null;
-            return new Sample(a==null?0:a[index(p)],sky==null?0:skyColor(sky[index(p)],day,settings.sun(),settings.moon()),
+            int[] effect=wanted.contains(s)?animated.get(s):null;
+            return new Sample(effect==null?(a==null?0:a[index(p)]):effect[index(p)],a==null?0:a[index(p)],sky==null?0:skyColor(sky[index(p)],day,settings.sun(),settings.moon()),
                 covered.contains(s),sky!=null,settings.mode()==Mode.REPLACEMENT&&visionOverride?Mode.ENHANCED:settings.mode(),day,settings.sun(),settings.moon(),settings.block(),settings.sky(),settings.dynamic());
         }
     }
@@ -52,7 +55,10 @@ public final class WorldIlluminationClient {
     private static final Map<Source,Map<Section,byte[]>> active=new HashMap<>();
     private static Set<Source> desired=Set.of();
     private static final Set<Section> changed=new HashSet<>(), dirty=new HashSet<>();
-    private static final Map<Section,int[]> field=new HashMap<>();
+    private static final Map<Section,int[]> field=new HashMap<>(),animated=new HashMap<>();
+    private static final Set<Section> flameSections=new HashSet<>();
+    private static final ArrayDeque<Section> flickerPending=new ArrayDeque<>();
+    private static int flickerMode; private static long lastFlickerTick=-1;
     private static final Map<Section,byte[]> skyField=new HashMap<>();
     private static final Set<Section> skyPending=new HashSet<>();
     private static boolean coverageDirty=true;
@@ -74,7 +80,7 @@ public final class WorldIlluminationClient {
         Settings current=WorldIlluminationConfig.settings();
         if(!current.equals(settings)) {
             snapshot.covered.forEach(WorldIlluminationClient::markNeighborMeshes); field.keySet().forEach(WorldIlluminationClient::markNeighborMeshes); skyField.keySet().forEach(WorldIlluminationClient::markNeighborMeshes);
-            discovered.clear(); overflow.clear(); active.clear(); desired=Set.of(); field.clear(); changed.clear();
+            discovered.clear(); overflow.clear(); active.clear(); desired=Set.of(); field.clear();clearFlicker(); changed.clear();
             skyField.clear(); skyPending.clear(); coverageDirty=true;
             settings=current; center=null; selectionDirty=true; day=-1; snapshot=Snapshot.EMPTY;
         }
@@ -89,6 +95,9 @@ public final class WorldIlluminationClient {
             skyPending.retainAll(wanted);
         }
         if(current.mode()==Mode.VANILLA&&!fogDemand) { flushDirty(mc,current.work()); return; }
+        int currentFlicker=DynamicAtmosphereClientConfig.lightFlicker().ordinal();
+        boolean flickerChanged=currentFlicker!=flickerMode;
+        if(flickerChanged) {animated.keySet().forEach(WorldIlluminationClient::markDirty);animated.clear();flickerPending.clear();lastFlickerTick=-1;flickerMode=currentFlicker;}
         long deadline=System.nanoTime()+4_000_000; // soft wall-time cap: always finish one atomic section/source
         scan(current.work(),deadline);
         if(selectionDirty) select();
@@ -109,6 +118,7 @@ public final class WorldIlluminationClient {
             skyField.put(s,result); skyPending.remove(s); markDirty(s); skyUpdated=true;
         }
         boolean fieldUpdated=!changed.isEmpty(); if(fieldUpdated) rebuild();
+        boolean animationUpdated=animate(next.getGameTime(),e.getPartialTick().getGameTimeDeltaPartialTick(false),current.work(),deadline)||flickerChanged;
         int newDay=Math.max(0,Math.min(15,Math.round((next.getSkyDarken(1)-.2f)/.8f*3)*5));
         Snapshot previous=snapshot; Set<Section> covered=coverageDirty?coverage():previous.covered;
         if(coverageDirty) {
@@ -122,8 +132,8 @@ public final class WorldIlluminationClient {
         if(visionChanged)covered.forEach(WorldIlluminationClient::markNeighborMeshes); // fullbright vertices need normal lightmap or vice versa
         boolean dayChanged=day!=newDay;
         if(dayChanged) { if(current.mode()!=Mode.VANILLA)skyField.keySet().forEach(WorldIlluminationClient::markNeighborMeshes); day=newDay; }
-        if(previous.engine==null||fieldUpdated||skyUpdated||coverageDirty||dayChanged||visionChanged||previous.wanted!=wanted) {
-            snapshot=new Snapshot(next.getLightEngine(),current,Map.copyOf(field),Map.copyOf(skyField),Set.copyOf(covered),wanted,day,vision);
+        if(previous.engine==null||fieldUpdated||animationUpdated||skyUpdated||coverageDirty||dayChanged||visionChanged||previous.wanted!=wanted) {
+            snapshot=new Snapshot(next.getLightEngine(),current,Map.copyOf(field),Map.copyOf(animated),Map.copyOf(skyField),Set.copyOf(covered),wanted,day,vision);
         }
         coverageDirty=false;
         flushDirty(mc,current.work());
@@ -135,7 +145,7 @@ public final class WorldIlluminationClient {
     }
     private static void clear() {
         snapshot=Snapshot.EMPTY; settings=null; center=null; order=List.of(); wanted=Set.of(); desired=Set.of();
-        discovered.clear(); overflow.clear(); active.clear(); field.clear(); skyField.clear(); skyPending.clear(); changed.clear(); dirty.clear(); day=-1; scanCursor=0; coverageDirty=true;
+        discovered.clear(); overflow.clear(); active.clear(); field.clear();clearFlicker(); skyField.clear(); skyPending.clear(); changed.clear(); dirty.clear(); day=-1; scanCursor=0; coverageDirty=true;
     }
     private static LevelChunk chunk(Section s) { return level.getChunkSource().getChunkNow(s.x(),s.z()); }
     private static void scan(int work,long deadline) {
@@ -153,7 +163,7 @@ public final class WorldIlluminationClient {
                     BlockPos p=new BlockPos(s.x()*16+x,s.y()*16+y,s.z()*16+z);
                     int brightness=state.getLightEmission(view,p); if(brightness<=0) continue;
                     String id=BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
-                    sources.add(new Source(p,Math.min(15,brightness),WorldIlluminationConfig.emitterColor(id,settings.colors())));
+                    sources.add(new Source(p,Math.min(15,brightness),WorldIlluminationConfig.emitterColor(id,settings.colors()),VisualLightMath.flame(id)));
                 }
             }
             BlockPos cp=new BlockPos(center.x()*16+8,center.y()*16+8,center.z()*16+8);
@@ -196,16 +206,42 @@ public final class WorldIlluminationClient {
     }
     private static void rebuild() {
         for(Section section:changed) {
-            int[] rgb=new int[4096]; boolean any=false;
+            int[] rgb=new int[4096]; boolean any=false,flame=false;
             for(var e:active.entrySet()) {
                 byte[] values=e.getValue().get(section); if(values==null) continue;
-                any=true; add(rgb,values,e.getKey().rgb());
+                any=true;flame|=e.getKey().flame();add(rgb,values,e.getKey().rgb());
             }
+            if(flame)flameSections.add(section);else flameSections.remove(section);
+            // Never retain animation from an outdated obstruction or source layout.
+            if(animated.remove(section)!=null)markDirty(section);
             int[] old=field.get(section);
             if(any) { if(!Arrays.equals(old,rgb)) { field.put(section,rgb); markDirty(section); } }
             else if(field.remove(section)!=null) markDirty(section);
         }
         changed.clear();
+    }
+    private static void clearFlicker() {animated.clear();flameSections.clear();flickerPending.clear();lastFlickerTick=-1;}
+    private static boolean animate(long tick,float fraction,int work,long deadline) {
+        boolean updated=false;
+        // Turning off is a real immediate restoration even if no field changed this frame.
+        if(flickerMode==0)return !snapshot.animated.isEmpty();
+        if(flickerPending.isEmpty()&&lastFlickerTick!=tick) {
+            lastFlickerTick=tick;
+            var ranked=new ArrayList<>(flameSections);ranked.removeIf(s->!wanted.contains(s));
+            ranked.sort(Comparator.comparingLong(s->s.distance(center)));flickerPending.addAll(ranked);
+        }
+        int remaining=Math.max(1,work/4);
+        while(!flickerPending.isEmpty()&&remaining-->0&&(!updated||System.nanoTime()<deadline)) {
+            Section section=flickerPending.removeFirst();if(!flameSections.contains(section)||!wanted.contains(section))continue;
+            int[] rgb=new int[4096];
+            for(var entry:active.entrySet()) {
+                byte[] values=entry.getValue().get(section);if(values==null)continue;
+                Source source=entry.getKey();double scale=source.flame()?VisualLightMath.flicker(flickerMode,source.pos().asLong(),tick+fraction):1;
+                add(rgb,values,source.rgb(),scale);
+            }
+            if(!Arrays.equals(animated.get(section),rgb)) {animated.put(section,rgb);markDirty(section);updated=true;}
+        }
+        return updated;
     }
     private static Set<Section> coverage() {
         // An emitter can affect a neighbour section at distance <=14, so all 27 must be

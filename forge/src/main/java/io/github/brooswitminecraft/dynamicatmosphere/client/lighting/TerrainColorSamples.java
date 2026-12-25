@@ -7,7 +7,9 @@ import java.util.function.Function;
 /** Shared world-corner RGB interpolation without changing quad geometry, normals, UV or AO. */
 public final class TerrainColorSamples {
     private TerrainColorSamples() {}
-    public record Lighting(int rgb,boolean complete) {}
+    public record Lighting(int rgb,int baseRgb,boolean complete) {
+        public Lighting(int rgb,boolean complete){this(rgb,rgb,complete);}
+    }
     public static final class Face {
         private final BlockPos block;
         private final Direction normal;
@@ -24,7 +26,7 @@ public final class TerrainColorSamples {
                 case Z -> block.offset(u,v,0);
             };
             Lighting a=samples.apply(pos),b=samples.apply(pos.relative(normal));
-            return corners[i]=new Lighting(WorldLightField.max(a.rgb,b.rgb),a.complete&&b.complete);
+            return corners[i]=new Lighting(WorldLightField.max(a.rgb,b.rgb),WorldLightField.max(a.baseRgb,b.baseRgb),a.complete&&b.complete);
         }
         /** Full and partial faces use identical tangent-space interpolation at shared world vertices. */
         public Lighting vertex(float x,float y,float z) {
@@ -34,7 +36,7 @@ public final class TerrainColorSamples {
             u=Math.max(0,Math.min(1,u))-.5f;v=Math.max(0,Math.min(1,v))-.5f;
             int ui=(int)Math.floor(u),vi=(int)Math.floor(v);float fu=u-ui,fv=v-vi;
             Lighting a=at(ui,vi),b=fu==0?a:at(ui+1,vi),c=fv==0?a:at(ui,vi+1),d=fu==0?c:fv==0?b:at(ui+1,vi+1);
-            return new Lighting(bilinear(a.rgb,b.rgb,c.rgb,d.rgb,fu,fv),a.complete&&b.complete&&c.complete&&d.complete);
+            return new Lighting(bilinear(a.rgb,b.rgb,c.rgb,d.rgb,fu,fv),bilinear(a.baseRgb,b.baseRgb,c.baseRgb,d.baseRgb,fu,fv),a.complete&&b.complete&&c.complete&&d.complete);
         }
     }
     static int bilinear(int a,int b,int c,int d,float u,float v) {
@@ -48,9 +50,12 @@ public final class TerrainColorSamples {
     }
     /** Baked quad per-vertex RGBA bytes (R low byte, A high); alpha and existing model color survive. */
     public static int multiplyRgba(int existing,int rgb,boolean replacement) {
+        return multiplyRgba(existing,rgb,replacement,1);
+    }
+    public static int multiplyRgba(int existing,int rgb,boolean replacement,float intensityScale) {
         float r=replacement?(rgb>>16&255)/255f:WorldLightField.hue(rgb,16);
         float g=replacement?(rgb>>8&255)/255f:WorldLightField.hue(rgb,8);
         float b=replacement?(rgb&255)/255f:WorldLightField.hue(rgb,0);
-        return existing&0xFF000000 | (Math.round((existing>>16&255)*b)<<16) | (Math.round((existing>>8&255)*g)<<8) | Math.round((existing&255)*r);
+        return existing&0xFF000000 | (Math.round((existing>>16&255)*b*intensityScale)<<16) | (Math.round((existing>>8&255)*g*intensityScale)<<8) | Math.round((existing&255)*r*intensityScale);
     }
 }

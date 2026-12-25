@@ -46,5 +46,6 @@ class TerrainColorSamplesTest {
         assertEquals(18,count.get());
         assertEquals(0x80000040,TerrainColorSamples.multiplyRgba(0x80A08040,0xFF0000,true));
         assertEquals(0x80A08040,TerrainColorSamples.multiplyRgba(0x80A08040,0xFFFFFF,true));
+        assertEquals(0x80504020,TerrainColorSamples.multiplyRgba(0x80A08040,0xFFFFFF,false,.5f));
     }
 }

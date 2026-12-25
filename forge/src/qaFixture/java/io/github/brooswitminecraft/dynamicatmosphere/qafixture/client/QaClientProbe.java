@@ -35,7 +35,15 @@ import java.util.Map;
 public final class QaClientProbe {
     public static final String ROOT = "qafixtureclient";
     private static final int MAX_LINES = 16;
-    private static long automaticTick;
+    private static long automaticTick,automaticFrame;
+    @SubscribeEvent public static void automaticLightFrame(net.neoforged.neoforge.client.event.RenderFrameEvent.Post event) {
+        if(!Boolean.getBoolean("dynamicatmosphere.qa.lightTimeline"))return;
+        var mc=Minecraft.getInstance();var level=mc.level;
+        if(level==null||mc.player==null||!mc.gameRenderer.getMainCamera().isInitialized()||++automaticFrame%3!=0)return;
+        var pos=mc.gameRenderer.getMainCamera().getBlockPosition();
+        var block=io.github.brooswitminecraft.dynamicatmosphere.client.lighting.WorldIlluminationClient.sample(level,pos);
+        System.out.printf(java.util.Locale.ROOT,"ILLUMINATION TIMELINE interpolation=%s fraction=%.4f flicker=%s propagation=%s dynamic=%06x static=%06x/%06x complete=%s pos=%s%n",DynamicAtmosphereClientConfig.dynamicLightInterpolation(),io.github.brooswitminecraft.dynamicatmosphere.client.DynamicIlluminationClient.interpolationFraction(),DynamicAtmosphereClientConfig.lightFlicker(),DynamicAtmosphereClientConfig.dynamicLightPropagation(),io.github.brooswitminecraft.dynamicatmosphere.client.DynamicIlluminationClient.color(level,pos),block.blockRgb(),block.baseBlockRgb(),block.complete(),pos.toShortString());
+    }
     /** Test-only opt-in for software-rendered clients where keyboard chat input may be delayed.
      * Samples the actual joined world's renderer state, not a synthetic field or screenshot. */
     @SubscribeEvent public static void automaticProbe(net.neoforged.neoforge.client.event.ClientTickEvent.Post event) {

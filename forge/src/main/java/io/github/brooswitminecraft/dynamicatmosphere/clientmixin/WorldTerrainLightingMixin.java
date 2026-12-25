@@ -36,13 +36,16 @@ public abstract class WorldTerrainLightingMixin {
             int sky=sample.skyComplete()?(sample.skyColors()?sample.skyRgb():WorldLightField.neutral(sample.skyRgb())):0;
             int dynamic=DynamicIlluminationClient.terrainColor(level,p);
             if(!sample.dynamicColors())dynamic=WorldLightField.neutral(dynamic);
-            return new TerrainColorSamples.Lighting(WorldLightField.max(WorldLightField.max(block,sky),dynamic),sample.complete());
+            int base=sample.blockColors()?sample.baseBlockRgb():WorldLightField.neutral(sample.baseBlockRgb());
+            return new TerrainColorSamples.Lighting(WorldLightField.max(WorldLightField.max(block,sky),dynamic),WorldLightField.max(WorldLightField.max(base,sky),dynamic),sample.complete());
         });
         int[] colored=null;
         for(int i=0;i<original.length;i+=8) {
             var at=face.vertex(Float.intBitsToFloat(original[i]),Float.intBitsToFloat(original[i+1]),Float.intBitsToFloat(original[i+2]));
             if(replace&&!at.complete()) return; // all four vertices need complete custom coverage
-            int tint=TerrainColorSamples.multiplyRgba(original[i+3],at.rgb(),replace);
+            int strength=WorldLightField.intensity(at.baseRgb());
+            float modulation=replace||!at.complete()||strength==0?1:Math.min(1,WorldLightField.intensity(at.rgb())/(float)strength);
+            int tint=TerrainColorSamples.multiplyRgba(original[i+3],at.rgb(),replace,modulation);
             if(tint!=original[i+3]) { if(colored==null)colored=original.clone();colored[i+3]=tint; }
         }
         if(colored!=null) args.set(1,new BakedQuad(colored,quad.getTintIndex(),quad.getDirection(),quad.getSprite(),quad.isShade(),quad.hasAmbientOcclusion()));

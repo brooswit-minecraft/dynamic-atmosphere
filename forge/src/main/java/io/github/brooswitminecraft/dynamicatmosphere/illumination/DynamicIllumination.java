@@ -77,7 +77,8 @@ public final class DynamicIllumination {
             }
             colors=Map.copyOf(next);configuredColors=config;
         }
-        return colors.getOrDefault(BuiltInRegistries.ITEM.getKey(stack.getItem()),DynamicLightColor.WHITE);
+        var id=BuiltInRegistries.ITEM.getKey(stack.getItem());
+        return colors.getOrDefault(id,id.toString().equals("dynamicterrain:layered_glowstone")?0xFFD09A:DynamicLightColor.WHITE);
     }
     /** Resolve live equipment/location/water using only resident chunks. Spawn queries can
      * validate a changed or removed source even before its next EntityTickEvent callback. */
@@ -99,7 +100,8 @@ public final class DynamicIllumination {
         }
         if(brightness<=0)return null;
         int tint=level.isClientSide?DynamicLightColor.combinedTint(tint(main),mainLight,tint(off),offLight):DynamicLightColor.WHITE;
-        return new LightSourceIndex.Source(pos.asLong(),brightness,tint);
+        boolean flame=level.isClientSide&&(mainLight==0||VisualLightMath.flame(BuiltInRegistries.ITEM.getKey(main.getItem()).toString()))&&(offLight==0||VisualLightMath.flame(BuiltInRegistries.ITEM.getKey(off.getItem()).toString()));
+        return new LightSourceIndex.Source(pos.asLong(),brightness,tint,flame);
     }
     private static void update(Entity entity) {
         if(!(entity instanceof LivingEntity)&&!(entity instanceof ItemEntity))return;
@@ -124,7 +126,7 @@ public final class DynamicIllumination {
     }
     public static void blockChanged(Level level,BlockPos pos,net.minecraft.world.level.block.state.BlockState previous,net.minecraft.world.level.block.state.BlockState next) {
         var i=LEVELS.get(level);
-        if(i!=null && i.cachedNear(pos) && net.minecraft.world.level.lighting.LightEngine.hasDifferentLightProperties(new LoadedLightView(level),pos,previous,next))i.invalidate(pos);
+        if(i!=null && i.cachedNear(pos) && ((i.detailed()&&previous!=next)||net.minecraft.world.level.lighting.LightEngine.hasDifferentLightProperties(new LoadedLightView(level),pos,previous,next)))i.invalidate(pos);
     }
     private DynamicIllumination() {}
 }

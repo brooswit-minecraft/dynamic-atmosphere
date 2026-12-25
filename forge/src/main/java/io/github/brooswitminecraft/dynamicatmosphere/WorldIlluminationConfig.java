@@ -41,6 +41,7 @@ public final class WorldIlluminationConfig {
         String name=id.substring(id.indexOf(':')+1);
         if(name.contains("soul_")) return 0x72D7FF;
         if(name.contains("redstone")) return 0xFF3030;
+        if(name.contains("glowstone")) return 0xFFD09A;
         if(name.contains("sea_lantern")) return 0xB9FFF0;
         if(name.contains("glow_lichen") || name.contains("ochre_froglight")) return 0xE0D998;
         if(name.contains("verdant_froglight")) return 0xAAFF96;

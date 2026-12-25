@@ -19,7 +19,8 @@ public final class WorldLightField {
             long dx=x-other.x,dy=y-other.y,dz=z-other.z; return dx*dx+dy*dy+dz*dz;
         }
     }
-    public record Source(BlockPos pos, int light, int rgb) {
+    public record Source(BlockPos pos, int light, int rgb,boolean flame) {
+        public Source(BlockPos pos,int light,int rgb) {this(pos,light,rgb,false);}
         public Source { pos=pos.immutable(); if(light<1 || light>15) throw new IllegalArgumentException("light"); }
     }
     public static int index(int x,int y,int z) { return ((y & 15)<<8)|((z & 15)<<4)|(x & 15); }
@@ -117,6 +118,10 @@ public final class WorldLightField {
     /** Nonzero source channels at their attenuated strength; independent of vanilla block light. */
     public static void add(int[] target,byte[] contribution,int sourceColor) {
         for(int i=0;i<4096;i++) if(contribution[i]>0) target[i]=max(target[i],scale(sourceColor,contribution[i]));
+    }
+    public static void add(int[] target,byte[] contribution,int sourceColor,double factor) {
+        if(factor>=1){add(target,contribution,sourceColor);return;}
+        for(int i=0;i<4096;i++)if(contribution[i]>0)target[i]=max(target[i],io.github.brooswitminecraft.dynamicatmosphere.illumination.VisualLightMath.scale(scale(sourceColor,contribution[i]),factor));
     }
     public static int neutral(int rgb) { return intensity(rgb)*0x010101; }
     public static int intensity(int rgb) { return Math.max(rgb>>16&255,Math.max(rgb>>8&255,rgb&255)); }

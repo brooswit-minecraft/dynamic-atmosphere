@@ -71,7 +71,9 @@ public final class DynamicAtmosphereClientConfig {
     public static boolean pitchBlackFog() { return PITCH_BLACK_FOG.get(); }
     /** Comma-separated mod ids; when any is loaded, built-in darkness stays off so lightmap edits never stack. */
     public static String pitchBlackYieldToMods() { return PITCH_BLACK_YIELD_TO_MODS.get(); }
-    public enum DynamicPropagation { DISTANCE, OBSTRUCTION_AWARE }
+    public enum DynamicPropagation { DISTANCE, OBSTRUCTION_AWARE, DETAILED }
+    public enum LightInterpolation { OFF, SMOOTH, PER_FRAME }
+    public enum LightFlicker { OFF, SUBTLE, REALISTIC }
     public enum AtmosphereIllumination { OFF, BASIC, PER_VOLUME, PER_SAMPLE }
     private static final BooleanOption DYNAMIC_LIGHT_RENDERING, DYNAMIC_DISTANCE_THROTTLE, DYNAMIC_STATIONARY_CACHE;
     private static final IntOption DYNAMIC_UPDATE_INTERVAL, DYNAMIC_SOURCE_DISTANCE, DYNAMIC_SOURCE_LIMIT;
@@ -79,6 +81,8 @@ public final class DynamicAtmosphereClientConfig {
     private static final StringOption DYNAMIC_ITEM_COLORS;
     public static String dynamicItemColors() {return DYNAMIC_ITEM_COLORS.get();}
     private static final ModConfigSpec.EnumValue<DynamicPropagation> DYNAMIC_PROPAGATION;
+    private static final ModConfigSpec.EnumValue<LightInterpolation> DYNAMIC_INTERPOLATION;
+    private static final ModConfigSpec.EnumValue<LightFlicker> LIGHT_FLICKER;
     private static final ModConfigSpec.EnumValue<AtmosphereIllumination> ATMOSPHERE_ILLUMINATION, BLOCK_FOG_ILLUMINATION, SKY_FOG_ILLUMINATION;
     private static final BooleanOption FOG_COLOR_ABSORPTION;
     public static boolean dynamicLightRendering() { return DYNAMIC_LIGHT_RENDERING.get(); }
@@ -90,6 +94,8 @@ public final class DynamicAtmosphereClientConfig {
     public static DynamicPropagation dynamicLightPropagation() {
         try { return DYNAMIC_PROPAGATION.get(); } catch(IllegalStateException ignored) { return DynamicPropagation.OBSTRUCTION_AWARE; }
     }
+    public static LightInterpolation dynamicLightInterpolation() { return DYNAMIC_INTERPOLATION.get(); }
+    public static LightFlicker lightFlicker() { return LIGHT_FLICKER.get(); }
     public static AtmosphereIllumination dynamicAtmosphereIllumination() {
         try { return ATMOSPHERE_ILLUMINATION.get(); } catch(IllegalStateException ignored) { return AtmosphereIllumination.PER_VOLUME; }
     }
@@ -232,8 +238,12 @@ public final class DynamicAtmosphereClientConfig {
         DYNAMIC_SOURCE_DISTANCE = integer(builder, "maxSourceDistance", 64, 8, 128);
         builder.comment("Nearest simultaneous visual sources; server gameplay has a separate budget.");
         DYNAMIC_SOURCE_LIMIT = integer(builder, "activeSourceLimit", 64, 1, 64);
-        builder.comment("DISTANCE ignores obstructions for speed; OBSTRUCTION_AWARE follows actual block opacity/face occlusion. Server always uses obstruction-aware.");
+        builder.comment("DISTANCE ignores obstructions for speed; OBSTRUCTION_AWARE follows actual block opacity/face occlusion; DETAILED additionally attenuates through partly occluded faces. Server always uses obstruction-aware.");
         DYNAMIC_PROPAGATION = builder.defineEnum("propagation", DynamicPropagation.OBSTRUCTION_AWARE);
+        builder.comment("OFF snaps source updates; SMOOTH blends at tick rate; PER_FRAME also blends entity and fog samples at render rate. Terrain mesh rebuilds remain bounded.");
+        DYNAMIC_INTERPOLATION = builder.defineEnum("interpolation",LightInterpolation.SMOOTH);
+        builder.comment("Visual-only flame flicker: OFF steady, SUBTLE mild wandering intensity, REALISTIC irregular stronger changes. Server spawn protection is unchanged.");
+        LIGHT_FLICKER = builder.defineEnum("flicker",LightFlicker.OFF);
         builder.comment("Client-only source-specific RGB tints for enhanced/colored lighting. Comma-separated namespace:item=RRGGBB; unknown luminous items default to white. Does not alter server light strength.");
         DYNAMIC_ITEM_COLORS = string(builder,"itemLightColors",DEFAULT_DYNAMIC_ITEM_COLORS);
         builder.comment("Dynamic-light contribution to fog independently of terrain mode. OFF: none; BASIC: camera-level uniform; PER_VOLUME: each centre; PER_SAMPLE: centre and octant samples in coarse volumes.");
