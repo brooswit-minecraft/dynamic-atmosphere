@@ -11,7 +11,8 @@ Put one JSON file per material or interaction in `data/<namespace>/atmosphere/<d
 
 | Directory | Required fields besides the file ID | Operation |
 | --- | --- | --- |
-| `materials` | `color` as #RRGGBB | Configure optical density, preferred height and propagation interval. `paid_only` refuses every source that gives the material without taking a layer for it |
+| `materials` | `color` as #RRGGBB | Configure optical density, preferred height, propagation interval and fading. `paid_only` refuses every source that gives the material without taking a layer for it |
+| `color_graph` | essences, links | Order and link the dye colors ([flower essences](docs/flower-essences.md)) |
 | `block_to_atmosphere` | material, block | Emit on surface sampling, volume sampling, placement or removal |
 | `atmosphere_to_block` | material, block | Change a matching block in the cell, defaulting to air |
 | `atmosphere_to_spawn_entity` | material, entity | Spawn the named entity inside the cell |

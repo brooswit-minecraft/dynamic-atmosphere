@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_flower": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "dynamicatmosphere:bells_of_ireland"
+          }
+        ]
+      }
+    },
+    "has_the_recipe": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": {
+        "recipe": "dynamicatmosphere:lime_dye_from_bells_of_ireland"
+      }
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_flower"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "dynamicatmosphere:lime_dye_from_bells_of_ireland"
+    ]
+  }
+}

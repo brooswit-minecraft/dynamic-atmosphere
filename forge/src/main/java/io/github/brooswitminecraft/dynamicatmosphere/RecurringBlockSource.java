@@ -9,14 +9,22 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.DoublePlantBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.Property;
 
 record RecurringBlockSource(String material, Set<Block> blocks, List<TagKey<Block>> tags,
                             Map<String, Set<String>> state, String multiplier, boolean above,
                             int interval, double chance, double amount, Kinetics kinetics,
                             TagKey<Biome> biome, boolean exposedAbove, double maxFullness,
-                            boolean takesLayer) {
+                            boolean takesLayer, boolean oncePerPlant) {
+    RecurringBlockSource(String material, Set<Block> blocks, List<TagKey<Block>> tags, Map<String, Set<String>> state,
+                         String multiplier, boolean above, int interval, double chance, double amount, Kinetics kinetics,
+                         TagKey<Biome> biome, boolean exposedAbove, double maxFullness, boolean takesLayer) {
+        this(material, blocks, tags, state, multiplier, above, interval, chance, amount, kinetics, biome, exposedAbove, maxFullness, takesLayer, false);
+    }
+
     record Point(double load, double amount) {}
     record Kinetics(double minRpm, List<Point> curve) {
         double yield(float rpm, float stress, float capacity) {
@@ -85,7 +93,7 @@ record RecurringBlockSource(String material, Set<Block> blocks, List<TagKey<Bloc
             AtmospherePack.decimal(json,"chance_per_check",1,0,1),
             amount, kinetics,
             biome(json), GsonHelper.getAsBoolean(json,"exposed_above",false),
-            AtmospherePack.decimal(json,"max_fullness",1,0,1), takesLayer);
+            AtmospherePack.decimal(json,"max_fullness",1,0,1), takesLayer, GsonHelper.getAsBoolean(json,"once_per_plant",false));
     }
 
     private static TagKey<Biome> biome(JsonObject json) {
@@ -112,7 +120,10 @@ record RecurringBlockSource(String material, Set<Block> blocks, List<TagKey<Bloc
         return units > 0 && capacity > 0 && (long) amount + units <= (long) Math.floor(maxFullness * capacity);
     }
 
+    /** Under {@code once_per_plant} the lower half of a two-block plant stands for the whole plant. */
     boolean matches(BlockState block) {
+        if (oncePerPlant && block.getBlock() instanceof DoublePlantBlock && block.getValue(DoublePlantBlock.HALF) == DoubleBlockHalf.UPPER)
+            return false;
         if (!blocks.contains(block.getBlock()) && tags.stream().noneMatch(block::is)) return false;
         for (var e : state.entrySet()) {
             var property = block.getBlock().getStateDefinition().getProperty(e.getKey());

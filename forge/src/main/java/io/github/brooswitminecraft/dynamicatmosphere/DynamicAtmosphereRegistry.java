@@ -1,10 +1,17 @@
 package io.github.brooswitminecraft.dynamicatmosphere;
 
+import java.util.List;
+import net.minecraft.core.Holder;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.FlowerPotBlock;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
+import net.minecraft.world.level.material.PushReaction;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredItem;
@@ -32,6 +39,35 @@ public final class DynamicAtmosphereRegistry {
     public static final DeferredItem<BlockItem> ASH_LAYER_ITEM =
         ITEMS.registerSimpleBlockItem("ash_layer", ASH_LAYER, new Item.Properties());
 
+    /** The dye flowers vanilla lacks. Meadows and Flower Forests grow them in new chunks. */
+    static final List<DeferredBlock<WildflowerBlock>> WILDFLOWERS = List.of(
+        wildflower("green_hellebore", MobEffects.POISON, 8),
+        wildflower("bells_of_ireland", MobEffects.JUMP, 6),
+        wildflower("turquoise_puya", MobEffects.NIGHT_VISION, 5),
+        wildflower("chocolate_cosmos", MobEffects.SATURATION, 0.35F),
+        wildflower("wild_violet", MobEffects.WEAKNESS, 7));
+    private static final List<DeferredBlock<FlowerPotBlock>> POTTED_WILDFLOWERS = WILDFLOWERS.stream()
+        .map(DynamicAtmosphereRegistry::potted).toList();
+
+    private static DeferredBlock<WildflowerBlock> wildflower(String name, Holder<MobEffect> stewEffect, float stewSeconds) {
+        var block = BLOCKS.register(name, () -> new WildflowerBlock(stewEffect, stewSeconds, BlockBehaviour.Properties.of()
+            .mapColor(MapColor.PLANT).noCollission().instabreak().sound(SoundType.GRASS)
+            .offsetType(BlockBehaviour.OffsetType.XZ).pushReaction(PushReaction.DESTROY)));
+        ITEMS.registerSimpleBlockItem(name, block, new Item.Properties());
+        return block;
+    }
+
+    private static DeferredBlock<FlowerPotBlock> potted(DeferredBlock<WildflowerBlock> flower) {
+        return BLOCKS.register("potted_" + flower.getId().getPath(), () -> new FlowerPotBlock(
+            () -> (FlowerPotBlock) Blocks.FLOWER_POT, flower,
+            BlockBehaviour.Properties.of().instabreak().noOcclusion().pushReaction(PushReaction.DESTROY)));
+    }
+
+    static void registerPottedWildflowers() {
+        for (int i = 0; i < WILDFLOWERS.size(); i++)
+            ((FlowerPotBlock) Blocks.FLOWER_POT).addPlant(WILDFLOWERS.get(i).getId(), POTTED_WILDFLOWERS.get(i));
+    }
+
     private static final DeferredRegister<net.minecraft.world.entity.EntityType<?>> ENTITY_TYPES =
         DeferredRegister.create(net.minecraft.core.registries.Registries.ENTITY_TYPE, DynamicAtmosphereMod.MODID);
     /** Condensed water or lava on its way down; see {@link FallingCondensation}. */
@@ -47,6 +83,7 @@ public final class DynamicAtmosphereRegistry {
     private static void addCreativeItems(net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent event) {
         if (event.getTabKey().equals(net.minecraft.world.item.CreativeModeTabs.NATURAL_BLOCKS)) {
             event.accept(ASH_LAYER_ITEM.get());
+            for (var flower : WILDFLOWERS) event.accept(flower.get());
         }
     }
 
