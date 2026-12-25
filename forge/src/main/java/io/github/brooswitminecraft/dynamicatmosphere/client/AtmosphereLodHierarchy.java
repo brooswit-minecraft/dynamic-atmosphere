@@ -101,8 +101,11 @@ final class AtmosphereLodHierarchy {
         }
     }
 
-    record Selection(List<Volume> volumes, List<Volume> unloadedFallbacks) {
-        static final Selection EMPTY = new Selection(List.of(), List.of());
+    /** The groups index the two lists for frustum rejection; they never change what is selected. */
+    record Selection(List<Volume> volumes, List<Volume> unloadedFallbacks,
+                     AtmosphereFrustumGroups volumeGroups, AtmosphereFrustumGroups fallbackGroups) {
+        static final Selection EMPTY = new Selection(List.of(), List.of(),
+            AtmosphereFrustumGroups.FLAT, AtmosphereFrustumGroups.FLAT);
     }
 
     private record View(long x, long y, long z, int chunks) {
@@ -242,7 +245,8 @@ final class AtmosphereLodHierarchy {
             if (build.pending.isEmpty()) {
                 Volume next = nextRoot(build);
                 if (build.exhausted) {
-                    selection = new Selection(Collections.unmodifiableList(build.volumes), Collections.unmodifiableList(build.fallbacks));
+                    selection = new Selection(Collections.unmodifiableList(build.volumes), Collections.unmodifiableList(build.fallbacks),
+                        build.volumeGroups.build(), build.fallbackGroups.build());
                     selectedView = build.view;
                     selectedRevision = build.revision;
                     build = null;
@@ -266,10 +270,14 @@ final class AtmosphereLodHierarchy {
             double threshold = viewBlocks * reachMultiplier / (1 << (rootLevel - node.level + 1));
             if (node.level == 0 || distance > square(threshold)) {
                 build.volumes.add(node);
+                build.volumeGroups.add(node);
             } else {
                 // A subdivided 16-block node is exactly one chunk section. On unload,
                 // use it instead of its 4/8-block descendants, never alongside them.
-                if (node.size() == 16) build.fallbacks.add(node);
+                if (node.size() == 16) {
+                    build.fallbacks.add(node);
+                    build.fallbackGroups.add(node);
+                }
                 for (Volume child : node.children) if (child != null) build.pending.push(child);
             }
         }
@@ -322,8 +330,11 @@ final class AtmosphereLodHierarchy {
         final ArrayDeque<Volume> pending = new ArrayDeque<>();
         final List<Volume> volumes = new ArrayList<>();
         final List<Volume> fallbacks = new ArrayList<>();
+        final AtmosphereFrustumGroups.Builder volumeGroups = new AtmosphereFrustumGroups.Builder();
+        final AtmosphereFrustumGroups.Builder fallbackGroups = new AtmosphereFrustumGroups.Builder();
         final List<Volume> previewRoots = new ArrayList<>();
-        final Selection preview = new Selection(Collections.unmodifiableList(previewRoots), List.of());
+        final Selection preview = new Selection(Collections.unmodifiableList(previewRoots), List.of(),
+            AtmosphereFrustumGroups.FLAT, AtmosphereFrustumGroups.FLAT);
         final int minY, minZ, maxX, maxY, maxZ;
         int cursorX, cursorY, cursorZ;
         boolean exhausted;
