@@ -84,7 +84,10 @@ class FlowerSpreadingTest {
                 assertEquals(4, rule.maxNearby());
                 assertEquals(8, rule.minLight());
             }
-            var source = RecurringBlockSource.parse(json(PACK + "block_to_atmosphere/" + color + "_flowers.json")).change();
+            var rule = json(PACK + "block_to_atmosphere/" + color + "_flowers.json");
+            rule.remove("once_per_plant");
+            assertTrue(RecurringBlockSource.parse(rule).oncePerPlant(), "a rule that changes its source takes the whole plant");
+            var source = RecurringBlockSource.parse(rule).change();
             assertEquals(Blocks.SHORT_GRASS, source.becomes(), "the plant, not a grass block");
             assertEquals(0.5, source.chance());
             assertEquals("dynamicatmosphere:essence_wildflowers", source.only().location().toString());
