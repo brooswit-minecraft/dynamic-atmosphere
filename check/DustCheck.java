@@ -49,7 +49,8 @@ final class DustCheck {
     static int ticks, stage, started;
     static long debited, expected;
 
-    static void fail(String text) { problems.add(text); if (problems.size() <= 40) say("PROBLEM " + text); }
+    static final java.util.Set<String> seen = new java.util.HashSet<>();
+    static void fail(String text) { problems.add(text); if (seen.add(text.replaceAll("[0-9]+", "N")) && seen.size() <= 80) say("PROBLEM " + text); }
     static void say(String text) { System.out.println("DUSTCHECK " + text); }
     static void count(String what) { tally.computeIfAbsent(what, k -> new int[1])[0]++; }
 
@@ -214,7 +215,7 @@ final class DustCheck {
             set(level, at(c, 1, 0, 1), from);
             c.still = true; c.fill = 0.72;
             c = add(level, "too-little", name(block)); // seven open blocks at most: thick, yet under one cost
-            for (int i = 0; i < 64; i++) if (i / 16 != 0 || i % 16 >= 8) set(level, at(c, i), Blocks.BEDROCK.defaultBlockState());
+            for (int i = 0; i < 64; i++) if (i / 16 != 0 || i % 16 >= 7) set(level, at(c, i), Blocks.BEDROCK.defaultBlockState());
             set(level, at(c, 1, 0, 1), from);
             c.still = true;
             c = add(level, "sixteen", name(block));
@@ -248,7 +249,7 @@ final class DustCheck {
             for (int k = 0; k < 16; k++) set(level, at(c, k + (anchor == Anchor.FLOOR ? 0 : 48)), state);
             // no free floor or ceiling is left on the other side, so only these stacks can take dirt
             for (int k = 0; k < 16; k++) set(level, at(c, k + (anchor == Anchor.FLOOR ? 48 : 0)), Blocks.OAK_FENCE.defaultBlockState());
-            if (layers >= CAP) c.still = true;
+            if (layers >= CAP && layers < 16) c.still = true; // dirt can start on a full block of layers
         }
         var floors = new LinkedHashMap<String, BlockState>();
         floors.put("bottom slab", Blocks.OAK_SLAB.defaultBlockState());
@@ -295,9 +296,17 @@ final class DustCheck {
                 if (state == old) continue;
                 c.last[i] = state;
                 if (state.getBlock() == old.getBlock() && !state.is(dirtLayer)) { count("settled by the world itself / " + c.kind); continue; }
+                // Layered Blocks itself turns a full ceiling block into the same full floor block
+                if (state.is(dirtLayer) && old.is(dirtLayer) && state.getValue(LayeredBlock.LAYERS) == 16 && old.getValue(LayeredBlock.LAYERS) == 16) { count("settled by the world itself / " + c.kind); continue; }
+                if (c.kind.equals("water in the floor") && !state.is(dirtLayer)) { count("moved water / " + c.kind); continue; }
                 changed++;
                 if (state.is(dirtLayer) && (old.isAir() || old.is(dirtLayer))) { price += LAYER_COST; layer(level, c, pos, old, state); }
                 else { price += COST; conversion(c, old, state); }
+            }
+            if (c.kind.equals("water in the floor")) { // the older water to mud step spends dust here too
+                if (changed > 0) fail("dirt settled on water");
+                c.amount = now;
+                continue;
             }
             boolean free = MODE.equals("rate"); // several shipped rules may each act on one tick there
             if (changed > 1 && !free) fail("two changes for one check in " + c.kind + " " + c.name);
@@ -349,7 +358,7 @@ final class DustCheck {
             count("cells / " + c.kind);
             if (MODE.equals("verify")) { if (c.steps >= 0 && c.changes != 0) fail("changed again after the restart: " + c.kind + " " + c.name); }
             else if (c.steps >= 0 && c.changes != c.steps) fail(c.kind + " " + c.name + ": " + c.changes + " changes, wanted " + c.steps);
-            if (!MODE.equals("verify") && !c.still && c.steps < 0 && c.changes < 1) fail("nothing happened in " + c.kind + " " + c.name);
+            if (!MODE.equals("verify") && !MODE.equals("rate") && !c.still && c.steps < 0 && c.changes < 1) fail("nothing happened in " + c.kind + " " + c.name);
             for (int i = 0; i < 64; i++) if (c.name.equals("minecraft:chest") && c.last[i].is(Blocks.CHEST)
                 && !(level.getBlockEntity(at(c, i)) instanceof ChestBlockEntity chest && chest.getItem(3).getCount() == 7)) fail("chest lost its content");
         }

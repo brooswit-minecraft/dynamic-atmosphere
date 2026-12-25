@@ -35,10 +35,10 @@ if layered == "0.7.0":
     version, sha512 = "0.7.0", "57bb9901a9e06410321625acdff573cebe36ad439fcbb30f90e249d579ffdb8bf8bd8ea78e0b6137e2812f1c6c87335483c2a9565b4e39c65e21ce98665147e4"
     (work / "mods" / f"layeredslopes-{version}.jar").write_bytes(smoke.pinned(
         f"https://github.com/brooswit-minecraft/layered-blocks/releases/download/v{version}/layeredslopes-{version}.jar", sha512))
-elif layered == "0.10.0":
-    (work / "mods/layeredslopes-0.10.0.jar").write_bytes(smoke.pinned(
-        "https://github.com/brooswit-minecraft/layered-blocks/releases/download/v0.10.0/layeredslopes-0.10.0.jar",
-        "ceab40005ef71db1876511985b574164a681f6c28d94a22ae61b17f3dee17495097082552f8da002415d4c5506eed6719bd6de68df8d90991cfe0eaea1d6940d"))
+elif layered == "0.10.1":
+    (work / "mods/layeredslopes-0.10.1.jar").write_bytes(smoke.pinned(
+        "https://github.com/brooswit-minecraft/layered-blocks/releases/download/v0.10.1/layeredslopes-0.10.1.jar",
+        "f5a498183dc44390604eddbf664fe5701d06f8895cef8795027615ea5e8fcc64983053d8c34f193377d51a75b2f8e6e1a53787fef4982b619493a126ab04614d"))
 else:
     shutil.copy2(layered, work / "mods/layeredslopes.jar")
 
