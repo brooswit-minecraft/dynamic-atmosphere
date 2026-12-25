@@ -39,9 +39,9 @@ A cold avalanche cloud can build up a snow layer that is already on the ground. 
 
 | Material | Input → output | Min fullness | Chance | Cost | Interval (ticks) | Site or state |
 |---|---|---:|---:|---:|---:|---|
-| ash | air → dynamicatmosphere:ash_layer | 0.18 | 12% | 24 | 120 | — |
-| emberfall | air → dynamicatmosphere:ash_layer | 0.32 | 7% | 32 | 180 | — |
-| cinder_haze | air → dynamicatmosphere:ash_layer | 0.4 | 4.5% | 40 | 200 | — |
+| ash | air → layeredblockextralayers:layered_ash | 0.18 | 12% | 12 | 120 | settle_layers=4 |
+| emberfall | air → layeredblockextralayers:layered_ash | 0.32 | 7% | 16 | 180 | settle_layers=4 |
+| cinder_haze | air → layeredblockextralayers:layered_ash | 0.4 | 4.5% | 20 | 200 | settle_layers=4 |
 | snow_haze | air → snow | 0.3 | 8% | 32 | 160 | max_temperature=0.5 |
 | avalanche_powder | snow → snow | 0.42 | 12% | 48 | 140 | increment_property=layers, max_temperature=0.5 |
 | frost_hollow | air → snow | 0.35 | 6% | 40 | 200 | max_temperature=0.5 |
@@ -124,6 +124,12 @@ The older overfull deposit, set by `dust.gravelChance`, still works beside them 
 ### Glow Gas and Slime settling
 
 `glow_settles.json` and `slime_settles.json` turn thick gas back into thin layers on floors, ledges, roofs and walls, on the same firm sides as Dust. They are the other half of [glowstone and slime giving off gas](block-sources.md#glowstone-and-slime): one layer costs exactly the gas that one layer gives, 64 Glow Gas or 20 Slime, so going back and forth never makes more of either. Glowstone can build up to a whole block again; slime stays a thin coat of at most four layers.
+
+### Ash
+
+Smoke, Ash, Cinder Haze and Emberfall settle as layers of the ash block from Extra Layers (`layeredblockextralayers:layered_ash`), on the same firm sides as Dust and at most four layers thick. Each layer is paid for on its own, 12 to 20 units, only once it is in place. Cracking bricks is a separate smoke rule with its own price, so one unit of smoke never pays for both. Digging the layers up gives no gas back.
+
+The older `dynamicatmosphere:ash_layer` block stays in the game, so worlds that already have it keep it. Nothing new places it, and nothing turns it into the new layers.
 
 ## Vapor condensation
 

@@ -148,11 +148,8 @@ class AtmospherePackTest {
             assertTrue(overnight.timeMatches(24000));
             assertTrue(overnight.timeMatches(18000));
             assertFalse(overnight.timeMatches(6000));
-            var ash = snapshot.rules().stream().filter(r -> r.id().getPath().equals("smoke_ash_layer"))
-                .findFirst().orElseThrow();
-            assertEquals("dynamicatmosphere:ash_layer", ash.target().toString());
-            assertEquals(AtmospherePack.Family.ATMOSPHERE_TO_BLOCK, ash.family());
-            assertEquals(12, ash.cost());
+            // Ash lands on a block of Extra Layers, which is not here, so its rules stay out and the pack still loads.
+            assertTrue(snapshot.rules().stream().noneMatch(r -> r.id().getPath().equals("smoke_ash_layer")));
             var cold = snapshot.rules().stream().filter(r -> r.id().getPath().equals("cold_water")).findFirst().orElseThrow();
             var flow = snapshot.rules().stream().filter(r -> r.trigger().equals("fluid_flow")).findFirst().orElseThrow();
             assertEquals(1, flow.exchange().units());

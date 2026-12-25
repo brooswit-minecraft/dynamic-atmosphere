@@ -142,7 +142,7 @@ The full preset directory also contains sand dust, ocean and marsh mist, frost m
 
 ### Smoke fallout
 
-Smoke at 12% fullness or above checks for ash deposition every 100 ticks. Each check has an 8% chance to try placing a layer in air within the smoke cell. The surface below must have a sturdy upper face. A successful placement spends 24 smoke units. The ash layer is one sixteenth of a block high, has no movement collision, and drops itself when broken. Edit `atmosphere/atmosphere_to_block/smoke_ash_layer.json` to tune the deposition. The block ID is `dynamicatmosphere:ash_layer`.
+Smoke at 12% fullness or above checks for ash deposition every 100 ticks. Each check has an 8% chance to lay one layer of ash from Extra Layers, on a full dry floor, ceiling or, if that ash block has a wall form, wall, up to four layers thick. Each layer spends 12 smoke units, only when it is placed. Edit `atmosphere/atmosphere_to_block/smoke_ash_layer.json` to tune it. The block ID is `layeredblockextralayers:layered_ash`. The older `dynamicatmosphere:ash_layer` stays in worlds that have it, and nothing places it any more.
 
 ## Landmark presets
 

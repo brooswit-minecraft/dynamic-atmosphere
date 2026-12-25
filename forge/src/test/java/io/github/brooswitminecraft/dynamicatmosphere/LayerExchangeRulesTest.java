@@ -42,6 +42,23 @@ class LayerExchangeRulesTest {
             assertNull(getClass().getResource("/data/dynamicatmosphere/atmosphere/block_to_atmosphere/" + name + ".json"));
     }
 
+    /** Every layer of ash is paid for, and nothing in the pack gives gas for one, however it was laid. */
+    @Test void ashIsLaidInPaidLayersAndGivesNothingBack() throws Exception {
+        for (var rule : List.of("smoke_ash_layer", "ash_fallout", "cinder_residue", "emberfall_residue")) {
+            var settles = json("atmosphere_to_block/" + rule);
+            assertEquals("layeredblockextralayers:layered_ash", settles.get("block").getAsString(), rule);
+            assertEquals("minecraft:air", settles.get("replace").getAsString(), rule);
+            assertEquals(4, settles.get("settle_layers").getAsInt(), rule);
+            assertTrue(settles.get("cost_on_success").getAsInt() >= 12, rule);
+            assertFalse(settles.get("required").getAsBoolean(), rule);
+        }
+        var sources = java.nio.file.Path.of(getClass().getResource("/data/dynamicatmosphere/atmosphere/block_to_atmosphere").toURI());
+        try (var files = java.nio.file.Files.list(sources)) {
+            for (var file : files.toList())
+                assertFalse(java.nio.file.Files.readString(file).contains("layered_ash\""), file.toString());
+        }
+    }
+
     @Test void onlyWholeUnitsBuyALayer() {
         assertTrue(source("\"amount\":64").takesLayer());
         for (var bad : List.of("\"amount\":0.5", "\"amount\":1.5", "\"amount\":0", "\"amount\":2,\"amount_property\":\"candles\""))
