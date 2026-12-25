@@ -5,6 +5,7 @@ import io.github.brooswitminecraft.layeredslopes.LayeredBlock;
 import io.github.brooswitminecraft.layeredslopes.LayeredMaterials;
 import java.util.HashMap;
 import java.util.Map;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
@@ -30,6 +31,7 @@ final class NaturalGlowstoneFixture {
     private static final Map<Long, Integer> LOADED = new HashMap<>();
     /** How often a chunk beyond them loaded, however briefly. */
     private static int beyond;
+    private static boolean mixed;
 
     static void onLoad(ChunkEvent.Load event) {
         if (!(event.getLevel() instanceof ServerLevel level) || level.dimension() != Level.NETHER || !(event.getChunk() instanceof LevelChunk chunk)) return;
@@ -54,8 +56,16 @@ final class NaturalGlowstoneFixture {
                 && FallingLiquidFixture.invoke("ForgeAtmosphereStorage", "seedCursor", chunk) != null) waiting++;
         }
         int gas = all(GAS);
+        if (!mixed && waiting == 0 && gas > 0) mix(nether);
         return "chunks=" + LOADED.size() + ", waiting=" + waiting + ", generated=" + generated + ", gas=" + gas
             + ", now=" + (layers * UNITS + gas) + ", free=" + all(FREE) + ", beyond=" + beyond;
+    }
+
+    /** As much free gas beside all paid gas so far, since not every world grows shroomlights to give some off. */
+    private static void mix(ServerLevel nether) {
+        for (var cell : ((AtmosphereGrid<?>) WeatheringFixture.call("packGrid", GAS)).cells())
+            mixed |= (boolean) WeatheringFixture.call("emitPack", nether,
+                new BlockPos(cell.key().x() * 4, cell.key().y() * 4, cell.key().z() * 4), FREE, cell.amount());
     }
 
     private static int all(String material) {
