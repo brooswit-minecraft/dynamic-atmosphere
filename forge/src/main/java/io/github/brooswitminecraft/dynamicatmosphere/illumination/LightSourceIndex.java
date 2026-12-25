@@ -16,7 +16,7 @@ public final class LightSourceIndex {
     }
     private static final int CACHE_CAP = 128;
     private final Map<Integer, Source> entities = new HashMap<>();
-    private final Map<Source,Integer> counts = new HashMap<>();
+    private final Map<Source,Set<Integer>> counts = new HashMap<>();
     private final Map<Long,Set<Source>> buckets = new HashMap<>();
     private final LinkedHashMap<Source, Long2ByteOpenHashMap> fields = new LinkedHashMap<>(16,.75f,true);
     private long revision;
@@ -38,21 +38,23 @@ public final class LightSourceIndex {
         if (Objects.equals(previous,next)) return;
         if (previous != null) {
             entities.remove(entity);
-            int count = counts.get(previous);
-            if (count == 1) {
+            Set<Integer> owners=counts.get(previous);
+            owners.remove(entity);
+            if (owners.isEmpty()) {
                 counts.remove(previous);
                 fields.remove(previous);
                 Set<Source> cell = buckets.get(previous.section());
                 cell.remove(previous);
                 if (cell.isEmpty()) buckets.remove(previous.section());
                 revision++;
-            } else counts.put(previous,count-1);
+            }
         }
         if (next != null) {
             entities.put(entity,next);
-            int count = counts.getOrDefault(next,0);
-            counts.put(next,count+1);
-            if (count == 0) {
+            Set<Integer> owners=counts.computeIfAbsent(next,k->new HashSet<>());
+            boolean first=owners.isEmpty();
+            owners.add(entity);
+            if (first) {
                 buckets.computeIfAbsent(next.section(),k -> new HashSet<>()).add(next);
                 revision++;
             }
@@ -115,9 +117,25 @@ public final class LightSourceIndex {
         if(!after.equals(before))fieldRevision++;
         return true;
     }
+    /** A source queued for removal must not protect spawning even before the leave event arrives.
+     * Inspect only the bounded nearby source owners; no world/chunk/entity scan. Same-cell sources
+     * survive until the last real owner has gone. Called while the level thread owns this index. */
+    synchronized boolean active(Source source,java.util.function.IntPredicate live) {
+        Set<Integer> ids=counts.get(source);
+        if(ids==null)return false;
+        ArrayList<Integer> expired=null;
+        boolean any=false;
+        for(int id:ids) {
+            if(live.test(id)) {any=true;break;}
+            if(expired==null)expired=new ArrayList<>();expired.add(id);
+        }
+        if(expired!=null)for(int id:expired)update(id,null);
+        return any;
+    }
     public synchronized int light(Level level,BlockPos pos) {
         int maximum=0;
         for(Source s:nearest(pos,14,16)) {
+            if(!active(s,id->{var e=level.getEntity(id);return e!=null&&!e.isRemoved()&&e.isAlive();}))continue;
             int ceiling=s.brightness()-distance(s,pos);
             if(ceiling<=maximum)continue;
             var field=field(level,s);

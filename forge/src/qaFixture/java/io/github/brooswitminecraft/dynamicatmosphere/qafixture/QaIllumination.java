@@ -20,7 +20,7 @@ import net.minecraft.world.level.block.Blocks;
 
 /** Only the opt-in QA fixture; disposable dark-room witness, never part of the mod jar. */
 final class QaIllumination {
-    private static ServerLevel level; private static BlockPos anchor; private static Entity source;
+    private static ServerLevel level; private static BlockPos anchor; private static Entity source, shared;
     static int run(CommandSourceStack command,String action) {
         try {
             if(action.equals("prepare")) prepare(command);
@@ -37,9 +37,37 @@ final class QaIllumination {
                     case "wetprobe" -> {BlockPos p=BlockPos.containing(source.getX(),source.getY()+.15,source.getZ());require(level.getFluidState(p).is(net.minecraft.tags.FluidTags.WATER),"source actually underwater at "+p+" / "+level.getBlockState(p));require(DynamicIllumination.gameplayLight(level,p)==0,"submerged torch extinguished");}
                     case "airborne" -> {source.discard();for(int y=1;y<=4;y++)for(int x=-4;x<=-2;x++)for(int z=-1;z<=1;z++)level.setBlockAndUpdate(at(x,y,z),Blocks.AIR.defaultBlockState());drop(at(-3,4,0));source.setNoGravity(false);}
                     case "fallprobe" -> {require(source.onGround(),"dropped torch really landed");require(light(-3,1,0)>=13,"landed source emits");}
+                    case "shared" -> {
+                        require(source instanceof ItemEntity&&!source.isRemoved(),"live first item");
+                        Entity first=source;drop(at(-3,1,0));shared=source;source=first;
+                    }
+                    case "sharedRemove" -> {
+                        require(shared instanceof ItemEntity&&!shared.isRemoved()&&!source.isRemoved(),"both sources exist");
+                        require(BlockPos.containing(source.getX(),source.getY()+.15,source.getZ()).equals(
+                            BlockPos.containing(shared.getX(),shared.getY()+.15,shared.getZ())),"two actual full stacks share the light cell");
+                        source.discard();require(light(-3,1,0)==14,"live second owner retains full light");
+                        shared.discard();require(light(-3,1,0)==0,"last owner removed clears light");
+                        shared=null;
+                    }
+                    case "unloadedProbe" -> {
+                        require(!level.isLoaded(at(-3,1,0)),"source chunk still loaded");
+                        require(light(-3,1,0)==0,"unloaded source does not protect spawn");
+                        require(!level.isLoaded(at(-3,1,0)),"light query did not load source chunk");
+                    }
                     case "vapor" -> require(io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereMod.emitVapor(level,at(-3,2,3),io.github.brooswitminecraft.dynamicatmosphere.AtmosphereGridLayout.FULL_CELL),"vapor emitted into sealed fixture");
                     case "glow" -> require(io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereMod.emitMaterial(level,io.github.brooswitminecraft.dynamicatmosphere.AtmosphereMaterial.GLOW_GAS,at(-3,2,3),io.github.brooswitminecraft.dynamicatmosphere.AtmosphereGridLayout.FULL_CELL),"glow gas emitted into sealed fixture");
-                    case "remove" -> { source.discard(); require(light(-3,1,0)==0,"removal clears source"); }
+                    case "remove" -> {
+                        source.discard();
+                        int actual=light(-3,1,0);
+                        if(actual!=0) {
+                            System.out.println("ILLUMINATION removal diagnostic removed="+source.isRemoved()+" id="+source.getId()+" position="+source.blockPosition()
+                                +" nearest="+DynamicIllumination.index(level).nearest(at(-3,1,0),14,16));
+                            for(Entity e:level.getEntitiesOfClass(Entity.class,new net.minecraft.world.phys.AABB(at(-8,-1,-8).getX(),at(-8,-1,-8).getY(),at(-8,-1,-8).getZ(),at(8,8,8).getX(),at(8,8,8).getY(),at(8,8,8).getZ())))
+                                if(e instanceof ItemEntity item && DynamicIllumination.emission(item.getItem(),false)>0)
+                                    System.out.println("ILLUMINATION candidate item id="+e.getId()+" removed="+e.isRemoved()+" pos="+e.blockPosition()+" stack="+item.getItem().getCount());
+                        }
+                        require(actual==0,"removal clears source, actual="+actual);
+                    }
                     default -> throw new IllegalArgumentException("unknown probe");
                 }
             }
@@ -54,7 +82,7 @@ final class QaIllumination {
         item.addTag("qa_illumination");item.setNoGravity(true);item.setPickUpDelay(32767);item.setDeltaMovement(0,0,0);level.addFreshEntity(item);source=item;
     }
     private static void prepare(CommandSourceStack command) {
-        if(source!=null)source.discard();level=command.getLevel();anchor=BlockPos.containing(command.getPosition());
+        if(source!=null)source.discard();if(shared!=null){shared.discard();shared=null;}level=command.getLevel();anchor=BlockPos.containing(command.getPosition());
         for(Entity entity:level.getEntitiesOfClass(Entity.class,new net.minecraft.world.phys.AABB(at(-8,-1,-8).getX(),at(-8,-1,-8).getY(),at(-8,-1,-8).getZ(),at(8,8,8).getX(),at(8,8,8).getY(),at(8,8,8).getZ()),e->e.getTags().contains("qa_illumination")))entity.discard();
         for(int x=-7;x<=7;x++)for(int z=-7;z<=7;z++)for(int y=0;y<=5;y++){
             var p=at(x,y,z);var solid=x==-7||x==7||z==-7||z==7||x==0||y==0||y==5;

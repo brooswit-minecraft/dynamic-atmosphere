@@ -30,7 +30,7 @@ class QaFixtureTest {
         assertEquals(Set.of("qafixture"), children(dispatcher.getRoot()), "nothing is added to the mod's own commands");
         var root = dispatcher.getRoot().getChild("qafixture");
         assertEquals(Set.of("demo", "illumination", "wind"), children(root));
-        assertEquals(Set.of("prepare","probe","door","seal","held","mainheld","heldprobe","wet","wetprobe","airborne","fallprobe","remove","vapor","glow"), children(root.getChild("illumination")));
+        assertEquals(Set.of("prepare","probe","door","seal","held","mainheld","heldprobe","wet","wetprobe","airborne","fallprobe","remove","vapor","glow","shared","sharedRemove","unloadedProbe"), children(root.getChild("illumination")));
         var wind = root.getChild("wind");
         assertEquals(Set.of("clear", "crosswind", "entities", "measure", "probe"), children(wind));
         assertEquals(Set.of("clear", "crosswind", "measure"), children(wind.getChild("entities")));

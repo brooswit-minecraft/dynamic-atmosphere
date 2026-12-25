@@ -52,6 +52,16 @@ class DynamicLightFieldTest {
         assertEquals(before+1,index.fieldRevision());index.visualPropagation(false);assertEquals(before+1,index.fieldRevision());
         index.visualPropagation(true);assertEquals(before+2,index.fieldRevision());
     }
+    @Test void deferredLeaveCannotKeepRemovedSourceAliveAndSharedSourcesRetainLiveOwner() {
+        var index=new LightSourceIndex();var source=new LightSourceIndex.Source(BlockPos.ZERO.asLong(),14);
+        index.update(1,source);index.update(2,source);
+        assertTrue(index.active(source,id->id==2));
+        assertFalse(index.nearest(BlockPos.ZERO,5,2).isEmpty());
+        assertFalse(index.active(source,id->false));
+        assertTrue(index.nearest(BlockPos.ZERO,5,2).isEmpty());
+        index.update(2,null); // late leave after synchronous query pruning is harmless
+        index.update(3,source);assertTrue(index.active(source,id->id==3));
+    }
     @Test void sourcesInSameCellDeduplicateAndNearestOrderIsStable() {
         var index=new LightSourceIndex();var first=new LightSourceIndex.Source(BlockPos.ZERO.asLong(),14);
         var second=new LightSourceIndex.Source(new BlockPos(8,0,0).asLong(),15);
