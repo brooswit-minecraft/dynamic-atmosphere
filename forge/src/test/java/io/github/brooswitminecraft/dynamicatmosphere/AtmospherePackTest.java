@@ -22,7 +22,10 @@ class AtmospherePackTest {
                 net.minecraft.server.packs.PackType.SERVER_DATA, List.of(pack))) {
             var snapshot = new AtmospherePack(null).prepare(manager,net.minecraft.util.profiling.InactiveProfiler.INSTANCE);
             assertEquals(66, snapshot.materials().size());
-            assertEquals(130, snapshot.worldgen().size());
+            assertEquals(129, snapshot.worldgen().size());
+            // Glow Gas settles as glowstone, so natural glowstone may give off only what it pays for in layers.
+            assertTrue(snapshot.worldgen().stream().noneMatch(r -> r.blocks().contains(
+                net.minecraft.resources.ResourceLocation.withDefaultNamespace("glowstone"))));
             var caveWater = net.minecraft.resources.ResourceLocation.withDefaultNamespace("water");
             var caveVapor = snapshot.worldgen().stream().filter(r -> r.material().equals("dynamicatmosphere:vapor")
                 && r.placement() == AtmospherePack.SeedPlacement.CAVE_INTERIOR).toList();
