@@ -22,7 +22,10 @@ class AtmospherePackTest {
                 net.minecraft.server.packs.PackType.SERVER_DATA, List.of(pack))) {
             var snapshot = new AtmospherePack(null).prepare(manager,net.minecraft.util.profiling.InactiveProfiler.INSTANCE);
             assertEquals(66, snapshot.materials().size());
-            assertEquals(130, snapshot.worldgen().size());
+            assertEquals(129, snapshot.worldgen().size());
+            // Glow Gas settles as glowstone, so natural glowstone may give off only what it pays for in layers.
+            assertTrue(snapshot.worldgen().stream().noneMatch(r -> r.blocks().contains(
+                net.minecraft.resources.ResourceLocation.withDefaultNamespace("glowstone"))));
             var caveWater = net.minecraft.resources.ResourceLocation.withDefaultNamespace("water");
             var caveVapor = snapshot.worldgen().stream().filter(r -> r.material().equals("dynamicatmosphere:vapor")
                 && r.placement() == AtmospherePack.SeedPlacement.CAVE_INTERIOR).toList();
@@ -58,7 +61,8 @@ class AtmospherePackTest {
             assertEquals(AtmospherePack.SeedPlacement.ABOVE_AIR, sandDust.placement());
             assertEquals(0.12, sandDust.chance());
             assertEquals(25, sandDust.amount());
-            assertEquals(EnumSet.allOf(AtmospherePack.Family.class), snapshot.rules().stream()
+            // Item drops are there for datapacks: no shipped rule makes them, so none can compete with a layer.
+            assertEquals(EnumSet.complementOf(EnumSet.of(AtmospherePack.Family.ATMOSPHERE_TO_ITEM)), snapshot.rules().stream()
                 .map(AtmospherePack.Rule::family).collect(java.util.stream.Collectors.toSet()));
             var wear = snapshot.recurring().stream().filter(r -> r.kinetics() != null).findFirst().orElseThrow();
             assertEquals(300, wear.interval());
@@ -76,9 +80,9 @@ class AtmospherePackTest {
             var depositionRules = snapshot.rules().stream()
                 .filter(r -> r.family() == AtmospherePack.Family.ATMOSPHERE_TO_BLOCK)
                 .collect(java.util.stream.Collectors.toMap(r -> r.id().getPath(), AtmospherePack.Rule::deposition));
-            // Settling needs Layered Blocks, which is absent here, so required:false skips those rules.
-            assertEquals(68, depositionRules.size());
-            for (var settles : List.of("dust_settles","glow_settles","slime_settles")) assertFalse(depositionRules.containsKey(settles));
+            // Settling needs Layered Blocks and ash needs Extra Layers, both absent here, so required:false skips those rules.
+            assertEquals(64, depositionRules.size());
+            for (var settles : List.of("dust_settles","glow_settles","slime_settles","smoke_ash_layer","ash_fallout","cinder_residue","emberfall_residue")) assertFalse(depositionRules.containsKey(settles));
             var snow = net.minecraft.world.level.block.Blocks.SNOW.defaultBlockState();
             var layers = net.minecraft.world.level.block.SnowLayerBlock.LAYERS;
             var accumulation = depositionRules.get("avalanche_accumulation");

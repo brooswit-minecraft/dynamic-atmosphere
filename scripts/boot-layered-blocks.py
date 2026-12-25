@@ -23,6 +23,8 @@ and its required mods, then:
    for a layered block only it knows, must trade one layer for exactly its gas and back, on floors,
    under ceilings and on walls, which come last. Nothing may move where there is no room, support or gas, or a block refuses the
    change, and pigs that share a cell must pay for Glowing from what the layer gave. Restarts again.
+   In a third world the Nether generates its own glowstone under every shipped rule that names glowstone.
+   Its layers and all Glow Gas must keep adding up to what was generated, also after a restart.
 3. Turns on a test-only server config (deposit chance 1, no Dust dissipation, short simulation
    and gameplay intervals), boots again, makes one sealed
    Dust cell overfull through the public Dust producer boundary, and lets the real simulation
@@ -174,6 +176,17 @@ LAYERS_CONFIG = {"smoke": {"dissipationChance": "0.0"}, "slime": {"undergroundEm
                  "slimePrecipitation": {"rainChance": "0.0"}}
 LAYERS_REPORT = re.compile(r"Layer check: right=(\d+) after (\d+) attempts, problems=(\d+)")
 LAYERS_ANSWER = r"Layer (check: .*|cells .*)"
+# Drops the item cells pay for: 1 + 4 + 3 + 3 + 1, of which one is picked up.
+ITEMS_DROPPED = 12
+ITEMS_REPORT = re.compile(r"Item check: dropped=(\d+) vanished=(\d+) taken=(\d+) loaded=(\d+) problems=(\d+)")
+ITEMS_ANSWER = r"Item (check: .*|cells .*)"
+
+# Twelve by twelve chunks of newly generated Nether, and the ones around them that load too.
+NATURAL_AREA = "execute in minecraft:the_nether run forceload add 1600 1600 1791 1791"
+NATURAL_CHUNKS = 12 * 12
+NATURAL_LEAST = 200 * 16 * 64  # Glow Gas in 200 glowstone blocks
+NATURAL_REPORT = re.compile(r"Natural glowstone: chunks=(\d+), waiting=(\d+), generated=(\d+), gas=(\d+), now=(\d+)")
+NATURAL_ANSWER = r"Natural glowstone(: .*| failed: .*)"
 
 
 def shipped_rules(jar):
@@ -219,6 +232,19 @@ def layers_pack(jar):
     missing = [rule for rule in LAYER_RULES if not any(name.endswith(f"/{rule}.json") for name in files)]
     if missing:
         raise RuntimeError(f"The jar has no {missing} rule")
+    return files
+
+
+def natural_pack(jar):
+    """The test datapack: every shipped rule that names glowstone, its paid source made quick, and every other rule off."""
+    files = {}
+    for name, family, rule, content in shipped_rules(jar):
+        if not family.endswith("_to_atmosphere") and not family.startswith("atmosphere_to_"):
+            continue
+        if "glowstone" not in json.dumps(content):
+            files[name] = {"enabled": False}
+        elif content.get("takes_layer"):
+            files[name] = {**content, "chance_per_check": 1, "check_interval_ticks": 40}
     return files
 
 
@@ -539,6 +565,93 @@ def boot_trades_layers(root):
               f"their rules' prices leave them ({counts[1]} changes refused)", flush=True)
 
 
+def boot_drops_items(root):
+    """Short-lived items: paid for, never merged or placed, gone on time, also after a restart halfway."""
+    override_server_config(root, LAYERS_CONFIG)
+
+    def report(server):
+        return tuple(int(value) for value in ITEMS_REPORT.search(fixture(server, "items check", ITEMS_ANSWER)).groups())
+
+    def finished(server):
+        deadline = time.monotonic() + 90
+        while (counts := report(server))[-1] and time.monotonic() < deadline:
+            time.sleep(1)
+        return counts
+
+    for restarted in (False, True):
+        server = Server(root)
+        try:
+            server.wait_ready("for the item check")
+            if not restarted:
+                server.send("gamerule doMobSpawning false")
+                server.send(LAYERS_AREA)
+                fixture(server, "items place", ITEMS_ANSWER)
+                counts = finished(server)
+                if counts != (ITEMS_DROPPED, ITEMS_DROPPED - 1, 1, 0, 0):
+                    raise RuntimeError(f"Item check failed: {counts}")
+                print(f"Items: {counts[0]} drops paid for, {counts[1]} gone on time, 1 picked up, no block placed", flush=True)
+                fixture(server, "items place", ITEMS_ANSWER)
+                deadline = time.monotonic() + 30
+                while report(server)[0] < 5:
+                    if time.monotonic() > deadline:
+                        raise RuntimeError("No items to stop the server with")
+                    time.sleep(0.5)
+            else:
+                counts = finished(server)
+                if counts[-1] or not counts[3]:
+                    raise RuntimeError(f"Item check failed after the restart: {counts}")
+                print(f"Items after a restart: {counts[3]} came back with the rest of their time and went on time", flush=True)
+            server.shutdown()
+        except queue.Empty:
+            raise RuntimeError("Timed out during the item check") from None
+        finally:
+            server.stop()
+
+
+def natural_state(server):
+    """Chunks, chunks still waiting for their first gas, and the Glow Gas generated, in the air and in all."""
+    return tuple(int(value) for value in NATURAL_REPORT.search(fixture(server, "glowstone", NATURAL_ANSWER)).groups())
+
+
+def require_natural(state, made):
+    """All glowstone and Glow Gas together, after some was given off, is still exactly what was generated."""
+    chunks, waiting, _, gas, now = state
+    if chunks < NATURAL_CHUNKS or waiting or made < NATURAL_LEAST or gas < 64 or now != made:
+        raise RuntimeError(f"Natural glowstone does not add up to {made}: chunks, waiting, generated, gas, now = {state}")
+
+
+def boot_keeps_natural_glowstone(root):
+    """New Nether glowstone gives off only gas it pays for, from its first moment and over a restart."""
+    override_server_config(root, LAYERS_CONFIG)
+    made = 0
+    for restarted in (False, True):
+        server = Server(root)
+        try:
+            server.wait_ready("for the natural glowstone check")
+            if not restarted:
+                server.send("gamerule doMobSpawning false")
+                server.send(NATURAL_AREA)
+            deadline = time.monotonic() + 180
+            while time.monotonic() < deadline:
+                state = natural_state(server)
+                if state[0] >= NATURAL_CHUNKS and not state[1] and state[3] >= 64 and (not restarted or state[4] == made):
+                    break
+                time.sleep(2)
+            made = made or state[2]
+            for _ in range(5):
+                require_natural(state, made)
+                time.sleep(3)
+                state = natural_state(server)
+            require_natural(state, made)
+            server.shutdown()
+        except queue.Empty:
+            raise RuntimeError("Timed out during the natural glowstone check") from None
+        finally:
+            server.stop()
+        print(f"Natural glowstone{' after a restart' if restarted else ''}: {made // 1024} blocks generated in {state[0]} new "
+              f"Nether chunks, {state[3]} Glow Gas in the air, all of it paid for in layers", flush=True)
+
+
 def drops(server, step, patience=0, moved=0, loaded=None):
     """Runs one step of the drop shafts, looking again for up to patience seconds while drops still fall."""
     deadline = time.monotonic() + patience
@@ -799,6 +912,11 @@ def main():
         print("Booting again to trade layers for gas and gas for layers", flush=True)
         with own_world(root, layers_pack(jar)):
             boot_trades_layers(root)
+            print("Booting again to drop items that vanish", flush=True)
+            boot_drops_items(root)
+        print("Booting again to generate natural glowstone", flush=True)
+        with own_world(root, natural_pack(jar)):
+            boot_keeps_natural_glowstone(root)
         print("Booting again to run one real Dust deposition", flush=True)
         with own_world(root, overfull_pack(jar)):
             boot_deposits_dirt_layer(root)
