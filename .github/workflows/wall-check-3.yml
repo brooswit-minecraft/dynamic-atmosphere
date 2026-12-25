@@ -1,0 +1,52 @@
+name: Wall layer server check
+
+# Throwaway check. This branch is never merged and nothing here releases anything.
+on:
+  push:
+    branches: [claude/wall-layers-check-3]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wall-check-3
+  cancel-in-progress: true
+
+jobs:
+  tick-cost:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tools
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Build the timed jars
+        run: |
+          set -euo pipefail
+          : > jars.txt
+          while read -r name ref; do
+            git -C tools fetch -q --depth 1 origin "$ref"
+            git -C tools worktree add -q --detach "$PWD/src-$name" "$ref"
+            python3 tools/bench/instrument.py "src-$name"
+            python3 tools/check/count.py "src-$name"
+            (cd "src-$name" && ./gradlew :forge:assemble --no-daemon -q)
+            jar=$(ls "src-$name"/forge/build/libs/dynamicatmosphere-*.jar | grep -v -- '-sources' | head -n1)
+            sha256sum "$jar"
+            echo "$name=$PWD/$jar" >> jars.txt
+          done < tools/bench/refs.txt
+      - name: Measure
+        run: |
+          set -euo pipefail
+          nproc; lscpu | grep 'Model name'
+          mapfile -t jars < jars.txt
+          python3 tools/bench/run.py src-after "$RUNNER_TEMP/bench" out no "${jars[@]}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tick-cost
+          path: out

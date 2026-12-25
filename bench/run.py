@@ -101,7 +101,8 @@ settled = 0
 for _ in range(60):
     w = server.window()
     print("PREPARE", json.dumps(w), flush=True)
-    settled = settled + 1 if w["pending_loads"] == 0 and w["seeding"] == 0 and w["chunks"] >= 882 else 0
+    # A chunk that something touched beyond the ticking edge waits there for its turn, today as before.
+    settled = settled + 1 if w["pending_loads"] == 0 and w["seeding"] <= 4 and w["chunks"] >= 882 else 0
     if settled == 6:
         break
 else:
