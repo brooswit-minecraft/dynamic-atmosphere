@@ -1,5 +1,6 @@
 package io.github.brooswitminecraft.dynamicatmosphere;
 
+import io.github.brooswitminecraft.layeredslopes.LayeredBlock;
 import java.util.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -409,19 +410,31 @@ final class AtmosphereRuleRunner {
         }
     }
 
-    static boolean perform(ServerLevel level, BlockPos origin, AtmospherePack.Rule rule) {
-        if (rule.exchange()!=null) return rule.exchange().deposit(level,origin,rule.target());
+    /** {@code paid} is what the cell already spent on this attempt; false gives all of it back. */
+    static boolean perform(ServerLevel level, BlockPos origin, AtmospherePack.Rule rule, int paid) {
+        if (rule.exchange()!=null) return rule.exchange().deposit(level,origin,rule,paid);
         if (rule.family()==ATMOSPHERE_TO_EFFECT_ENTITY) {
             var effect = BuiltInRegistries.MOB_EFFECT.wrapAsHolder(BuiltInRegistries.MOB_EFFECT.get(rule.target()));
             var box = new AABB(origin).expandTowards(3,3,3);
             boolean applied = false;
-            for (var e : level.getEntitiesOfClass(LivingEntity.class,box, entity -> rule.exposure().matches(entity, box)))
-                applied |= e.addEffect(new MobEffectInstance(effect,rule.duration(),rule.amplifier(),
-                    rule.exposure().ambient(), rule.exposure().particles(), rule.exposure().icon()));
+            boolean each = rule.exposure().costPerEntity();
+            var material = each ? AtmosphereMaterial.fromId(rule.material()) : null;
+            // The caller has paid for one entity. Each further one is paid for before it gets the effect.
+            boolean paidAhead = true;
+            for (var e : level.getEntitiesOfClass(LivingEntity.class,box, entity -> rule.exposure().matches(entity, box))) {
+                if (!paidAhead && !(paidAhead = DynamicAtmosphereMod.consumeMaterial(level, material, origin, paid))) break;
+                if (!e.addEffect(new MobEffectInstance(effect,rule.duration(),rule.amplifier(),
+                    rule.exposure().ambient(), rule.exposure().particles(), rule.exposure().icon()))) continue;
+                applied = true;
+                paidAhead = !each;
+            }
+            if (applied && each && paidAhead) DynamicAtmosphereMod.emitMaterial(level, material, origin, paid);
             return applied;
         }
         if (rule.spawn() != null) return rule.spawn().attempt(level, origin, BuiltInRegistries.ENTITY_TYPE.get(rule.target()));
         int start = level.random.nextInt(64);
+        // All 64 positions share one vapor cell, so it is looked up at most once.
+        var vapor = com.google.common.base.Suppliers.memoize(() -> DynamicAtmosphereMod.vaporFullness(level,origin));
         for (int i=0;i<64;i++) {
             int index=(start+i)%64;
             var pos=origin.offset(index%4,index/16,index/4%4);
@@ -429,10 +442,18 @@ final class AtmosphereRuleRunner {
             if (rule.family()==ATMOSPHERE_TO_BLOCK) {
                 var state=level.getBlockState(pos);
                 var deposition = rule.deposition();
-                if (!deposition.matchesInput(state, rule.match())
+                var block = BuiltInRegistries.BLOCK.get(rule.target());
+                boolean settles = deposition.maxLayers() > 0;
+                if (!(deposition.matchesInput(state, rule.match()) || settles && state.is(block))
                     || !level.hasChunksAt(pos.offset(-1,-1,-1),pos.offset(1,1,1))
-                    || !deposition.matchesSite(level,pos)) continue;
-                var next = deposition.result(state, deposition.output(state, BuiltInRegistries.BLOCK.get(rule.target())));
+                    || !deposition.matchesSite(level,pos,vapor::get)) continue;
+                if (settles) {
+                    // A place that can't take a layer leaves the look at the rest of the cell; a refused one ends it.
+                    var layer = (LayeredBlock) block;
+                    if (LayerExchange.placement(level, pos, state, layer, deposition.maxLayers()).isEmpty()) continue;
+                    return LayerExchange.add(level, pos, state, layer, deposition.maxLayers());
+                }
+                var next = deposition.result(state, deposition.output(state, block));
                 if (next != null && next != state && next.canSurvive(level,pos))
                     return level.setBlockAndUpdate(pos,next);
             }

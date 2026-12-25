@@ -107,7 +107,7 @@ A site can't be enabled while any of its lines is blank, the required mods' line
 - **Layered Blocks on CurseForge:** `curseforge_layered_blocks_project_id` and
   `curseforge_layered_blocks_project_slug`, blank until its project is approved.
 - **Layered Blocks on Nexus:** filled in. Before each upload the run also checks that its page still offers
-  0.7.0 or newer, and names that as the requirement.
+  0.12.0 or newer, and names that as the requirement.
 - **Flowing Fluids on CurseForge:** filled in, and checked against its live page on December 23, 2026. It isn't
   on Nexus, and Nexus's API can't name a mod that isn't, so the page's owner adds it there by hand as an
   off-site requirement.

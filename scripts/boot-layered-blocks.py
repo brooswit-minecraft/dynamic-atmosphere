@@ -7,29 +7,59 @@ and its required mods, then:
    exact layered-dirt states Dust deposits exist, floor and ceiling anchored.
    That boot also confirms the shipped jar has none of the test commands, and that its supported
    operator commands still answer.
-2. Adds the test-only Dust fixture mod and a test datapack that only makes the shipped vapor_moss and
-   smoke_cracks rules check once a second and always succeed (other rules that would use up Vapor
-   or Smoke are off). The real rule pass must then convert every pair, each Layered Blocks layer at
-   all 16 heights on the floor and under the ceiling, keep its other properties and use up exactly
-   the rule's cost. Cells with no material, too little of it, no open face, an already converted
-   block, or a block that refuses the change must stay as they are and keep all their material.
-   Restarts and requires the same blocks and amounts again.
+2. Adds the test-only Dust fixture mod and a test datapack that only makes the shipped vapor_moss,
+   smoke_cracks and Dust rules check every two seconds and always succeed (other rules that would use up
+   Vapor, Smoke or Dust are off). The real rule pass must then convert every pair, each Layered
+   Blocks layer at all 16 heights on the floor and under the ceiling, keep its other properties and
+   use up exactly the rule's cost. Dry grass must end as coarse dirt for two costs, and grass, dirt
+   and coarse dirt must turn to mud instead where vapor or water makes the place wet. Dust must also
+   lay one dirt layer on a firm floor, under a firm ceiling and on stacks of one to three layers.
+   Cells with no material, too little of it, no open face, an already converted block, a full stack,
+   a plant, a partial block or water as the only support, or a block that refuses the change must
+   stay as they are, all 64 blocks of them, and keep all their material and vapor.
+   Restarts and requires the same blocks and amounts again. This runs in a world of its own.
+   Then, in another world of its own, the shipped layer rules for Glowstone and Slime, and the fixture's
+   for a layered block only it knows, must trade one layer for exactly its gas and back, on floors and
+   under ceilings. Nothing may move where there is no room, support or gas, or a block refuses the
+   change, and pigs that share a cell must pay for Glowing from what the layer gave. Restarts again.
+   In a third world the Nether generates its own glowstone under every shipped rule that names glowstone.
+   Its layers and all Glow Gas must keep adding up to what was generated, also after a restart.
 3. Turns on a test-only server config (deposit chance 1, no Dust dissipation, short simulation
    and gameplay intervals), boots again, makes one sealed
    Dust cell overfull through the public Dust producer boundary, and lets the real simulation
    deposit: exactly one floor dirt layer, Dust debited by exactly the deposit cost, and no gravel.
+   A second overfull cell offers only a floor of partial blocks under a roof: no layer, all Dust kept. The
+   data-driven Dust rules are off here, so only the older overfull deposit is measured.
+4. In one more world, drops condensed water and lava down closed one-block shafts beside the real
+   Flowing Fluids, 1 to 8 levels at a time: onto blocks, into every pool of 1 to 8 levels, onto a
+   waterlogged slab, where only part or nothing fits, and two at once for one place. What was placed,
+   what went back into the air and what is still in a drop must add up exactly. A drop with nowhere to
+   go keeps everything, also when the air has room for one unit only, until it gets room. No drop forms
+   over the limit or in an unloaded chunk. At the edge of the loaded chunks one waits whole and loads
+   nothing. The Nether's lava rain keeps its fog and its turn when no drop can form. Eight more drops
+   are in the air when the server stops, and land exactly after the restart.
+5. With the same fixture, in a world of its own, lets a real survival player throw Flowing Fluids buckets
+   into sealed shafts: every amount from 1 to 8 of water and lava onto nothing and onto 6 levels, in
+   creative, from a dispenser, on land that only the player or only someone else may build on, where
+   there is no room for liquid, or for gas either until later, out of a wall, with the new drop
+   refused, and up to the limit per dimension.
+   Each bucket must be emptied once or kept, a listener to block placing must be asked about the real
+   liquid and thrower, and every level must land or come back as gas, exactly. More throws are saved
+   in the air by a restart and must end the same way, asked for the player who is away by then.
+   One flies toward a chunk that does not run: it waits whole before it and loads nothing.
    The fixture is removed again afterwards.
-4. Boots with the test-only QA fixture mod, which holds the demo, wind-injection and probe
+6. Boots with the test-only QA fixture mod, which holds the demo, wind-injection and probe
    commands, and checks that its test crosswind really pushes a dropped item through the mod's own
    wind step. The fixture is removed again afterwards.
-5. Restarts twice more with only the shipped jar and requires the edited server settings to
+7. Restarts twice more with only the shipped jar and requires the edited server settings to
    survive each restart: no config reset, no backup, no per-world override created.
-6. Removes Layered Blocks, boots again, and requires NeoForge to refuse to start with a
+8. Removes Layered Blocks, boots again, and requires NeoForge to refuse to start with a
    missing-dependency error that names ``layeredslopes``.
 
 Usage: python3 scripts/boot-layered-blocks.py <dynamicatmosphere jar> --dust-fixture <fixture jar>
        --qa-fixture <fixture jar>
 """
+import contextlib
 import hashlib
 import json
 import os
@@ -76,6 +106,15 @@ STATE_CHECKS = [
 CELL = (8, -60, 8)
 SEAL = "fill 4 -64 4 15 -53 15 minecraft:bedrock"
 HOLLOW = "fill 8 -60 8 11 -57 11 minecraft:air"
+# Another one above it: a floor of portal frames, which are too low to hold a layer, one open block, then
+# a full roof. A layer hung there would drop onto the frames at the next block update, so nothing may be
+# laid. Every block is unbreakable, because the pressure of an overfull cell breaks weak ones open.
+LOW_FLOOR_CELL = (8, -48, 8)
+LOW_FLOOR_CELL_FILLS = [
+    "fill 4 -52 4 15 -41 15 minecraft:bedrock",
+    "fill 8 -46 8 11 -46 11 minecraft:air",
+    "fill 8 -47 8 11 -47 11 minecraft:end_portal_frame",
+]
 CONFIG_OVERRIDES = {
     "runtime": {"simulationIntervalTicks": "20", "gameplayIntervalTicks": "20"},
     "dust": {"gravelChance": "1.0", "dissipationChance": "0.0"},
@@ -99,43 +138,163 @@ SUPPORTED_COMMANDS = [
 ]
 ENTITY_MEASURE = re.compile(
     r"minecraft:item #\d+ \[loose\]: moved \((-?[\d.]+), -?[\d.]+, (-?[\d.]+)\).*pushed (\d+) ticks")
-DUST_STATUS = re.compile(r"Dust cell at -?\d+,-?\d+,-?\d+: amount=(\d+), capacity=(\d+)")
+DUST_STATUS = re.compile(r"Dust cell at .*(?:amount=(\d+), capacity=(\d+)|is not loaded)")
 FILLED = re.compile(r"Successfully filled (\d+) block|No blocks were filled")
 
 WEATHERING_AREA = "forceload add 60 60 144 144"
-WEATHERING_RULES = ("vapor_moss", "smoke_cracks")
-# Smoke must not thin out by itself while its exact cost is measured.
-WEATHERING_CONFIG = {"smoke": {"dissipationChance": "0.0"}}
-# 13 vanilla pairs in one state each, and 7 layered pairs at 16 heights with 2 anchors.
-WEATHERING_CONVERTED = 13 + 7 * 16 * 2
+DUST_RULES = ("dust_covers_grass", "dust_mud", "dust_smooths_stone", "dust_settles")
+WEATHERING_RULES = ("vapor_moss", "smoke_cracks", *DUST_RULES)
+# Neither may thin out by itself while its exact cost is measured.
+WEATHERING_CONFIG = {"smoke": {"dissipationChance": "0.0"}, "dust": {"dissipationChance": "0.0"}}
+# Vapor and Smoke: 13 vanilla pairs in one state each, and 7 layered pairs at 16 heights with 2 anchors.
+# Dust in dry places: 10 vanilla blocks and 3 layered ones. In vapor: 3 and 3. Just short of wet: grass
+# and dirt go the dry way. Beside water: all 6 once more.
+WEATHERING_CONVERTED = (13 + 7 * 32) + (10 + 3 * 32) + (3 + 3 * 32) + 2 + 6
+# One layer on a bare floor and ceiling, on stacks of one to three on both, and on a top slab.
+WEATHERING_SETTLED = 2 + 2 * 3 + 1
 # For each of the 20 pairs: already converted, no material, too thin, less than one cost, no open face.
-WEATHERING_UNCHANGED = 20 * 5
-WEATHERING_REFUSED = 2
+# Dust: the last four for each of its 19 pairs, 2 kinds of mud, 11 other blocks it is done with, and
+# coarse dirt just short of wet. Then 18 places where no layer may settle or grow.
+WEATHERING_UNCHANGED = 20 * 5 + 19 * 4 + 2 + 11 + 1 + 18
+WEATHERING_REFUSED = 3
 WEATHERING_REPORT = re.compile(
-    r"Weathering check: converted=(\d+), unchanged=(\d+), refused=(\d+) after (\d+) attempts, problems=(\d+)")
+    r"Weathering check: converted=(\d+), settled=(\d+), unchanged=(\d+), refused=(\d+) after (\d+) attempts, "
+    r"problems=(\d+)")
 WEATHERING_ANSWER = r"Weathering (check: .*|cells .*|\w+ failed: .*)"
 
+DROPS_AREAS = ("forceload add 60 60 144 144", "forceload add 960 960",
+               "execute in minecraft:the_nether run forceload add 0 0 48 48")
+# Nothing but the test's own showers, and nothing that spreads or dries up liquid by chance.
+DROPS_CONFIG = {"netherFog": {"lavaRain": "false", "maxCondensationChance": "0.0"}}
+DROPS_RULES = ("gamerule randomTickSpeed 0", "gamerule doMobSpawning false")
+# For water and for lava: 4 loads sent just before the server stops, and 2 with nowhere to go.
+DROPS_HANGING, DROPS_WAITING = 2 * 4, 2 * 2
+DROPS_ANSWER = r"Drop (step .*|shafts are not ready)"
+DROPS_REPORT = re.compile(r"Drop step \S+: moved=(\d+), loaded=(\d+), problems=(\d+)")
 
-def weathering_pack(jar):
-    """The test datapack: the jar's own two rules made quick, and everything else that uses up Vapor or Smoke off."""
-    files = {}
+# The shafts, and the running chunk beside one that does not run (BucketFixture.EDGE).
+BUCKET_AREAS = ("forceload add 60 60 127 127", "forceload add 1280 1280")
+# No natural gas in the shafts and none leaving them, the price of lava rain that is on (the drops check
+# turned it off), a short wait before a drop with no room gives up, and a limit that the test reaches
+# (BucketFixture.LIMIT).
+BUCKET_CONFIG = {
+    "vapor": {"producerChance": "0.0", "maxCondensationChance": "0.0"},
+    "netherFog": {"lavaRain": "true", "lavaRainChance": "0.0"},
+    "fallingLiquid": {"timeoutTicks": "40"},
+    "bucketThrow": {"maxPerDimension": "64"},
+}
+# Of 57 shafts, 4 never start a throw, 6 are thrown into right before the restart and 2 stay closed until after
+# it. One more drop waits at the edge of the running chunks until then. 14 + 11 levels of water and 5 + 2 of lava
+# come back as gas; a level of lava is worth 4/3 Nether Fog.
+BUCKET_FIRST = "landed=39, returned=6, kept=12, vapor=14, fog=6, loaded=0, waiting=2, problems=0"
+BUCKET_LAST = "landed=43, returned=10, kept=4, vapor=25, fog=9, loaded=9, waiting=0, problems=0"
+BUCKET_ANSWER = r"Bucket (check: .*|throws made: .*|shafts are not ready|\w+ failed: .*)"
+
+
+LAYERS_AREA = "forceload add 144 48 256 176"
+# The shipped rules that trade a layer for gas, and gas for a layer or for Glowing.
+LAYER_RULES = ("glowstone_emits_layers", "slime_emits_layers", "glow_settles", "slime_settles")
+GLOW_RULES = ("glow_outline", "glowstone_gas_outline")
+# Nothing else may add or use the gases whose exact amounts are measured. Smoke's chance is also Slime's.
+LAYERS_CONFIG = {"smoke": {"dissipationChance": "0.0"}, "slime": {"undergroundEmission": "0"},
+                 "slimePrecipitation": {"rainChance": "0.0"}}
+LAYERS_REPORT = re.compile(r"Layer check: right=(\d+) after (\d+) attempts, problems=(\d+)")
+LAYERS_ANSWER = r"Layer (check: .*|cells .*)"
+
+# Twelve by twelve chunks of newly generated Nether, and the ones around them that load too.
+NATURAL_AREA = "execute in minecraft:the_nether run forceload add 1600 1600 1791 1791"
+NATURAL_CHUNKS = 16 * 16  # these, and the two rows around them
+NATURAL_LEAST = 200 * 16 * 64  # gas in 200 glowstone blocks
+NATURAL_REPORT = re.compile(r"Natural glowstone: chunks=(\d+), waiting=(\d+), generated=(\d+), gas=(\d+), now=(\d+), free=(\d+), beyond=(\d+)")
+NATURAL_ANSWER = r"Natural glowstone(: .*| failed: .*)"
+
+
+def shipped_rules(jar):
+    """Every atmosphere rule in the jar as (file name, family, rule name, content)."""
     with zipfile.ZipFile(jar) as archive:
         for name in archive.namelist():
             match = re.fullmatch(r"data/dynamicatmosphere/atmosphere/(\w+)/(\w+)\.json", name)
-            if not match:
-                continue
-            family, rule = match.groups()
-            content = json.loads(archive.read(name))
-            if family == "atmosphere_to_block" and rule in WEATHERING_RULES:
-                files[name] = {**content, "chance_per_check": 1, "check_interval_ticks": 20}
-            elif family.endswith("_to_atmosphere") or (
-                    family.startswith("atmosphere_to_")
-                    and content.get("material") in ("dynamicatmosphere:vapor", "dynamicatmosphere:smoke")):
-                files[name] = {"enabled": False}
+            if match:
+                yield name, *match.groups(), json.loads(archive.read(name))
+
+
+def weathering_pack(jar):
+    """The test datapack: the jar's own six rules made quick, and everything else that uses up their materials off."""
+    files = {}
+    materials = ("dynamicatmosphere:vapor", "dynamicatmosphere:smoke", "dynamicatmosphere:dust")
+    for name, family, rule, content in shipped_rules(jar):
+        if family == "atmosphere_to_block" and rule in WEATHERING_RULES:
+            files[name] = {**content, "chance_per_check": 1, "check_interval_ticks": 40}
+        elif family.endswith("_to_atmosphere") or (
+                family.startswith("atmosphere_to_") and content.get("material") in materials):
+            files[name] = {"enabled": False}
     missing = [rule for rule in WEATHERING_RULES if not any(name.endswith(f"/{rule}.json") for name in files)]
     if missing:
         raise RuntimeError(f"The jar has no {missing} rule")
     return files
+
+
+def overfull_pack(jar):
+    """The test datapack that leaves the older overfull deposit as the only way Dust changes blocks, with no natural Dust."""
+    return {name: {"enabled": False} for name, family, _, content in shipped_rules(jar)
+            if family.endswith("_to_atmosphere")
+            or family == "atmosphere_to_block" and content.get("material") == "dynamicatmosphere:dust"}
+
+
+def layers_pack(jar):
+    """The test datapack: the shipped layer rules made quick, Glowing as shipped, and every other rule off."""
+    files = {}
+    for name, family, rule, content in shipped_rules(jar):
+        if rule in LAYER_RULES:
+            files[name] = {**content, "chance_per_check": 1, "check_interval_ticks": 40}
+        elif rule not in GLOW_RULES and (family.endswith("_to_atmosphere") or family.startswith("atmosphere_to_")):
+            files[name] = {"enabled": False}
+    missing = [rule for rule in LAYER_RULES if not any(name.endswith(f"/{rule}.json") for name in files)]
+    if missing:
+        raise RuntimeError(f"The jar has no {missing} rule")
+    return files
+
+
+def natural_pack(jar):
+    """The test datapack: every shipped rule for glowstone and for either glowing gas, its paid source made quick, and the rest off.
+
+    Glowing is off too: it uses the gas up, and here every unit has to be found again.
+    """
+    files = {}
+    for name, family, rule, content in shipped_rules(jar):
+        if not family.endswith("_to_atmosphere") and not family.startswith("atmosphere_to_"):
+            continue
+        if "glow" not in json.dumps(content) or family == "atmosphere_to_effect_entity":
+            files[name] = {"enabled": False}
+        elif content.get("takes_layer"):
+            files[name] = {**content, "chance_per_check": 1, "check_interval_ticks": 40}
+    return files
+
+
+def drops_pack(jar):
+    """The test datapack without a single source or use of gas, so only the drops can change an amount."""
+    return {name: {"enabled": False} for name, family, _, _ in shipped_rules(jar)
+            if family.endswith("_to_atmosphere") or family.startswith("atmosphere_to_")}
+
+
+@contextlib.contextmanager
+def own_world(root, files):
+    """A world of its own, made with the test datapack in place, so nothing natural gets into the test cells."""
+    world, other = root / "world", root / "other-world"
+    world.rename(other)
+    install_pack(root, files)
+    yield
+    shutil.rmtree(world)
+    other.rename(world)
+
+
+def install_pack(root, files):
+    pack = root / "world" / "datapacks" / "boot-check"
+    for name, content in files.items():
+        path = pack / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(content))
+    (pack / "pack.mcmeta").write_text(json.dumps({"pack": {"pack_format": 48, "description": "Test only"}}))
 
 
 def deposit_cost(amount):
@@ -327,18 +486,22 @@ def boot_with_layered_blocks(root):
     print("Booted with Layered Blocks and confirmed the layered-dirt states Dust writes", flush=True)
 
 
-def weathering(server, action):
+def fixture(server, command, pattern):
     """Runs one fixture command, waiting for the test chunks to be simulated first."""
     deadline = time.monotonic() + 120
     while True:
-        answer = server.run(f"dustfixture weathering {action}", WEATHERING_ANSWER).group(0)
+        answer = server.run(f"dustfixture {command}", pattern).group(0)
         if "failed" in answer:
             raise RuntimeError(answer)
         if "not ready" not in answer:
             return answer
         if time.monotonic() > deadline:
-            raise RuntimeError("The weathering cells' chunks were not simulated within 120 seconds")
+            raise RuntimeError(f"The chunks for '{command}' were not simulated within 120 seconds")
         time.sleep(1)
+
+
+def weathering(server, action):
+    return fixture(server, f"weathering {action}", WEATHERING_ANSWER)
 
 
 def weathering_counts(server):
@@ -346,23 +509,16 @@ def weathering_counts(server):
 
 
 def require_weathered(counts, least_attempts):
-    converted, unchanged, refused, attempts, problems = counts
-    if problems or (converted, unchanged, refused) != (
-            WEATHERING_CONVERTED, WEATHERING_UNCHANGED, WEATHERING_REFUSED):
+    *cells, attempts, problems = counts
+    if problems or cells != [WEATHERING_CONVERTED, WEATHERING_SETTLED, WEATHERING_UNCHANGED, WEATHERING_REFUSED]:
         raise RuntimeError(f"Weathering check failed: {counts}")
     if attempts < least_attempts:
         raise RuntimeError(f"Only {attempts} block changes were refused, expected at least {least_attempts}")
 
 
-def boot_weathers_blocks(root, jar):
+def boot_weathers_blocks(root):
     """Real conversions by the shipped rules with Layered Blocks installed, then the same world again."""
     override_server_config(root, WEATHERING_CONFIG)
-    pack = root / "world" / "datapacks" / "weathering-check"
-    for name, content in weathering_pack(jar).items():
-        path = pack / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(content))
-    (pack / "pack.mcmeta").write_text(json.dumps({"pack": {"pack_format": 48, "description": "Test only"}}))
     for restarted in (False, True):
         server = Server(root)
         try:
@@ -370,32 +526,223 @@ def boot_weathers_blocks(root, jar):
             if not restarted:
                 server.send(WEATHERING_AREA)
                 print(weathering(server, "place"), flush=True)
-                deadline = time.monotonic() + 60
-                while (counts := weathering_counts(server))[0] < WEATHERING_CONVERTED and time.monotonic() < deadline:
+                deadline = time.monotonic() + 90
+                while (counts := weathering_counts(server))[-1] and time.monotonic() < deadline:
                     time.sleep(2)
                 require_weathered(counts, 0)
             else:
                 # The first look after loading: nothing may be lost, converted twice or paid for again.
                 require_weathered(weathering_counts(server), 0)
-            time.sleep(12)  # about twelve more checks of every cell
+            time.sleep(15)  # about seven more checks of every cell
             counts = weathering_counts(server)
-            require_weathered(counts, 2 * 5)
-            if restarted:
-                weathering(server, "clear")
-                server.run("forceload remove all", r"[Uu]nmarked|[Nn]o force")
+            require_weathered(counts, WEATHERING_REFUSED * 5)
             server.shutdown()
         except queue.Empty:
             raise RuntimeError("Timed out during the weathering check") from None
         finally:
             server.stop()
-        print(f"Weathering {'after a restart' if restarted else 'conversions'}: {counts[0]} blocks converted for exactly "
-              f"one cost each, {counts[1]} controls and {counts[2]} refused blocks kept all their material "
-              f"({counts[3]} changes refused)", flush=True)
-    shutil.rmtree(pack)
+        print(f"Weathering {'after a restart' if restarted else 'conversions'}: {counts[0]} blocks converted and "
+              f"{counts[1]} dirt layers laid for exactly their cost, {counts[2]} controls and {counts[3]} refused "
+              f"blocks kept all their material ({counts[4]} changes refused)", flush=True)
 
 
-def dust_status(server):
-    match = server.run(f"dustfixture status {CELL[0]} {CELL[1]} {CELL[2]}", DUST_STATUS)
+def boot_trades_layers(root):
+    """Layers for gas, and gas for layers or Glowing, by the shipped rules, then the same world again."""
+    override_server_config(root, LAYERS_CONFIG)
+    placed = 0
+
+    def report(server):
+        return tuple(int(value) for value in LAYERS_REPORT.search(fixture(server, "layers check", LAYERS_ANSWER)).groups())
+
+    def require(counts, least_attempts):
+        right, attempts, problems = counts
+        if problems or right != placed:
+            raise RuntimeError(f"Layer check failed: {counts} of {placed}")
+        if attempts < least_attempts:
+            raise RuntimeError(f"Only {attempts} layer changes were refused, expected at least {least_attempts}")
+
+    for restarted in (False, True):
+        server = Server(root)
+        try:
+            server.wait_ready("for the layer check")
+            if not restarted:
+                server.send("gamerule doMobSpawning false")
+                server.send(LAYERS_AREA)
+                placed = int(re.search(r"placed: (\d+)", fixture(server, "layers place", LAYERS_ANSWER)).group(1))
+                deadline = time.monotonic() + 150
+                while (counts := report(server))[-1] and time.monotonic() < deadline:
+                    time.sleep(2)
+                require(counts, 0)
+            else:
+                # The first look after loading: nothing may be lost, traded twice or paid for again.
+                require(report(server), 0)
+            time.sleep(15)  # about seven more checks of every cell
+            counts = report(server)
+            require(counts, 5)
+            server.shutdown()
+        except queue.Empty:
+            raise RuntimeError("Timed out during the layer check") from None
+        finally:
+            server.stop()
+        print(f"Layers {'after a restart' if restarted else 'traded'}: all {counts[0]} cells hold exactly the layers and gas "
+              f"their rules' prices leave them ({counts[1]} changes refused)", flush=True)
+
+
+def natural_state(server):
+    """Chunks, chunks still waiting for their first gas, the paid gas generated, in the air and in all, free gas and chunks beyond."""
+    return tuple(int(value) for value in NATURAL_REPORT.search(fixture(server, "glowstone", NATURAL_ANSWER)).groups())
+
+
+def require_natural(state, made):
+    """
+    All glowstone and its gas together is still exactly what was generated, however much free Glow Gas there is, and
+    giving off gas at the edge of loaded land loaded nothing beyond it.
+    """
+    chunks, waiting, _, gas, now, free, beyond = state
+    if chunks != NATURAL_CHUNKS or waiting or made < NATURAL_LEAST or gas < 64 or free < 1 or now != made or beyond:
+        raise RuntimeError(f"Natural glowstone does not add up to {made}: chunks, waiting, generated, gas, now, free, beyond = {state}")
+
+
+def boot_keeps_natural_glowstone(root):
+    """New Nether glowstone gives off only gas it pays for, from its first moment and over a restart."""
+    override_server_config(root, LAYERS_CONFIG)
+    made = 0
+    for restarted in (False, True):
+        server = Server(root)
+        try:
+            server.wait_ready("for the natural glowstone check")
+            if not restarted:
+                server.send("gamerule doMobSpawning false")
+                server.send(NATURAL_AREA)
+            deadline = time.monotonic() + 180
+            while time.monotonic() < deadline:
+                state = natural_state(server)
+                if state[0] == NATURAL_CHUNKS and not state[1] and state[3] >= 64 and state[5] and (not restarted or state[4] == made):
+                    break
+                time.sleep(2)
+            made = made or state[2]
+            for _ in range(5):
+                require_natural(state, made)
+                time.sleep(3)
+                state = natural_state(server)
+            require_natural(state, made)
+            server.shutdown()
+        except queue.Empty:
+            raise RuntimeError("Timed out during the natural glowstone check") from None
+        finally:
+            server.stop()
+        print(f"Natural glowstone{' after a restart' if restarted else ''}: {made // 1024} blocks generated in {state[0]} new "
+              f"Nether chunks, {state[3]} of its gas in the air, all paid for in layers, beside {state[5]} free Glow Gas", flush=True)
+
+
+def drops(server, step, patience=0, moved=0, loaded=None):
+    """Runs one step of the drop shafts, looking again for up to patience seconds while drops still fall."""
+    deadline = time.monotonic() + patience
+    while True:
+        counts = tuple(int(value) for value in DROPS_REPORT.search(fixture(server, f"drops {step}", DROPS_ANSWER)).groups())
+        if not counts[2] or time.monotonic() > deadline:
+            break
+        time.sleep(3)
+    require_drops(step, counts, moved, loaded)
+
+
+def require_drops(step, counts, moved, loaded=None):
+    if counts[2] or counts[0] != moved or loaded is not None and counts[1] != loaded:
+        raise RuntimeError(f"Drop step {step} failed: moved, loaded, problems = {counts}")
+
+
+def boot_lands_drops(root):
+    """Exact amounts of condensed water and lava on their way down, landed, kept or given back, over a restart."""
+    override_server_config(root, DROPS_CONFIG)
+    for restarted in (False, True):
+        server = Server(root)
+        try:
+            server.wait_ready("for the falling liquid check")
+            if not restarted:
+                for command in (*DROPS_RULES, *DROPS_AREAS):
+                    server.send(command)
+                drops(server, "place")
+                drops(server, "edge")
+                drops(server, "nether")
+                drops(server, "landed", patience=90)
+                drops(server, "nether-landed", patience=30)
+                drops(server, "hang", moved=DROPS_HANGING)
+            else:
+                drops(server, "restarted", patience=60, loaded=DROPS_HANGING + DROPS_WAITING)
+                drops(server, "release", moved=DROPS_WAITING)
+                drops(server, "released", patience=60)
+            server.shutdown()
+        except queue.Empty:
+            raise RuntimeError("Timed out during the falling liquid check") from None
+        finally:
+            server.stop()
+    print("Every level and every unit of gas of the falling drops was accounted for: landed, given back, kept by a "
+          "drop without room, waiting beside an unloaded chunk, and in the air over a restart", flush=True)
+
+
+def bucket(server, action):
+    """Runs one fixture command, waiting for the shafts' chunks to be simulated first."""
+    deadline = time.monotonic() + 120
+    while True:
+        answer = server.run(f"dustfixture bucket {action}", BUCKET_ANSWER).group(0)
+        if "failed" in answer:
+            raise RuntimeError(answer)
+        if "not ready" not in answer:
+            return answer
+        if time.monotonic() > deadline:
+            raise RuntimeError("The bucket shafts' chunks were not simulated within 120 seconds")
+        time.sleep(1)
+
+
+def require_buckets(server, action, expected):
+    """Waits until every throw has ended as expected, then looks once more: nothing may change afterwards."""
+    deadline = time.monotonic() + 60
+    while expected not in (answer := bucket(server, action)) and time.monotonic() < deadline:
+        time.sleep(2)
+    if expected in answer:
+        time.sleep(5)
+        answer = bucket(server, action)
+    if expected not in answer:
+        raise RuntimeError(f"{answer}, expected {expected}")
+    return answer
+
+
+def boot_throws_buckets(root):
+    """Real throws of real buckets with Flowing Fluids installed, some of them in the air during a restart."""
+    override_server_config(root, BUCKET_CONFIG)
+    for restarted in (False, True):
+        server = Server(root)
+        try:
+            server.wait_ready("for the bucket check")
+            if not restarted:
+                server.run("gamerule randomTickSpeed 0", r"randomTickSpeed is now set to")  # no evaporation or refill
+                server.send("gamerule doMobSpawning false")  # a mob landing in a dark shaft leaves dust there
+                for area in BUCKET_AREAS:
+                    server.send(area)
+                made = bucket(server, "place")
+                if not made.endswith("problems=0"):
+                    raise RuntimeError(made)
+                answer = require_buckets(server, "check", BUCKET_FIRST)
+                server.send("dustfixture bucket launch")
+            else:
+                answer = require_buckets(server, "finish", BUCKET_LAST)
+            server.shutdown()
+        except queue.Empty:
+            raise RuntimeError("Timed out during the bucket check") from None
+        finally:
+            server.stop()
+        if not restarted and not any("throws made: launch, problems=0" in line for line in server.log):
+            raise RuntimeError("The last throws before the restart were not made")
+        print(f"{'After a restart' if restarted else 'Before a restart'}: {answer}", flush=True)
+
+
+def dust_status(server, cell=CELL):
+    """The cell's amount and capacity, once its chunk is simulated."""
+    deadline = time.monotonic() + 60
+    while (match := server.run("dustfixture status {} {} {}".format(*cell), DUST_STATUS)).group(1) is None:
+        if time.monotonic() > deadline:
+            raise RuntimeError(f"The Dust cell at {cell} was not simulated within 60 seconds")
+        time.sleep(1)
     return int(match.group(1)), int(match.group(2))
 
 
@@ -403,6 +750,17 @@ def block_test(server, block):
     x, y, z = CELL
     match = server.run(f"execute if block {x} {y} {z} {block}", r"Test (passed|failed)")
     return match.group(1) == "passed"
+
+
+def overfill(server, cell):
+    """Fills one sealed cell past its capacity through the public producer boundary, which adds exactly that amount."""
+    start, capacity = dust_status(server, cell)
+    if capacity <= 0:
+        raise RuntimeError(f"The sealed Dust cell at {cell} has no capacity ({capacity})")
+    target = overfull_target(capacity)
+    server.run(f"dustfixture emit {cell[0]} {cell[1]} {cell[2]} {target - start}", r"Dust emitted")
+    print(f"Dust before deposition at {cell}: amount={target}, capacity={capacity}", flush=True)
+    return target
 
 
 def boot_deposits_dirt_layer(root):
@@ -417,17 +775,11 @@ def boot_deposits_dirt_layer(root):
             raise RuntimeError("The mod reset the test-only server config, so its overrides were not applied: "
                                + reset[0])
         server.send("forceload add 0 0")
-        for command in (SEAL, HOLLOW):
+        for command in (SEAL, HOLLOW, *LOW_FLOOR_CELL_FILLS):
             if not server.run(command, FILLED).group(1):
                 raise RuntimeError(f"Nothing changed for: {command}")
-        start, capacity = dust_status(server)
-        if capacity <= 0:
-            raise RuntimeError(f"The sealed Dust cell has no capacity ({capacity})")
-        target = overfull_target(capacity)
-        # The producer boundary adds exactly the emitted amount to the cell.
-        server.run(f"dustfixture emit {x} {y} {z} {target - start}", r"Dust emitted")
-        before = target
-        print(f"Dust before deposition: amount={before}, capacity={capacity}", flush=True)
+        low_floor = overfill(server, LOW_FLOOR_CELL)
+        before = overfill(server, CELL)
         deadline = time.monotonic() + 90
         while not block_test(server, "dynamicterrain:layered_dirt"):
             if time.monotonic() > deadline:
@@ -446,6 +798,12 @@ def boot_deposits_dirt_layer(root):
             raise RuntimeError("More than one dirt layer was deposited")
         if dust_status(server)[0] != expected:
             raise RuntimeError("Dust changed after the single deposit")
+        px, py, pz = LOW_FLOOR_CELL
+        hung = server.run(f"fill {px} {py} {pz} {px + 3} {py + 3} {pz + 3} minecraft:air replace dynamicterrain:layered_dirt",
+                          FILLED)
+        kept = dust_status(server, LOW_FLOOR_CELL)[0]
+        if hung.group(1) or kept != low_floor:
+            raise RuntimeError(f"Dust laid {hung.group(1) or 0} layer(s) over a floor that holds none and kept {kept} of {low_floor}")
         gravel = server.run(f"fill {x} {y} {z} {x + 3} {y + 3} {z + 3} minecraft:air replace minecraft:gravel", FILLED)
         if gravel.group(1):
             raise RuntimeError(f"Dust placed {gravel.group(1)} gravel block(s)")
@@ -459,7 +817,8 @@ def boot_deposits_dirt_layer(root):
     finally:
         server.stop()
     print(f"Overfull Dust deposited exactly one floor dirt layer at {x},{y},{z}, debited "
-          f"{before - after} Dust ({before} -> {after}), and placed no gravel", flush=True)
+          f"{before - after} Dust ({before} -> {after}), and placed no gravel. An overfull cell with only partial blocks "
+          f"under its roof got none and kept its {kept} Dust", flush=True)
 
 
 def measure_item(server, crosswind):
@@ -585,11 +944,25 @@ def main():
         (mods / f"layeredslopes-{version}.jar").write_bytes(layered_blocks)
         print(f"Booting with Flowing Fluids 1.0.6 and Layered Blocks {version}", flush=True)
         boot_with_layered_blocks(root)
-        print(f"Booting again with the test-only {fixture.name} to grow real moss and cracks", flush=True)
+        print(f"Booting again with the test-only {fixture.name} to weather and settle real blocks", flush=True)
         shutil.copy2(fixture, mods / fixture.name)
-        boot_weathers_blocks(root, jar)
+        with own_world(root, weathering_pack(jar)):
+            boot_weathers_blocks(root)
+        print("Booting again to trade layers for gas and gas for layers", flush=True)
+        with own_world(root, layers_pack(jar)):
+            boot_trades_layers(root)
+        print("Booting again to generate natural glowstone", flush=True)
+        with own_world(root, natural_pack(jar)):
+            boot_keeps_natural_glowstone(root)
         print("Booting again to run one real Dust deposition", flush=True)
-        boot_deposits_dirt_layer(root)
+        with own_world(root, overfull_pack(jar)):
+            boot_deposits_dirt_layer(root)
+        print("Booting again to drop condensed water and lava", flush=True)
+        with own_world(root, drops_pack(jar)):
+            boot_lands_drops(root)
+        print("Booting again to throw real buckets", flush=True)
+        with own_world(root, drops_pack(jar)):
+            boot_throws_buckets(root)
         (mods / fixture.name).unlink()
         print(f"Booting again with the test-only {qa_fixture.name}", flush=True)
         shutil.copy2(qa_fixture, mods / qa_fixture.name)

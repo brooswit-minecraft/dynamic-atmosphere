@@ -9,6 +9,12 @@
       "scale_with_fullness": true
     },
     {
+      "material": "dynamicatmosphere:glowstone_gas",
+      "above_fullness": 0.12,
+      "adjustment": 0.25,
+      "scale_with_fullness": true
+    },
+    {
       "material": "dynamicatmosphere:cave_mist",
       "above_fullness": 0.12,
       "adjustment": 0.12,

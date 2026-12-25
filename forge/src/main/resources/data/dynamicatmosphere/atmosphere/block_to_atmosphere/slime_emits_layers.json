@@ -1,0 +1,14 @@
+{
+  "on": "ongoing",
+  "blocks": [
+    "minecraft:slime_block",
+    "#dynamicatmosphere:slime_layers"
+  ],
+  "material": "dynamicatmosphere:slime_block_gas",
+  "placement": "at_block",
+  "takes_layer": true,
+  "chance_per_check": 0.01,
+  "amount": 20,
+  "max_fullness": 0.5,
+  "check_interval_ticks": 1200
+}

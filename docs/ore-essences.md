@@ -57,6 +57,6 @@ The files are in `atmosphere/atmosphere_to_essence/`:
 | `cost_on_success` | units moved from the powder to the essence, at least 1 |
 | `min_fullness`, `chance_per_check`, `check_interval_ticks` | as in the other cell rules |
 
-Vapor, smoke, glow gas, slime, dust, obsidian powder, void gas, exhaust, zombie fog, Nether gas and Nether fog are kept by their own mechanics. A rule that names one of them as its powder is refused, and so is a color graph that names one as an essence. The previous rules then stay. No rule ships for soul mist, basalt fume, cinder haze or emberfall, because they are mist, smoke and embers, not powder.
+Vapor, smoke, glow gas, slime, dust, obsidian powder, void gas, exhaust, zombie fog, Nether gas and Nether fog are kept by their own mechanics. Glowstone Gas and Slime Block Gas, and any other material marked `paid_only`, are kept for the layers they came from. A rule that names one of these as its powder is refused, and so is a color graph that makes a built-in one an essence. The previous rules then stay. No rule ships for soul mist, basalt fume, cinder haze or emberfall, because they are mist, smoke and embers, not powder.
 
 The checks of these rules have a limit of their own, 64 per tick, next to the 128 that all older rules share. In a very busy world the powders may turn more slowly than the table says, and every older rule keeps the pace it had without them.

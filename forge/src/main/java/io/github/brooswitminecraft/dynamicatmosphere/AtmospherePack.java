@@ -16,8 +16,9 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 /** A complete, validated world datapack snapshot. File paths supply stable rule and material IDs. */
 final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack.Snapshot> {
+    /** {@code paidOnly} gas can only come from {@code takes_layer} sources, so what it buys was always given up first. */
     record Material(String id, int color, double density, int interval, String home, List<HeightBand> heights, double dailyVariation,
-                    double dissipation) {}
+                    double dissipation, boolean paidOnly) {}
     record HeightBand(double belowTemperature, int offsetBlocks) {}
 
     static List<HeightBand> heightBands(JsonObject json) {
@@ -44,9 +45,10 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
     }
 
     enum Family {
+        ATMOSPHERE_TO_ESSENCE,
         ATMOSPHERE_TO_BLOCK, BLOCK_TO_ATMOSPHERE, BLOCK_TO_CLOUD_ATMOSPHERE, ATMOSPHERE_TO_SPAWN_ENTITY,
         ATMOSPHERE_TO_EFFECT_ENTITY, LIVING_ENTITY_TO_ATMOSPHERE, ENTITY_DEATH_TO_ATMOSPHERE,
-        WORLD_EVENT_TO_ATMOSPHERE, ATMOSPHERE_TO_ESSENCE
+        WORLD_EVENT_TO_ATMOSPHERE
     }
     record Rule(ResourceLocation id, Family family, String material, String trigger, ResourceLocation target,
                 ResourceLocation match, int interval, int duration, int amplifier, int amount, int cost,
@@ -125,7 +127,7 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
                         decimal(json,"optical_density",1,0.001,128),
                         optionalInterval(json, "propagation_interval_ticks"), home, heightBands(json),
                         decimal(json,"daily_temperature_variation",0.25,0,Double.MAX_VALUE),
-                        dissipation(id.toString(), json)));
+                        dissipation(id.toString(), json), GsonHelper.getAsBoolean(json,"paid_only",false)));
                 } else if (path[1].equals("color_graph")) {
                     if (!id.equals(DYES)) throw new IllegalArgumentException("The only color graph is " + DYES);
                     colors = ColorGraph.parse(json);
@@ -144,7 +146,8 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
                     }
                 } else {
                     Family family = Family.valueOf(path[1].toUpperCase(Locale.ROOT));
-                    if (GsonHelper.getAsBoolean(json, "enabled", true)) rules.add(parseRule(id, family, json));
+                    if (GsonHelper.getAsBoolean(json, "enabled", true) && !lacksOptionalBlock(family, json))
+                        rules.add(parseRule(id, family, json));
                 }
             } catch (Exception ex) { throw new IllegalArgumentException("Invalid atmospheric definition " + file, ex); }
         }
@@ -161,13 +164,29 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             throw new IllegalArgumentException("Recurring source references missing material " + rule.material());
         for (var color : colors.colors()) if (!materials.containsKey(colors.essence(color)))
             throw new IllegalArgumentException(color + " references missing material " + colors.essence(color));
-        for (var rule : rules) if (rule.family() == Family.ATMOSPHERE_TO_ESSENCE)
+        for (var rule : rules) if (rule.family() == Family.ATMOSPHERE_TO_ESSENCE) {
             PowderToEssence.check(rule.material(), rule.target().toString(), rule.cost(), colors);
+            // What a layer paid for has to stay able to become that layer again, and essence is given off for free.
+            for (var id : List.of(rule.material(), rule.target().toString())) if (materials.get(id).paidOnly())
+                throw new IllegalArgumentException(rule.id() + " uses " + id + ", which is paid_only");
+        }
         spawns.forEach((id, rule) -> {
             for (var m : rule.modifiers()) if (!materials.containsKey(m.material()))
                 throw new IllegalArgumentException(id + " references missing material " + m.material());
         });
+        for (var rule : rules) if (GIVES_GAS.contains(rule.family())) refuseFree(materials, rule.material(), rule.id().toString());
+        for (var rule : worldgen) refuseFree(materials, rule.material(), "A worldgen rule");
+        for (var cloud : clouds) refuseFree(materials, cloud.material(), cloud.id().toString());
+        for (var rule : recurring) if (!rule.takesLayer()) refuseFree(materials, rule.material(), "An ongoing source");
         return new Snapshot(Collections.unmodifiableMap(materials), List.copyOf(rules), Map.copyOf(spawns), List.copyOf(worldgen), List.copyOf(recurring), List.copyOf(clouds), colors);
+    }
+
+    private static final Set<Family> GIVES_GAS = EnumSet.of(Family.BLOCK_TO_ATMOSPHERE, Family.BLOCK_TO_CLOUD_ATMOSPHERE,
+        Family.LIVING_ENTITY_TO_ATMOSPHERE, Family.ENTITY_DEATH_TO_ATMOSPHERE, Family.WORLD_EVENT_TO_ATMOSPHERE);
+
+    private static void refuseFree(Map<String, Material> materials, String material, String source) {
+        if (materials.get(material).paidOnly())
+            throw new IllegalArgumentException(source + " gives " + material + " for free, but that material is paid_only");
     }
 
     private static Rule parseRule(ResourceLocation id, Family family, JsonObject json) {
@@ -200,9 +219,9 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             ? ResourceLocation.parse(GsonHelper.getAsString(json,"replace","minecraft:air")) : null;
         if (target != null) {
             boolean known = switch(field) {
+                case "essence" -> true; // Checked against the color graph once every file is read.
                 case "block" -> BuiltInRegistries.BLOCK.containsKey(target) || DynamicAtmosphereRegistry.declaresBlock(target);
                 case "entity" -> BuiltInRegistries.ENTITY_TYPE.containsKey(target);
-                case "essence" -> true; // Checked against the color graph once every file is read.
                 default -> BuiltInRegistries.MOB_EFFECT.containsKey(target);
             };
             if (!known) throw new IllegalArgumentException("Unknown " + field + " " + target);
@@ -237,6 +256,18 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             family == Family.ENTITY_DEATH_TO_ATMOSPHERE ? DeathSource.parse(json) : null,
             family == Family.WORLD_EVENT_TO_ATMOSPHERE ? WorldEventSource.parse(json, trigger) : null,
             family == Family.BLOCK_TO_CLOUD_ATMOSPHERE ? ResourceLocation.parse(GsonHelper.getAsString(json,"cloud_layer")) : null);
+    }
+
+    /** A block rule marked {@code "required": false} is skipped while its input or output block is missing. */
+    private static boolean lacksOptionalBlock(Family family, JsonObject json) {
+        if (!json.has("required")) return false;
+        if (family != Family.ATMOSPHERE_TO_BLOCK) throw new IllegalArgumentException("required belongs to atmosphere_to_block rules");
+        if (GsonHelper.getAsBoolean(json, "required")) return false;
+        for (var key : List.of("block", "replace")) {
+            var id = ResourceLocation.parse(GsonHelper.getAsString(json, key, "minecraft:air"));
+            if (!BuiltInRegistries.BLOCK.containsKey(id) && !DynamicAtmosphereRegistry.declaresBlock(id)) return true;
+        }
+        return false;
     }
 
     static int integer(JsonObject json,String key,int fallback,int min,int max) {

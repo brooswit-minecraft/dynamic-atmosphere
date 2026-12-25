@@ -11,9 +11,10 @@ import java.util.function.IntFunction;
  * Where one overfull-Dust deposition puts its single Layered Blocks dirt layer, kept free of
  * world access so every case can be tested without a running server.
  *
- * <p>Anchoring and stacking come from Layered Blocks itself: {@link LayeredSupport#resolve} picks a
- * floor anchor when the cell below supports the layer, a ceiling anchor when only the cell above
- * does, and nothing when neither does; {@link LayerMath#canAddLayer}/{@link LayerMath#addLayer}
+ * <p>Anchoring and stacking come from Layered Blocks itself: {@link LayeredSupport#resolve} decides
+ * where a layer stays. It rests on any block below, even a plant, and hangs only over air. A
+ * deposition also needs a full dry face on that side, so a layer it pays for never turns over or
+ * falls at the next block update; {@link LayerMath#canAddLayer}/{@link LayerMath#addLayer}
  * decide whether an existing dirt layer can take one more. A full stack is never added to and
  * never spills into a neighbouring cell. Anything that is not air or an existing dirt layer is left
  * untouched.
@@ -24,19 +25,19 @@ final class DirtLayerDeposition {
 
     /**
      * What a deposition can see at one position. {@code anchor} and {@code layers} describe an
-     * existing dirt layer; the support flags describe an empty position's neighbours.
+     * existing dirt layer; {@code held} is the side the neighbours can hold a layer on, or null.
      */
-    record Spot(Occupant occupant, Anchor anchor, int layers, boolean supportedBelow, boolean supportedAbove) {
-        static Spot air(boolean supportedBelow, boolean supportedAbove) {
-            return new Spot(Occupant.AIR, null, 0, supportedBelow, supportedAbove);
+    record Spot(Occupant occupant, Anchor anchor, int layers, Anchor held) {
+        static Spot air(Anchor held) {
+            return new Spot(Occupant.AIR, null, 0, held);
         }
 
-        static Spot dirtLayer(Anchor anchor, int layers) {
-            return new Spot(Occupant.DIRT_LAYER, anchor, layers, false, false);
+        static Spot dirtLayer(Anchor anchor, int layers, Anchor held) {
+            return new Spot(Occupant.DIRT_LAYER, anchor, layers, held);
         }
 
         static Spot other() {
-            return new Spot(Occupant.OTHER, null, 0, false, false);
+            return new Spot(Occupant.OTHER, null, 0, null);
         }
     }
 
@@ -48,15 +49,17 @@ final class DirtLayerDeposition {
 
     /** One new layer at a supported empty position, or one more layer on a matching dirt stack. */
     static Optional<Placement> placementAt(Spot spot) {
+        return placementAt(spot, LayerMath.MAX_LAYERS);
+    }
+
+    /** As above, but never builds a stack higher than {@code maxLayers}. */
+    static Optional<Placement> placementAt(Spot spot, int maxLayers) {
+        if (spot.held() == null) return Optional.empty();
         return switch (spot.occupant()) {
-            case DIRT_LAYER -> LayerMath.canAddLayer(spot.layers())
+            case DIRT_LAYER -> spot.anchor() == spot.held() && LayerMath.canAddLayer(spot.layers()) && spot.layers() < maxLayers
                 ? Optional.of(new Placement(spot.anchor(), LayerMath.addLayer(spot.layers()), true))
                 : Optional.empty();
-            case AIR -> switch (LayeredSupport.resolve(spot.supportedBelow(), spot.supportedAbove())) {
-                case ORDINARY -> Optional.of(new Placement(Anchor.FLOOR, LayerMath.MIN_LAYERS, false));
-                case LAYER_UPWARD -> Optional.of(new Placement(Anchor.CEILING, LayerMath.MIN_LAYERS, false));
-                case FALL -> Optional.empty();
-            };
+            case AIR -> Optional.of(new Placement(spot.held(), LayerMath.MIN_LAYERS, false));
             case OTHER -> Optional.empty();
         };
     }
@@ -74,12 +77,15 @@ final class DirtLayerDeposition {
     }
 
     /**
-     * Whether a neighbour holds a new layer up. Layered Blocks' own gravity rule treats any non-air
-     * neighbour as support; a deposition additionally never rests a layer on, or hangs one from, a
-     * fluid or waterlogged block.
+     * The only side a layer can stay on here, or null. {@code firmBelow} and {@code firmAbove} mean a
+     * full face with no fluid in it; {@code firmAbove} is asked for only over air.
      */
-    static boolean supports(boolean neighbourIsAir, boolean neighbourHoldsFluid) {
-        return !neighbourIsAir && !neighbourHoldsFluid;
+    static Anchor held(boolean airBelow, boolean firmBelow, BooleanSupplier firmAbove) {
+        return switch (LayeredSupport.resolve(!airBelow, airBelow && firmAbove.getAsBoolean())) {
+            case ORDINARY -> firmBelow ? Anchor.FLOOR : null;
+            case LAYER_UPWARD -> Anchor.CEILING;
+            case FALL -> null;
+        };
     }
 
     /**
