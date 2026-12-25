@@ -8,7 +8,7 @@ and its required mods, then:
    That boot also confirms the shipped jar has none of the test commands, and that its supported
    operator commands still answer.
 2. Adds the test-only Dust fixture mod and a test datapack that only makes the shipped vapor_moss,
-   smoke_cracks and Dust rules check once a second and always succeed (other rules that would use up
+   smoke_cracks and Dust rules check every two seconds and always succeed (other rules that would use up
    Vapor, Smoke or Dust are off). The real rule pass must then convert every pair, each Layered
    Blocks layer at all 16 heights on the floor and under the ceiling, keep its other properties and
    use up exactly the rule's cost. Dry grass must end as coarse dirt for two costs, and grass, dirt
@@ -17,7 +17,7 @@ and its required mods, then:
    Cells with no material, too little of it, no open face, an already converted block, a full stack,
    a plant, a partial block or water as the only support, or a block that refuses the change must
    stay as they are, all 64 blocks of them, and keep all their material and vapor.
-   Restarts and requires the same blocks and amounts again.
+   Restarts and requires the same blocks and amounts again. This runs in a world of its own.
 3. Turns on a test-only server config (deposit chance 1, no Dust dissipation, short simulation
    and gameplay intervals), boots again, makes one sealed
    Dust cell overfull through the public Dust producer boundary, and lets the real simulation
@@ -154,7 +154,7 @@ def weathering_pack(jar):
     materials = ("dynamicatmosphere:vapor", "dynamicatmosphere:smoke", "dynamicatmosphere:dust")
     for name, family, rule, content in shipped_rules(jar):
         if family == "atmosphere_to_block" and rule in WEATHERING_RULES:
-            files[name] = {**content, "chance_per_check": 1, "check_interval_ticks": 20}
+            files[name] = {**content, "chance_per_check": 1, "check_interval_ticks": 40}
         elif family.endswith("_to_atmosphere") or (
                 family.startswith("atmosphere_to_") and content.get("material") in materials):
             files[name] = {"enabled": False}
@@ -398,7 +398,11 @@ def require_weathered(counts, least_attempts):
 def boot_weathers_blocks(root, jar):
     """Real conversions by the shipped rules with Layered Blocks installed, then the same world again."""
     override_server_config(root, WEATHERING_CONFIG)
-    pack = install_pack(root, weathering_pack(jar))
+    # A world of its own, made with the test datapack in place: the natural Dust of the other one would
+    # queue thousands of checks in front of the cells.
+    world, other = root / "world", root / "other-world"
+    world.rename(other)
+    install_pack(root, weathering_pack(jar))
     for restarted in (False, True):
         server = Server(root)
         try:
@@ -413,12 +417,9 @@ def boot_weathers_blocks(root, jar):
             else:
                 # The first look after loading: nothing may be lost, converted twice or paid for again.
                 require_weathered(weathering_counts(server), 0)
-            time.sleep(12)  # about twelve more checks of every cell
+            time.sleep(15)  # about seven more checks of every cell
             counts = weathering_counts(server)
             require_weathered(counts, WEATHERING_REFUSED * 5)
-            if restarted:
-                weathering(server, "clear")
-                server.run("forceload remove all", r"[Uu]nmarked|[Nn]o force")
             server.shutdown()
         except queue.Empty:
             raise RuntimeError("Timed out during the weathering check") from None
@@ -427,7 +428,8 @@ def boot_weathers_blocks(root, jar):
         print(f"Weathering {'after a restart' if restarted else 'conversions'}: {counts[0]} blocks converted and "
               f"{counts[1]} dirt layers laid for exactly their cost, {counts[2]} controls and {counts[3]} refused "
               f"blocks kept all their material ({counts[4]} changes refused)", flush=True)
-    shutil.rmtree(pack)
+    shutil.rmtree(world)
+    other.rename(world)
 
 
 def dust_status(server, cell=CELL):

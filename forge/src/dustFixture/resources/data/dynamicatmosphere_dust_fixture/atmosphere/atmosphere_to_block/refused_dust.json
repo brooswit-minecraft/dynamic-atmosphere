@@ -5,6 +5,6 @@
   "min_fullness": 0.5,
   "chance_per_check": 1,
   "cost_on_success": 41,
-  "check_interval_ticks": 20,
+  "check_interval_ticks": 40,
   "exposed_to": "air"
 }

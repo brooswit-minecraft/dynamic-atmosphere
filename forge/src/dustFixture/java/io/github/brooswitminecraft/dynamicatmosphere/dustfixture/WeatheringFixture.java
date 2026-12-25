@@ -321,13 +321,6 @@ final class WeatheringFixture {
         return new Report(converted, settled, unchanged, refused, RefusingBlock.refusals, problems);
     }
 
-    /** Takes the fixture's own block out of the world again, before the fixture mod is removed. */
-    static void clear(ServerLevel level, List<Cell> cells) {
-        RefusingBlock.removable = true;
-        for (var cell : cells) if (cell.kind() == Kind.REFUSED) level.setBlock(cell.pos(), BEDROCK, QUIET);
-        RefusingBlock.removable = false;
-    }
-
     private static int[] amountAndCapacity(ServerLevel level, BlockPos pos, String material) {
         Object cell = call("packCell", level, pos, material);
         try {
