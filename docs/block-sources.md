@@ -59,7 +59,7 @@ A block replacement evaluates the removed block and the placed block independent
 | Nether | twisting vines | removed | twisting_spores | 50% | 7 |
 | Nether | warped fungus | placed | warped_spores | 35% | 8 |
 | Nether | crimson fungus | placed | crimson_spores | 35% | 8 |
-| Nether | shroomlight, glowstone | removed | glow_gas | 75% | 22 |
+| Nether | shroomlight | removed | glow_gas | 75% | 11 |
 | Nether | magma block | removed | emberfall | 38% | 18 |
 | Nether | nether quartz ore, nether gold ore | removed | brimstone | 32% | 14 |
 | Nether | soul sand | removed | soul_mist | 45% | 14 |
@@ -75,11 +75,38 @@ Edit or override the JSON files in `atmosphere/block_to_atmosphere/`, then use `
 * `on: "ongoing"` checks all matching blocks in a bounded pass. `block` or `blocks` accepts block IDs and `#` block tags. `state` filters property values, including lists of eligible values. `amount_property` multiplies emission by an integer block property, such as the number of candles.
 * `on: "create_rotation"` checks rotating kinetic block entities matching the selector. A stopped or overstressed part emits nothing. `min_abs_rpm` accepts either direction of rotation. Each point in `stress_curve` gives the expected units per successful check at a fraction of Create's network capacity. Points must run from load 0 to 1 in increasing order. Intermediate loads interpolate linearly; fractional units round probabilistically. Networks without positive capacity use the zero-load value.
 * `on: "ongoing"` also accepts three ambient filters, checked only after the chance roll passes. `biome` takes a `#` biome tag and requires the source block to stand in that biome; a section whose biome palette cannot hold the tag is not scanned for that rule at all. `exposed_above: true` requires air directly above the source block, so only the open face of a floor emits. `max_fullness` (0 to 1) clamps each emission to the headroom left under that fraction of the destination cell's capacity for the rule's own material, so the source alone never fills a cell past it. That keeps ambient sources below thresholds that convert blocks, apply effects or spawn mobs.
+* `takes_layer: true` makes an `ongoing` source pay with itself: each success takes one layer off the block and puts exactly `amount` units into the air. It is the only kind of source that may give a material marked `paid_only`. The selector names layered blocks, or full blocks that have a layered form, from any mod. Nothing is taken unless the whole amount fits under `max_fullness`, and the layer goes back if the air refuses the gas.
 * `once_per_plant: true` counts a two-block plant once, by its lower half. Without it both halves match, and `state` can pick one.
 * Both support `material`, `placement` (`above` or `at_block`), `chance_per_check`, and `check_interval_ticks`. Omitting the interval uses the server's producer interval. The shipped interval is 300 ticks.
 * The recurring furnace, fire, campfire, lava, torch, lantern, candle, candle cake and blaze burner amounts come from their datapack files. Separate event-driven emissions such as fire ignition and lava removal retain their existing settings.
 
-Flowers give off essence through `ongoing` rules too: see [flower essences](flower-essences.md). `ongoing` rules never match the upper half of a two-block plant, so a tall flower counts once.
+Flowers give off essence through `ongoing` rules too, with `once_per_plant`, so a tall flower counts once: see [flower essences](flower-essences.md).
+
+### Glowstone and Slime
+
+Glowstone and slime slowly turn into gas, one layer at a time. `glowstone_emits_layers.json` gives 64 Glowstone Gas (`glowstone_gas`) per layer and `slime_emits_layers.json` 20 Slime Block Gas (`slime_block_gas`) per layer. A full block becomes 15 layers, and the last layer leaves air. Each block has a 1% chance a minute, and only while its cell is less than half full of that gas, so a closed room fills to half and then stops. A full block also needs open air beside it, so buried ones never empty from the inside, and one hanging free, with air above and below, stays whole, because its layers would have nothing to hold on to. Blocks at the very edge of loaded land wait until the land beside them is loaded.
+
+Thick gas [settles back as layers](atmosphere-to-block.md#glowstone-and-slime-settling) at the same price. Player builds are included. To keep them unchanged, override the two files with `{"enabled":false}`.
+
+New worlds follow the same rule: glowstone that the Nether generates gets no free gas with it.
+
+Both gases look like Glow Gas and Slime and affect creatures the same way, but are kept apart from them. Their files say `"paid_only": true`: a datapack in which any other source gives them is refused when it loads. So every layer that settles was a layer before. Glow Gas and Slime still come from nature as before, keep their look, spawns and effects, and never settle, however thick they are or whatever they mix with. Gas saved in a world from before this change counts as free too:
+
+| Gas | Source | Units | Chance |
+|---|---|---:|---:|
+| Glow Gas | a generated shroomlight, once | 28 | 28% |
+| Glow Gas | a shroomlight in a Nether biome, while its cell is under 30% full | 2 | 5% every 300 ticks |
+| Glow Gas | a broken shroomlight | 11 | 75% |
+| Glow Gas | a generated sea lantern in water, in the Overworld, once | 18 | 8% |
+| Glow Gas | a swimming glow squid | 2 | 35% every 180 ticks |
+| Glow Gas | a glow squid that dies in water | 13 | 90% |
+| Glow Gas | a charged creeper | 2 | 45% every 140 ticks |
+| Glow Gas | lightning at a lightning rod | 16 | always, once per 40 ticks |
+| Slime | a moving slime | 2 | 40% every 80 ticks |
+| Slime | a slime that dies | 6 | 75% |
+| Slime | the underground of slime chunks (`slime.undergroundEmission`) | 33 | 1 in `slime.undergroundChanceDenominator` per check |
+
+There is one deliberate way from free gas to a block: thick, warm Slime still rains slimeballs, as it did before, and nine of them craft into a slime block, like those a slime drops. Set `slimePrecipitation.rainChance` to `0` to turn that off.
 
 ### Ambient Nether sources
 
@@ -106,6 +133,6 @@ Natural Nether ground and organic blocks emit a gentle, color-matched atmosphere
 
 Layered Block Generation replaces natural Nether floors with Layered Blocks variants. The three `nether_layered_*` rules cover those, each through its own block tag (`dynamicatmosphere:layered_nether_soul_floor`, `layered_nether_ashen_floor`, `layered_nether_magma_floor`). Each tag lists the exact `dynamicterrain:layered_*` ids as optional entries, so the pack loads without Layered Blocks installed. The rules match only `anchor=floor` layers and otherwise copy the full-block rule's material, Nether biome gate, exposure, chance and cap. Layered basalt and layered smooth basalt stay inert like their full blocks.
 
-Netherrack keeps its existing `nether_gas` volume sampling, glowstone its built-in glow gas, and lava and fire their recurring smoke. Basalt, polished basalt and smooth basalt have no ambient rule. `twisting_spores` is a vivid green that rests near the floor of the dimension, so it hangs low in both the Nether and the Nether Depths layer.
+Netherrack keeps its existing `nether_gas` volume sampling, glowstone [gives off its own layers](#glowstone-and-slime), and lava and fire their recurring smoke. Basalt, polished basalt and smooth basalt have no ambient rule. `twisting_spores` is a vivid green that rests near the floor of the dimension, so it hangs low in both the Nether and the Nether Depths layer.
 
 [Wooden kinetics rule](../forge/src/main/resources/data/dynamicatmosphere/atmosphere/block_to_atmosphere/wooden_kinetic_dust.json) · [Furnace rule](../forge/src/main/resources/data/dynamicatmosphere/atmosphere/block_to_atmosphere/ongoing_furnaces.json)

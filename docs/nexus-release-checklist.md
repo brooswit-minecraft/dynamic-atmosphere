@@ -11,7 +11,8 @@ AI rules apply in full from January 2, 2027.
 ## Before the first page
 
 - [ ] The release exists on GitHub and is the one to list.
-- [x] Layered Blocks 0.7.0 or newer is on Nexus, as this mod needs: [mod 1624](https://www.nexusmods.com/minecraft/mods/1624) has 0.8.0.
+- [ ] Layered Blocks 0.12.0 or newer is on Nexus, as this mod needs. [Mod 1624](https://www.nexusmods.com/minecraft/mods/1624)
+      had 0.8.0 when last read, so its newer file has to be uploaded there first.
 - [ ] The account's owner has read Nexus's terms and [file submission guidelines][rules].
 - [ ] Every claim in the description is true of this version. Nexus prohibits misleading descriptions.
 
@@ -32,7 +33,7 @@ the points below.
 
 - [ ] Game: Minecraft. Name: Dynamic Atmosphere. Version: the same as on GitHub.
 - [ ] Say "Minecraft 1.21.1, NeoForge 21.1 or newer, on the server and every client" near the top.
-- [ ] Required mods: Layered Blocks 0.7.0 or newer, and Flowing Fluids 1.0.6 or newer for NeoForge 1.21.1. List
+- [ ] Required mods: Layered Blocks 0.12.0 or newer, and Flowing Fluids 1.0.6 or newer for NeoForge 1.21.1. List
       both as requirements, each linked to its own official page: Layered Blocks as Nexus mod 1624, Flowing
       Fluids as an off-site requirement. Don't upload either jar here.
 - [ ] Near the top, say that the mod can damage builds and change terrain, that this is on by default, and that

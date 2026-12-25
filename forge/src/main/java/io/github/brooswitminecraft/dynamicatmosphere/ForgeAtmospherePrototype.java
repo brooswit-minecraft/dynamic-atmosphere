@@ -21,7 +21,6 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
@@ -215,8 +214,6 @@ final class ForgeAtmospherePrototype {
      * schedule drops a stale candidate (see {@link #clearScanCursors}).
      */
     private final Map<ChunkKey, PortalChunkScanner.Progress> portalScanProgress = new HashMap<>();
-    /** MINECRAFT-435: same resumable-across-ticks shape as {@link #portalScanProgress}, for glowstone. */
-    private final Map<ChunkKey, Integer> glowstoneScanCursor = new HashMap<>();
     private final NetherLavaRain.Budget<ResourceKey<Level>> lavaRainBudget = new NetherLavaRain.Budget<>();
     /** MINECRAFT-435: same resumable-across-ticks shape as {@link #portalScanProgress}, for fire/smoke. */
 
@@ -434,6 +431,18 @@ final class ForgeAtmospherePrototype {
         };
     }
 
+    /** Adds what the cell can still store of {@code amount} and returns exactly that much; 0 when it takes none. */
+    int returnPack(ServerLevel level, BlockPos pos, String material, int amount) {
+        if (!level.hasChunkAt(pos)) return 0;
+        int accepted = storable(packCell(level, pos, material).amount(), amount);
+        return accepted > 0 && emitPack(level, pos, material, accepted) ? accepted : 0;
+    }
+
+    /** How much of {@code amount} a cell holding {@code currentAmount} can store. */
+    static int storable(int currentAmount, int amount) {
+        return Math.max(0, Math.min(amount, AtmosphereGrid.MAX_STORED_AMOUNT - currentAmount));
+    }
+
     boolean evaporate(ServerLevel level, BlockPos pos, BlockPos destination, AtmospherePack.Rule rule, long dayTime) {
         var exchange = rule.exchange();
         boolean waterToVapor = rule.material().equals("dynamicatmosphere:vapor") && rule.target().toString().equals("minecraft:water");
@@ -474,6 +483,31 @@ final class ForgeAtmospherePrototype {
         return false;
     }
 
+    /**
+     * One layer of the block at {@code pos} for exactly {@code amount} units: both happen, or neither. Not at the
+     * edge of loaded land, where telling the neighbours of the change would load the next chunk.
+     */
+    boolean emitLayer(ServerLevel level, BlockPos pos, BlockState state, BlockPos destination, String material, int amount) {
+        if (!level.hasChunksAt(pos.offset(-1,-1,-1),pos.offset(1,1,1))) return false;
+        if (!hasExactHeadroom(packCell(level,destination,material).amount(),amount) || !LayerExchange.canTake(level,pos,state)) return false;
+        // The gas first, as in evaporate: neighbours that react to the layer already find it paid out.
+        if (!emitPack(level,destination,material,amount)) return false;
+        if (LayerExchange.take(level,pos,state)) return true;
+        takeBack(level,destination,material,amount);
+        return false;
+    }
+
+    private void takeBack(ServerLevel level, BlockPos pos, String material, int amount) {
+        var key = switch (material) {
+            case "dynamicatmosphere:vapor" -> cellKey(level,pos);
+            case "dynamicatmosphere:smoke" -> smokeCellKey(level,pos);
+            default -> materialCellKey(level,AtmosphereMaterial.fromId(material),pos);
+        };
+        var target = packGrid(material);
+        var current = target.get(key);
+        if (current != null) target.set(key,Math.max(0,current.amount()-amount),serverTicks,packCapacity(level,key,material,target));
+    }
+
     private AtmosphereGrid<ResourceKey<Level>> packGrid(String id) {
         return switch (id) {
             case "dynamicatmosphere:vapor" -> grid;
@@ -506,7 +540,7 @@ final class ForgeAtmospherePrototype {
         if (cost>0) target.set(key,cell.amount()-cost,serverTicks,capacity);
         boolean waterExchange = rule.exchange()!=null && target==grid && rule.target().toString().equals("minecraft:water");
         if (waterExchange) condensationChecks++;
-        if (AtmosphereRuleRunner.perform(level,origin,rule)) {
+        if (AtmosphereRuleRunner.perform(level,origin,rule,cost)) {
             if (waterExchange) {
                 waterBlocksCreated++;
                 materialCondensed += cost;
@@ -541,7 +575,6 @@ final class ForgeAtmospherePrototype {
         });
 
         registerMaterialProducer(AtmosphereMaterial.NETHER_GAS, this::sampleNetherGasPortalTransfer);
-        registerMaterialProducer(AtmosphereMaterial.GLOW_GAS, this::sampleGlowGasChunk);
         registerMaterialProducer(AtmosphereMaterial.NETHER_FOG, (level, chunk) -> {
             sampleNetherFogChunk(level, chunk);
             return true;
@@ -874,6 +907,7 @@ final class ForgeAtmospherePrototype {
         condensationChecks = 0;
         waterBlocksCreated = 0;
         materialCondensed = 0;
+        FallingCondensation.resetCounters();
         waterRemovalEmissions = 0;
         blockedOverflow = 0;
         sourcesProcessed = 0;
@@ -904,7 +938,6 @@ final class ForgeAtmospherePrototype {
         packRules.clearGeneration(false);
         portalScanCache.clear();
         portalScanProgress.clear();
-        glowstoneScanCursor.clear();
         lavaRainBudget.clear();
 
         obsidianPortalEmissionQueue.clear();
@@ -1080,6 +1113,7 @@ final class ForgeAtmospherePrototype {
                 + ", condensationChecks=" + condensationChecks
                 + ", waterBlocksCreated=" + waterBlocksCreated
                 + ", materialCondensed=" + materialCondensed
+                + ", " + FallingCondensation.status()
                 + ", waterRemovalEmissions=" + waterRemovalEmissions
                 + ", blockedOverflow=" + blockedOverflow
                 + ", sourcesProcessed=" + sourcesProcessed
@@ -1185,7 +1219,6 @@ final class ForgeAtmospherePrototype {
      * becomes a candidate again, silently skipping sections that were never actually scanned.
      */
     private void clearScanCursors(ChunkKey key) {
-        glowstoneScanCursor.remove(key);
         recurringPasses.forEach(p -> p.cursors.remove(key));
         portalScanProgress.remove(key);
         obsidianPortalEmissionQueue.remove(key);
@@ -1325,30 +1358,6 @@ final class ForgeAtmospherePrototype {
     }
 
     /**
-     * MINECRAFT-1 (B2) / MINECRAFT-435: palette-gates loaded sections; only sections actually
-     * containing glowstone pay the scan, and at most {@link
-     * DynamicAtmosphereServerConfig.RuntimeTuning#maxScanSectionsPerCall} of those are walked per
-     * call -- a chunk with more matching sections than that resumes on a later call instead of
-     * scanning them all synchronously. Emits a fixed amount per glowstone block found.
-     */
-    private boolean sampleGlowGasChunk(ServerLevel level, LevelChunk chunk) {
-        int amount = DynamicAtmosphereServerConfig.snapshot().glowGas().glowstoneEmission();
-        ChunkKey key = chunkKey(level, chunk);
-        int fromSection = glowstoneScanCursor.getOrDefault(key, 0);
-        var source = LevelChunkSectionSource.of(chunk, state -> state.is(Blocks.GLOWSTONE));
-        var result = BoundedChunkScanner.scan(source, fromSection, tuning().runtime().maxScanSectionsPerCall(),
-            state -> state.is(Blocks.GLOWSTONE),
-            (sectionIndex, blockIndex, state) -> emitMaterial(level, AtmosphereMaterial.GLOW_GAS,
-                LevelChunkSectionSource.positionOf(chunk, sectionIndex, blockIndex), amount));
-        if (result.exhausted()) {
-            glowstoneScanCursor.remove(key);
-            return true;
-        }
-        glowstoneScanCursor.put(key, result.nextSection());
-        return false;
-    }
-
-    /**
      * MINECRAFT-1 (B3): ultraWarm dimensions only. Palette-gates loaded sections; only a chunk
      * with a section that actually contains lava pays a single bounded random sample. Harvests
      * at most one lava source block per pass into Nether Fog, equal to one full block's capacity
@@ -1463,7 +1472,11 @@ final class ForgeAtmospherePrototype {
                 }
             }
         }
-        if (chosen == null || !level.setBlockAndUpdate(chosen, Blocks.LAVA.defaultBlockState())) return false;
+        if (chosen == null) return false;
+        boolean falls = tuning().fallingLiquid().enabled() && !FluidExchange.holds(level, chosen.below());
+        if (falls ? !FallingCondensation.spawn(level, chosen, (net.minecraft.world.level.block.LiquidBlock) Blocks.LAVA,
+                new LiquidLoad(LiquidLoad.MAX_UNITS, cost), AtmosphereMaterial.NETHER_FOG.key(), NetherLavaRain.SOURCE_RULE)
+            : !level.setBlockAndUpdate(chosen, Blocks.LAVA.defaultBlockState())) return false;
         materialGrid.set(key, cell.amount() - cost, serverTicks, capacityAt.applyAsInt(key));
         return true;
     }
@@ -1549,14 +1562,35 @@ final class ForgeAtmospherePrototype {
                     ? NetherLavaRain.Column.FLOOR : NetherLavaRain.Column.BLOCKED;
             }, y -> level.getBiome(probe.set(x, y, z)).is(net.minecraft.tags.BiomeTags.IS_NETHER));
         if (landing == NetherLavaRain.NO_LANDING) return false;
+        boolean deposits = level.random.nextDouble() < config.lavaDepositChance()
+            && mayDepositLava(level, new BlockPos(x, landing, z))
+            && lavaRainBudget.tryTake(level.dimension(), serverTicks, config.maxLavaDepositsPerMinute());
         materialGrid.set(key, cell.amount() - config.lavaRainCost(), serverTicks, capacity);
+        if (deposits && !depositLavaDrop(level, new BlockPos(x, landing, z), origin.getY(), config)) {
+            // Nothing formed (no room for a drop, or the block was refused): the fog and the deposit's
+            // turn go back whole, and a later shower tries again. Only a visual shower spends fog for nothing.
+            materialGrid.emit(key, config.lavaRainCost(), serverTicks, capacity);
+            lavaRainBudget.giveBack(level.dimension());
+            return false;
+        }
         level.sendParticles(ParticleTypes.FALLING_LAVA, x + 0.5, origin.getY() + 0.2, z + 0.5, 3, 0.3, 0.1, 0.3, 0);
         // True only when a block changed, so the caller refreshes its cached capacities.
-        return level.random.nextDouble() < config.lavaDepositChance()
-            && depositLavaDrop(level, new BlockPos(x, landing, z), config);
+        return deposits && !tuning().fallingLiquid().enabled();
     }
 
-    private boolean depositLavaDrop(ServerLevel level, BlockPos landing, DynamicAtmosphereServerConfig.NetherFog config) {
+    /** Sends the deposit down, or places it at once while falling drops are off. False when nothing formed. */
+    private boolean depositLavaDrop(ServerLevel level, BlockPos landing, int startY, DynamicAtmosphereServerConfig.NetherFog config) {
+        if (tuning().fallingLiquid().enabled()) {
+            // No block changes yet: the drop places its lava when it lands, or hands the fog back.
+            return FallingCondensation.spawn(level, landing.atY(startY), (net.minecraft.world.level.block.LiquidBlock) Blocks.LAVA,
+                new LiquidLoad(NetherLavaRain.DROP_AMOUNT, config.lavaRainCost()), AtmosphereMaterial.NETHER_FOG.key(), NetherLavaRain.DROP_RULE);
+        }
+        return level.setBlockAndUpdate(landing, net.minecraft.world.level.material.Fluids.FLOWING_LAVA
+            .getFlowing(NetherLavaRain.DROP_AMOUNT, false).createLegacyBlock());
+    }
+
+    /** The whole landing policy of a lava deposit, asked when a shower starts and again where its drop lands. */
+    boolean mayDepositLava(ServerLevel level, BlockPos landing) {
         // Vanilla placement notifies neighbors; defer at unloaded edges, as the legacy cycle does.
         for (int dx = -16; dx <= 16; dx += 16) {
             for (int dz = -16; dz <= 16; dz += 16) {
@@ -1564,11 +1598,9 @@ final class ForgeAtmospherePrototype {
             }
         }
         boolean air = level.getBlockState(landing).isAir();
-        if (!NetherLavaRain.mayDeposit(air, air && lavaDepositContained(level, landing),
-            air ? lavaWithinSpacing(level, landing) : 0)) return false;
-        if (!lavaRainBudget.tryTake(level.dimension(), serverTicks, config.maxLavaDepositsPerMinute())) return false;
-        return level.setBlockAndUpdate(landing, net.minecraft.world.level.material.Fluids.FLOWING_LAVA
-            .getFlowing(NetherLavaRain.DROP_AMOUNT, false).createLegacyBlock());
+        return (level.dimensionType().ultraWarm() || level.getBiome(landing).is(net.minecraft.tags.BiomeTags.IS_NETHER))
+            && NetherLavaRain.mayDeposit(air, air && lavaDepositContained(level, landing),
+                air ? lavaWithinSpacing(level, landing) : 0);
     }
 
     /**
@@ -2038,11 +2070,10 @@ final class ForgeAtmospherePrototype {
     }
 
     /**
-     * Slime Fog's precipitation (spec section 44): rain mode occasionally drops a
-     * slimeball, snow mode occasionally places a slime block, selected by biome
-     * temperature exactly like vanilla rain/snow. Independent of (and does not touch)
-     * {@link SlimeGameplay#onDissipation}, which is MINECRAFT-18's dissipation-triggered
-     * additive spawn and stays exactly as it is.
+     * Slime Fog's precipitation (spec section 44): in rain it occasionally drops a slimeball, where
+     * the biome is warm enough. Slime reaches the ground as layers through the {@code slime_settles}
+     * rule instead. Independent of (and does not touch) {@link SlimeGameplay#onDissipation}, which is
+     * MINECRAFT-18's dissipation-triggered additive spawn and stays exactly as it is.
      */
     private boolean evaluateSlimePrecipitation(
         ServerLevel level,
@@ -2066,7 +2097,7 @@ final class ForgeAtmospherePrototype {
             var fired = io.github.brooswitminecraft.dynamicatmosphere.engine.event.AtmosphericEventEngine
                 .evaluatePrecipitation(rule, context, roll);
             if (fired.isEmpty()) continue;
-            int cost = Math.max(1, (int) Math.round(rule.materialCost() * capacity));
+            int cost = AtmosphericEvents.slimeballCost(rule.materialCost(), capacity);
             var current = materialGrid.get(key);
             if (current == null || current.amount() < cost) return false;
             BlockPos target = PrecipitationTargeting.findSurface(level, origin, AtmosphereMaterial.SLIME.cellSize(),
