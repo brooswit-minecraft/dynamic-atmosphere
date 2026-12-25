@@ -28,13 +28,21 @@ and its required mods, then:
    deposit: exactly one floor dirt layer, Dust debited by exactly the deposit cost, and no gravel.
    A second overfull cell offers only a floor of partial blocks under a roof: no layer, all Dust kept. The
    data-driven Dust rules are off here, so only the older overfull deposit is measured.
+4. In one more world, drops condensed water and lava down closed one-block shafts beside the real
+   Flowing Fluids, 1 to 8 levels at a time: onto blocks, into every pool of 1 to 8 levels, onto a
+   waterlogged slab, where only part or nothing fits, and two at once for one place. What was placed,
+   what went back into the air and what is still in a drop must add up exactly. A drop with nowhere to
+   go keeps everything, also when the air has room for one unit only, until it gets room. No drop forms
+   over the limit or in an unloaded chunk. At the edge of the loaded chunks one waits whole and loads
+   nothing. The Nether's lava rain keeps its fog and its turn when no drop can form. Eight more drops
+   are in the air when the server stops, and land exactly after the restart.
    The fixture is removed again afterwards.
-4. Boots with the test-only QA fixture mod, which holds the demo, wind-injection and probe
+5. Boots with the test-only QA fixture mod, which holds the demo, wind-injection and probe
    commands, and checks that its test crosswind really pushes a dropped item through the mod's own
    wind step. The fixture is removed again afterwards.
-5. Restarts twice more with only the shipped jar and requires the edited server settings to
+6. Restarts twice more with only the shipped jar and requires the edited server settings to
    survive each restart: no config reset, no backup, no per-world override created.
-6. Removes Layered Blocks, boots again, and requires NeoForge to refuse to start with a
+7. Removes Layered Blocks, boots again, and requires NeoForge to refuse to start with a
    missing-dependency error that names ``layeredslopes``.
 
 Usage: python3 scripts/boot-layered-blocks.py <dynamicatmosphere jar> --dust-fixture <fixture jar>
@@ -143,6 +151,16 @@ WEATHERING_REPORT = re.compile(
     r"problems=(\d+)")
 WEATHERING_ANSWER = r"Weathering (check: .*|cells .*|\w+ failed: .*)"
 
+DROPS_AREAS = ("forceload add 60 60 144 144", "forceload add 960 960",
+               "execute in minecraft:the_nether run forceload add 0 0 48 48")
+# Nothing but the test's own showers, and nothing that spreads or dries up liquid by chance.
+DROPS_CONFIG = {"netherFog": {"lavaRain": "false", "maxCondensationChance": "0.0"}}
+DROPS_RULES = ("gamerule randomTickSpeed 0", "gamerule doMobSpawning false")
+# For water and for lava: 4 loads sent just before the server stops, and 2 with nowhere to go.
+DROPS_HANGING, DROPS_WAITING = 2 * 4, 2 * 2
+DROPS_ANSWER = r"Drop (step .*|shafts are not ready)"
+DROPS_REPORT = re.compile(r"Drop step \S+: moved=(\d+), loaded=(\d+), problems=(\d+)")
+
 
 LAYERS_AREA = "forceload add 144 48 256 176"
 # The shipped rules that trade a layer for gas, and gas for a layer or for Glowing.
@@ -203,6 +221,12 @@ def layers_pack(jar):
     if missing:
         raise RuntimeError(f"The jar has no {missing} rule")
     return files
+
+
+def drops_pack(jar):
+    """The test datapack without a single source or use of gas, so only the drops can change an amount."""
+    return {name: {"enabled": False} for name, family, _, _ in shipped_rules(jar)
+            if family.endswith("_to_atmosphere") or family.startswith("atmosphere_to_")}
 
 
 @contextlib.contextmanager
@@ -424,7 +448,7 @@ def fixture(server, command, pattern):
         if "not ready" not in answer:
             return answer
         if time.monotonic() > deadline:
-            raise RuntimeError("The test cells' chunks were not simulated within 120 seconds")
+            raise RuntimeError(f"The chunks for '{command}' were not simulated within 120 seconds")
         time.sleep(1)
 
 
@@ -557,6 +581,51 @@ def boot_drops_items(root):
             raise RuntimeError("Timed out during the item check") from None
         finally:
             server.stop()
+
+
+def drops(server, step, patience=0, moved=0, loaded=None):
+    """Runs one step of the drop shafts, looking again for up to patience seconds while drops still fall."""
+    deadline = time.monotonic() + patience
+    while True:
+        counts = tuple(int(value) for value in DROPS_REPORT.search(fixture(server, f"drops {step}", DROPS_ANSWER)).groups())
+        if not counts[2] or time.monotonic() > deadline:
+            break
+        time.sleep(3)
+    require_drops(step, counts, moved, loaded)
+
+
+def require_drops(step, counts, moved, loaded=None):
+    if counts[2] or counts[0] != moved or loaded is not None and counts[1] != loaded:
+        raise RuntimeError(f"Drop step {step} failed: moved, loaded, problems = {counts}")
+
+
+def boot_lands_drops(root):
+    """Exact amounts of condensed water and lava on their way down, landed, kept or given back, over a restart."""
+    override_server_config(root, DROPS_CONFIG)
+    for restarted in (False, True):
+        server = Server(root)
+        try:
+            server.wait_ready("for the falling liquid check")
+            if not restarted:
+                for command in (*DROPS_RULES, *DROPS_AREAS):
+                    server.send(command)
+                drops(server, "place")
+                drops(server, "edge")
+                drops(server, "nether")
+                drops(server, "landed", patience=90)
+                drops(server, "nether-landed", patience=30)
+                drops(server, "hang", moved=DROPS_HANGING)
+            else:
+                drops(server, "restarted", patience=60, loaded=DROPS_HANGING + DROPS_WAITING)
+                drops(server, "release", moved=DROPS_WAITING)
+                drops(server, "released", patience=60)
+            server.shutdown()
+        except queue.Empty:
+            raise RuntimeError("Timed out during the falling liquid check") from None
+        finally:
+            server.stop()
+    print("Every level and every unit of gas of the falling drops was accounted for: landed, given back, kept by a "
+          "drop without room, waiting beside an unloaded chunk, and in the air over a restart", flush=True)
 
 
 def dust_status(server, cell=CELL):
@@ -779,6 +848,9 @@ def main():
         print("Booting again to run one real Dust deposition", flush=True)
         with own_world(root, overfull_pack(jar)):
             boot_deposits_dirt_layer(root)
+        print("Booting again to drop condensed water and lava", flush=True)
+        with own_world(root, drops_pack(jar)):
+            boot_lands_drops(root)
         (mods / fixture.name).unlink()
         print(f"Booting again with the test-only {qa_fixture.name}", flush=True)
         shutil.copy2(qa_fixture, mods / qa_fixture.name)

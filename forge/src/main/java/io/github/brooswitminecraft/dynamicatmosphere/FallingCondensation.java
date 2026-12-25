@@ -21,15 +21,14 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import org.slf4j.Logger;
 
 /**
  * Condensed liquid on its way down: water from Vapor, lava from Nether Fog. It carries an exact
  * amount, falls like a falling block, and becomes liquid blocks only where it lands. Nothing else
- * uses it. What cannot be placed in the end goes back into the air it came from.
+ * uses it. What cannot be placed in the end goes back into the air it came from,
+ * and what the air has no room for yet stays with the drop: it never drops anything it was paid.
  */
 public final class FallingCondensation extends Entity {
-    private static final Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
     private static final EntityDataAccessor<BlockState> LIQUID =
         SynchedEntityData.defineId(FallingCondensation.class, EntityDataSerializers.BLOCK_STATE);
     /** Falling block motion. */
@@ -37,7 +36,7 @@ public final class FallingCondensation extends Entity {
     private static final int RETRY_TICKS = 20;
     /** Drops now in each loaded level; server thread only. */
     private static final Map<ServerLevel, int[]> LIVE = new WeakHashMap<>();
-    private static long formed, merged, landed, returned, lost;
+    private static long formed, merged, landed, returned;
 
     private LiquidLoad load = LiquidLoad.EMPTY;
     private String material = "";
@@ -58,7 +57,7 @@ public final class FallingCondensation extends Entity {
      */
     static boolean spawn(ServerLevel level, BlockPos pos, LiquidBlock liquid, LiquidLoad load, String material, String rule) {
         var config = DynamicAtmosphereServerConfig.snapshot().fallingLiquid();
-        if (load.isEmpty() || !config.enabled() || !level.isPositionEntityTicking(pos)) return false;
+        if (load.units() == 0 || !config.enabled() || !level.isPositionEntityTicking(pos)) return false;
         var cell = new AABB(pos).inflate(1.5);
         for (var other : level.getEntitiesOfClass(FallingCondensation.class, cell, Entity::isAlive)) {
             // A lava shower's deposit stays the size it was, so those never join.
@@ -77,7 +76,7 @@ public final class FallingCondensation extends Entity {
      * nothing changed, for an empty load or when the dimension already holds its full number of drops.
      */
     static boolean launch(ServerLevel level, Vec3 at, Vec3 velocity, LiquidBlock liquid, LiquidLoad load, String material, String rule) {
-        if (load.isEmpty() || live(level) >= DynamicAtmosphereServerConfig.snapshot().fallingLiquid().maxPerDimension()) return false;
+        if (load.units() == 0 || live(level) >= DynamicAtmosphereServerConfig.snapshot().fallingLiquid().maxPerDimension()) return false;
         var drop = new FallingCondensation(DynamicAtmosphereRegistry.FALLING_CONDENSATION.get(), level);
         drop.entityData.set(LIQUID, liquid.defaultBlockState());
         drop.load = load;
@@ -97,11 +96,11 @@ public final class FallingCondensation extends Entity {
 
     static String status() {
         return "fallingLiquid=" + LIVE.values().stream().mapToInt(count -> count[0]).sum() + ", dropsFormed=" + formed
-            + ", dropsMerged=" + merged + ", dropsLanded=" + landed + ", dropsReturned=" + returned + ", dropsLost=" + lost;
+            + ", dropsMerged=" + merged + ", dropsLanded=" + landed + ", dropsReturned=" + returned;
     }
 
     static void resetCounters() {
-        formed = merged = landed = returned = lost = 0;
+        formed = merged = landed = returned = 0;
     }
 
     LiquidLoad load() { return load; }
@@ -129,19 +128,24 @@ public final class FallingCondensation extends Entity {
         fall();
         if (getY() < level.getMinBuildHeight()) {
             setPos(getX(), level.getMinBuildHeight(), getZ());
-            giveBack(level);
+            if (resting++ % RETRY_TICKS == 0) giveBack(level);
             return;
         }
+        // Never load a chunk to look around in it: wait here until it is back.
+        if (!level.hasChunkAt(blockPosition())) return;
         BlockPos rest = passedFluid(level, from);
         if (rest == null && !onGround()) {
             resting = 0;
             // Something holds it up without a floor, or it was sent up: never fall for ever.
-            if (age > DynamicAtmosphereServerConfig.snapshot().fallingLiquid().timeoutTicks() + 1200) giveBack(level);
+            if (age > DynamicAtmosphereServerConfig.snapshot().fallingLiquid().timeoutTicks() + 1200 && age % RETRY_TICKS == 0) giveBack(level);
             return;
         }
         if (rest == null) rest = blockPosition();
-        if (resting++ % RETRY_TICKS == 0) land(level, rest);
-        if (!isRemoved() && resting > DynamicAtmosphereServerConfig.snapshot().fallingLiquid().timeoutTicks()) giveBack(level);
+        // At the edge of what is loaded it lies where it is, whole, until the chunk beside it is there too.
+        if (load.units() > 0 && !LiquidPlacement.loadedAround(level, rest)) return;
+        boolean due = resting++ % RETRY_TICKS == 0, handingBack = load.units() == 0;
+        if (due && !handingBack) land(level, rest);
+        if (!isRemoved() && (handingBack ? due : resting > DynamicAtmosphereServerConfig.snapshot().fallingLiquid().timeoutTicks())) giveBack(level);
     }
 
     private void fall() {
@@ -167,7 +171,7 @@ public final class FallingCondensation extends Entity {
 
     private void land(ServerLevel level, BlockPos rest) {
         var liquid = liquid();
-        if (liquid == Blocks.WATER && level.dimensionType().ultraWarm()) return;
+        if (liquid == Blocks.WATER && level.dimensionType().ultraWarm() || !LiquidPlacement.ready(level, rest)) return;
         if (rule.equals(NetherLavaRain.DROP_RULE)) {
             if (!level.getBlockState(rest).isAir()) rest = rest.above();
             // A lava deposit keeps its own strict landing policy, checked again where it really landed.
@@ -189,23 +193,20 @@ public final class FallingCondensation extends Entity {
         discard();
     }
 
-    /** Returns the unplaced share to the air here or just above. An unreadable cell is tried again later. */
+    /**
+     * Returns the unplaced share to the air here or just above, exactly as much as those cells can store.
+     * What none of them takes (sealed in, full, or still loading) stays in the drop, which is saved with
+     * its chunk and tries again. Once any of it went back the liquid is gone, so it can't be placed as well.
+     */
     private void giveBack(ServerLevel level) {
-        if (load.paid() > 0) {
-            boolean back = false;
-            var pos = blockPosition().atY(Math.min(level.getMaxBuildHeight() - 1, Math.max(level.getMinBuildHeight(), getBlockY())));
-            for (int up = 0; up <= 8 && !back; up += 4) back = DynamicAtmosphereMod.returnMaterial(level, pos.above(up), material, load.paid());
-            if (!back) {
-                if (age < 72000) { // sealed in or still loading: wait here, bounded by the drop limit
-                    resting = 1;
-                    return;
-                }
-                lost++;
-                load = LiquidLoad.EMPTY;
-                discard();
-                LOGGER.warn("Condensed {} at {} is gone: no air near it took its {} back", liquid(), pos, material);
-                return;
-            }
+        int back = 0;
+        var pos = blockPosition().atY(Math.min(level.getMaxBuildHeight() - 1, Math.max(level.getMinBuildHeight(), getBlockY())));
+        for (int up = 0; up <= 8 && back < load.paid(); up += 4)
+            back += DynamicAtmosphereMod.returnMaterial(level, pos.above(up), material, load.paid() - back);
+        if (back < load.paid()) {
+            load = load.owing(back);
+            resting = 1;
+            return;
         }
         returned++;
         load = LiquidLoad.EMPTY;
@@ -239,8 +240,9 @@ public final class FallingCondensation extends Entity {
     protected void readAdditionalSaveData(CompoundTag tag) {
         Block block = BuiltInRegistries.BLOCK.get(ResourceLocation.parse(tag.getString("Liquid")));
         entityData.set(LIQUID, (block instanceof LiquidBlock ? block : Blocks.WATER).defaultBlockState());
-        load = block instanceof LiquidBlock
-            ? new LiquidLoad(Math.clamp(tag.getInt("Units"), 0, LiquidLoad.MAX_UNITS), Math.max(0, tag.getInt("Paid"))) : LiquidLoad.EMPTY;
+        // The liquid of a mod that is gone can't be placed any more, but its price still goes back.
+        load = new LiquidLoad(block instanceof LiquidBlock ? Math.clamp(tag.getInt("Units"), 0, LiquidLoad.MAX_UNITS) : 0,
+            Math.max(0, tag.getInt("Paid")));
         material = tag.getString("Material");
         rule = tag.getString("Rule");
         age = Math.max(0, tag.getInt("Age"));

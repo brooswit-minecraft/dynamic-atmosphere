@@ -27,6 +27,42 @@ class LiquidLoadTest {
     }
 
     @Test
+    void onlyAcceptedMaterialLeavesALoadAndTheRestCanNoLongerBePlaced() {
+        var load = new LiquidLoad(3, 40);
+        assertSame(load, load.owing(0), "nothing accepted: still liquid, so it may still land");
+        assertEquals(new LiquidLoad(0, 39), load.owing(1));
+        assertFalse(load.owing(39).isEmpty(), "one unit is still owed");
+        assertTrue(load.owing(40).isEmpty());
+        assertEquals(new LiquidLoad(0, 4), load.owing(30).owing(6));
+        assertThrows(IllegalArgumentException.class, () -> load.owing(41));
+        assertThrows(IllegalArgumentException.class, () -> load.owing(-1));
+        assertNull(load.owing(1).plus(new LiquidLoad(1, 1)), "what is being handed back never becomes liquid again");
+        assertNull(new LiquidLoad(1, 1).plus(load.owing(1)));
+    }
+
+    @Test
+    void aCellTakesBackOnlyWhatItCanStore() {
+        int full = AtmosphereGrid.MAX_STORED_AMOUNT;
+        assertEquals(10, ForgeAtmospherePrototype.storable(0, 10));
+        assertEquals(10, ForgeAtmospherePrototype.storable(full - 10, 10));
+        assertEquals(1, ForgeAtmospherePrototype.storable(full - 1, 10));
+        assertEquals(0, ForgeAtmospherePrototype.storable(full, 10));
+        assertEquals(full, ForgeAtmospherePrototype.storable(0, Integer.MAX_VALUE));
+    }
+
+    @Test
+    void unitsPlacedAreCountedFromWhatTheBlockHoldsAfterwards() {
+        assertEquals(3, LiquidPlacement.taken(0, 3, 3, true));
+        assertEquals(2, LiquidPlacement.taken(6, 2, 8, true));
+        assertEquals(1, LiquidPlacement.taken(4, 3, 5, true), "another mod allowed only part of it");
+        assertEquals(0, LiquidPlacement.taken(4, 3, 4, true), "some other property changed, not the amount");
+        assertEquals(0, LiquidPlacement.taken(4, 3, 2, true));
+        assertEquals(3, LiquidPlacement.taken(0, 3, 8, true), "never more than was sent");
+        assertEquals(0, LiquidPlacement.taken(0, 3, -1, false), "refused");
+        assertEquals(3, LiquidPlacement.taken(0, 3, -1, true), "used up at once by a reaction");
+    }
+
+    @Test
     void dropsMergeOnlyWhileOneCanHoldBothExactly() {
         assertEquals(new LiquidLoad(8, 30), new LiquidLoad(3, 10).plus(new LiquidLoad(5, 20)));
         assertNull(new LiquidLoad(4, 1).plus(new LiquidLoad(5, 1)));
