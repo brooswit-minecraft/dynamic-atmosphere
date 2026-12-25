@@ -716,6 +716,7 @@ def boot_throws_buckets(root):
             server.wait_ready("for the bucket check")
             if not restarted:
                 server.run("gamerule randomTickSpeed 0", r"randomTickSpeed is now set to")  # no evaporation or refill
+                server.send("gamerule doMobSpawning false")  # a mob landing in a dark shaft leaves dust there
                 for area in BUCKET_AREAS:
                     server.send(area)
                 made = bucket(server, "place")
