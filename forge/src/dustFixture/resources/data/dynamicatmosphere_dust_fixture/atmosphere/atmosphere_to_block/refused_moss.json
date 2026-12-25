@@ -1,0 +1,10 @@
+{
+  "material": "dynamicatmosphere:vapor",
+  "replace": "dynamicatmosphere_dust_fixture:refusing_block",
+  "block": "minecraft:mossy_cobblestone",
+  "min_fullness": 0.5,
+  "chance_per_check": 1,
+  "cost_on_success": 33,
+  "check_interval_ticks": 20,
+  "exposed_to": "air"
+}

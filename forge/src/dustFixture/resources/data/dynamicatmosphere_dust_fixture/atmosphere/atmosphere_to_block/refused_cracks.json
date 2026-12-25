@@ -1,0 +1,10 @@
+{
+  "material": "dynamicatmosphere:smoke",
+  "replace": "dynamicatmosphere_dust_fixture:refusing_block",
+  "block": "minecraft:cracked_stone_bricks",
+  "min_fullness": 0.25,
+  "chance_per_check": 1,
+  "cost_on_success": 33,
+  "check_interval_ticks": 20,
+  "exposed_to": "air"
+}

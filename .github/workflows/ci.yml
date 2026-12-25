@@ -106,8 +106,9 @@ jobs:
 
   # Isolated production-jar boots for the required Layered Blocks dependency: boots with only the
   # built jar plus its required mods (Flowing Fluids, Layered Blocks), checks the layered-dirt
-  # states Dust writes, then boots without Layered Blocks and requires NeoForge's
-  # missing-dependency error naming layeredslopes.
+  # states Dust writes, lets the shipped moss and crack rules convert every pair and layer height,
+  # then boots without Layered Blocks and requires NeoForge's missing-dependency error naming
+  # layeredslopes.
   layered-blocks-boot:
     needs: build
     runs-on: ubuntu-latest

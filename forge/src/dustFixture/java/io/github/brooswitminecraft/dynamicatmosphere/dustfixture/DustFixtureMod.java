@@ -1,8 +1,12 @@
 package io.github.brooswitminecraft.dynamicatmosphere.dustfixture;
 
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.registries.DeferredBlock;
+import net.neoforged.neoforge.registries.DeferredRegister;
 
 /**
  * Test-only companion mod for CI boot checks. It is built into its own jar under
@@ -12,7 +16,12 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
 public final class DustFixtureMod {
     public static final String MOD_ID = "dynamicatmosphere_dust_fixture";
 
-    public DustFixtureMod() {
+    private static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(MOD_ID);
+    static final DeferredBlock<RefusingBlock> REFUSING =
+        BLOCKS.registerBlock("refusing_block", RefusingBlock::new, BlockBehaviour.Properties.of());
+
+    public DustFixtureMod(IEventBus modBus) {
+        BLOCKS.register(modBus);
         NeoForge.EVENT_BUS.addListener(DustFixtureMod::onRegisterCommands);
     }
 
