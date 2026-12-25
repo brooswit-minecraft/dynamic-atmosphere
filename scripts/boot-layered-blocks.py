@@ -183,7 +183,7 @@ ITEMS_ANSWER = r"Item (check: .*|cells .*)"
 
 # Twelve by twelve chunks of newly generated Nether, and the ones around them that load too.
 NATURAL_AREA = "execute in minecraft:the_nether run forceload add 1600 1600 1791 1791"
-NATURAL_CHUNKS = 12 * 12
+NATURAL_CHUNKS = 16 * 16  # these, and the two rows around them
 NATURAL_LEAST = 200 * 16 * 64  # Glow Gas in 200 glowstone blocks
 NATURAL_REPORT = re.compile(r"Natural glowstone: chunks=(\d+), waiting=(\d+), generated=(\d+), gas=(\d+), now=(\d+)")
 NATURAL_ANSWER = r"Natural glowstone(: .*| failed: .*)"
@@ -616,7 +616,7 @@ def natural_state(server):
 def require_natural(state, made):
     """All glowstone and Glow Gas together, after some was given off, is still exactly what was generated."""
     chunks, waiting, _, gas, now = state
-    if chunks < NATURAL_CHUNKS or waiting or made < NATURAL_LEAST or gas < 64 or now != made:
+    if chunks != NATURAL_CHUNKS or waiting or made < NATURAL_LEAST or gas < 64 or now != made:
         raise RuntimeError(f"Natural glowstone does not add up to {made}: chunks, waiting, generated, gas, now = {state}")
 
 
@@ -634,7 +634,7 @@ def boot_keeps_natural_glowstone(root):
             deadline = time.monotonic() + 180
             while time.monotonic() < deadline:
                 state = natural_state(server)
-                if state[0] >= NATURAL_CHUNKS and not state[1] and state[3] >= 64 and (not restarted or state[4] == made):
+                if state[0] == NATURAL_CHUNKS and not state[1] and state[3] >= 64 and (not restarted or state[4] == made):
                     break
                 time.sleep(2)
             made = made or state[2]

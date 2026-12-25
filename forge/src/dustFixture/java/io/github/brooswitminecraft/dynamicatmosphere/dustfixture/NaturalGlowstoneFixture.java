@@ -22,11 +22,17 @@ import net.neoforged.neoforge.event.level.ChunkEvent;
 final class NaturalGlowstoneFixture {
     private static final String GAS = "dynamicatmosphere:glow_gas";
     private static final int UNITS = 64;
-    /** Layers of glowstone every loaded Nether chunk held when it loaded. */
+    /**
+     * The chunks the boot check keeps loaded, 100 to 111 each way, and the two rows around them the game loads
+     * with them. A chunk beyond may come and go; Glow Gas that got out there would still be missing here.
+     */
+    private static final int FIRST = 100 - 2, LAST = 111 + 2;
+    /** Layers of glowstone each of these chunks held when it loaded. */
     private static final Map<Long, Integer> LOADED = new HashMap<>();
 
     static void onLoad(ChunkEvent.Load event) {
-        if (event.getLevel() instanceof ServerLevel level && level.dimension() == Level.NETHER && event.getChunk() instanceof LevelChunk chunk)
+        if (event.getLevel() instanceof ServerLevel level && level.dimension() == Level.NETHER && event.getChunk() instanceof LevelChunk chunk
+            && Math.min(chunk.getPos().x, chunk.getPos().z) >= FIRST && Math.max(chunk.getPos().x, chunk.getPos().z) <= LAST)
             LOADED.put(chunk.getPos().toLong(), layers(chunk));
     }
 

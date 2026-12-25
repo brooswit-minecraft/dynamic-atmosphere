@@ -90,13 +90,13 @@ class BootLayeredBlocksTest(unittest.TestCase):
 
     def test_natural_glowstone_must_add_up_exactly(self):
         made = boot.NATURAL_LEAST
-        good = (196, 0, made, 640, made)
+        good = (256, 0, made, 640, made)
         boot.require_natural(good, made)
-        for state in ((143, *good[1:]), (196, 1, *good[2:]), (196, 0, made, 0, made), (*good[:4], made + 37), (*good[:4], made - 1)):
+        for state in ((255, *good[1:]), (256, 1, *good[2:]), (256, 0, made, 0, made), (*good[:4], made + 37), (*good[:4], made - 1)):
             with self.subTest(state=state), self.assertRaises(RuntimeError):
                 boot.require_natural(state, made)
         with self.assertRaises(RuntimeError):
-            boot.require_natural((196, 0, made - 1, 640, made - 1), made - 1)
+            boot.require_natural((256, 0, made - 1, 640, made - 1), made - 1)
 
     def test_the_overfull_pack_switches_off_only_sources_and_dust_rules(self):
         files, shipped = self.packed(boot.overfull_pack)
