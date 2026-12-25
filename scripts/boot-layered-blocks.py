@@ -32,13 +32,21 @@ and its required mods, then:
    over the limit or in an unloaded chunk. At the edge of the loaded chunks one waits whole and loads
    nothing. The Nether's lava rain keeps its fog and its turn when no drop can form. Eight more drops
    are in the air when the server stops, and land exactly after the restart.
+5. With the same fixture, in a world of its own, lets a real survival player throw Flowing Fluids buckets
+   into sealed shafts: every amount from 1 to 8 of water and lava onto nothing and onto 6 levels, in
+   creative, from a dispenser, on land that only the player or only someone else may build on, where
+   there is no room for liquid, or for gas either until later, out of a wall, with the new drop
+   refused, and up to the limit per dimension.
+   Each bucket must be emptied once or kept, a listener to block placing must be asked about the real
+   liquid and thrower, and every level must land or come back as gas, exactly. More throws are saved
+   in the air by a restart and must end the same way, asked for the player who is away by then.
    The fixture is removed again afterwards.
-5. Boots with the test-only QA fixture mod, which holds the demo, wind-injection and probe
+6. Boots with the test-only QA fixture mod, which holds the demo, wind-injection and probe
    commands, and checks that its test crosswind really pushes a dropped item through the mod's own
    wind step. The fixture is removed again afterwards.
-6. Restarts twice more with only the shipped jar and requires the edited server settings to
+7. Restarts twice more with only the shipped jar and requires the edited server settings to
    survive each restart: no config reset, no backup, no per-world override created.
-7. Removes Layered Blocks, boots again, and requires NeoForge to refuse to start with a
+8. Removes Layered Blocks, boots again, and requires NeoForge to refuse to start with a
    missing-dependency error that names ``layeredslopes``.
 
 Usage: python3 scripts/boot-layered-blocks.py <dynamicatmosphere jar> --dust-fixture <fixture jar>
@@ -156,6 +164,22 @@ DROPS_RULES = ("gamerule randomTickSpeed 0", "gamerule doMobSpawning false")
 DROPS_HANGING, DROPS_WAITING = 2 * 4, 2 * 2
 DROPS_ANSWER = r"Drop (step .*|shafts are not ready)"
 DROPS_REPORT = re.compile(r"Drop step \S+: moved=(\d+), loaded=(\d+), problems=(\d+)")
+
+BUCKET_AREA = "forceload add 60 60 127 127"
+# No natural gas in the shafts and none leaving them, the price of lava rain that is on (the drops check
+# turned it off), a short wait before a drop with no room gives up, and a limit that the test reaches
+# (BucketFixture.LIMIT).
+BUCKET_CONFIG = {
+    "vapor": {"producerChance": "0.0", "maxCondensationChance": "0.0"},
+    "netherFog": {"lavaRain": "true", "lavaRainChance": "0.0"},
+    "fallingLiquid": {"timeoutTicks": "40"},
+    "bucketThrow": {"maxPerDimension": "64"},
+}
+# Of 55 shafts, 4 never start a throw, 6 are thrown into right before the restart and 2 stay closed until after
+# it. 11 + 11 levels of water and 2 + 2 of lava come back as gas; a level of lava is worth 4/3 Nether Fog.
+BUCKET_FIRST = "landed=39, returned=4, kept=12, vapor=11, fog=2, loaded=0, waiting=2, problems=0"
+BUCKET_LAST = "landed=43, returned=8, kept=4, vapor=22, fog=5, loaded=8, waiting=0, problems=0"
+BUCKET_ANSWER = r"Bucket (check: .*|throws made: .*|shafts are not ready|\w+ failed: .*)"
 
 
 def shipped_rules(jar):
@@ -510,6 +534,60 @@ def boot_lands_drops(root):
           "drop without room, waiting beside an unloaded chunk, and in the air over a restart", flush=True)
 
 
+def bucket(server, action):
+    """Runs one fixture command, waiting for the shafts' chunks to be simulated first."""
+    deadline = time.monotonic() + 120
+    while True:
+        answer = server.run(f"dustfixture bucket {action}", BUCKET_ANSWER).group(0)
+        if "failed" in answer:
+            raise RuntimeError(answer)
+        if "not ready" not in answer:
+            return answer
+        if time.monotonic() > deadline:
+            raise RuntimeError("The bucket shafts' chunks were not simulated within 120 seconds")
+        time.sleep(1)
+
+
+def require_buckets(server, action, expected):
+    """Waits until every throw has ended as expected, then looks once more: nothing may change afterwards."""
+    deadline = time.monotonic() + 60
+    while expected not in (answer := bucket(server, action)) and time.monotonic() < deadline:
+        time.sleep(2)
+    if expected in answer:
+        time.sleep(5)
+        answer = bucket(server, action)
+    if expected not in answer:
+        raise RuntimeError(f"{answer}, expected {expected}")
+    return answer
+
+
+def boot_throws_buckets(root):
+    """Real throws of real buckets with Flowing Fluids installed, some of them in the air during a restart."""
+    override_server_config(root, BUCKET_CONFIG)
+    for restarted in (False, True):
+        server = Server(root)
+        try:
+            server.wait_ready("for the bucket check")
+            if not restarted:
+                server.run("gamerule randomTickSpeed 0", r"randomTickSpeed is now set to")  # no evaporation or refill
+                server.send(BUCKET_AREA)
+                made = bucket(server, "place")
+                if not made.endswith("problems=0"):
+                    raise RuntimeError(made)
+                answer = require_buckets(server, "check", BUCKET_FIRST)
+                server.send("dustfixture bucket launch")
+            else:
+                answer = require_buckets(server, "finish", BUCKET_LAST)
+            server.shutdown()
+        except queue.Empty:
+            raise RuntimeError("Timed out during the bucket check") from None
+        finally:
+            server.stop()
+        if not restarted and not any("throws made: launch, problems=0" in line for line in server.log):
+            raise RuntimeError("The last throws before the restart were not made")
+        print(f"{'After a restart' if restarted else 'Before a restart'}: {answer}", flush=True)
+
+
 def dust_status(server, cell=CELL):
     """The cell's amount and capacity, once its chunk is simulated."""
     deadline = time.monotonic() + 60
@@ -728,6 +806,9 @@ def main():
         print("Booting again to drop condensed water and lava", flush=True)
         with own_world(root, drops_pack(jar)):
             boot_lands_drops(root)
+        print("Booting again to throw real buckets", flush=True)
+        with own_world(root, drops_pack(jar)):
+            boot_throws_buckets(root)
         (mods / fixture.name).unlink()
         print(f"Booting again with the test-only {qa_fixture.name}", flush=True)
         shutil.copy2(qa_fixture, mods / qa_fixture.name)
