@@ -79,7 +79,9 @@ final class FlowerCheck {
             for (var pos : BlockPos.betweenClosed(DARK.offset(-6, -1, -6), DARK.offset(9, 5, 9))) level.setBlock(pos, Blocks.BEDROCK.defaultBlockState(), 3);
             for (var pos : BlockPos.betweenClosed(DARK.offset(-4, 1, -4), DARK.offset(7, 3, 7))) level.setBlock(pos, air(), 3);
             for (var pos : BlockPos.betweenClosed(DARK.offset(-4, 0, -4), DARK.offset(7, 0, 7))) level.setBlock(pos, Blocks.GRASS_BLOCK.defaultBlockState(), 3);
-            for (var pos : BlockPos.betweenClosed(ROOM.offset(-1, 0, -1), ROOM.offset(8, 5, 8))) level.setBlock(pos, Blocks.GLASS.defaultBlockState(), 3);
+            // gas goes through one block of anything, so whole cells around the room are filled, with glass above for the light
+            for (var pos : BlockPos.betweenClosed(ROOM.offset(-4, -4, -4), ROOM.offset(11, 7, 11)))
+                level.setBlock(pos, (pos.getY() < FLOOR + 4 ? Blocks.BEDROCK : Blocks.GLASS).defaultBlockState(), 3);
             for (var pos : BlockPos.betweenClosed(ROOM.offset(0, 1, 0), ROOM.offset(7, 3, 7))) level.setBlock(pos, air(), 3);
             for (var pos : BlockPos.betweenClosed(ROOM, ROOM.offset(7, 0, 7))) level.setBlock(pos, Blocks.GRASS_BLOCK.defaultBlockState(), 3);
             started = ticks;
