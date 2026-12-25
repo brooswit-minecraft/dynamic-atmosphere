@@ -21,6 +21,9 @@ subprocess.run(["java", "-jar", str(installer), "--installServer"], cwd=work, ch
 (work / "server.properties").write_text(
     "server-ip=127.0.0.1\nserver-port=0\nlevel-seed=4242424242\nview-distance=4\nsimulation-distance=4\n"
     "spawn-protection=0\nmax-tick-time=-1\nspawn-monsters=false\nspawn-animals=true\n")
+# Smoke and the heavy gases fade by the server config instead of by their data file.
+(work / "config").mkdir()
+(work / "config/dynamicatmosphere-server.toml").write_text("[smoke]\n\tdissipationChance = 0.0\n")
 (work / "mods").mkdir()
 shutil.copy2(jar, work / "mods/dynamicatmosphere.jar")
 (work / "mods/flowing_fluids.jar").write_bytes(smoke.pinned(smoke.FLOWING_FLUIDS_URL, smoke.FLOWING_FLUIDS_SHA512))
