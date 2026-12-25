@@ -37,6 +37,7 @@ final class AtmosphereRuleRunner {
     private List<WorldgenCloud> clouds = List.of();
     private int first;
     private long tick;
+    private boolean quiet;
 
     AtmosphereRuleRunner(ForgeAtmospherePrototype runtime) { this.runtime = runtime; }
 
@@ -332,8 +333,19 @@ final class AtmosphereRuleRunner {
         if (state.is(net.minecraft.world.level.block.Blocks.WATER)) blockEvent(level,pos,"fluid_flow",state,null);
     }
 
+    /** A change made by a rule is that rule's whole effect, so it must not set off block events of its own. */
+    boolean quietly(java.util.function.BooleanSupplier change) {
+        boolean before = quiet;
+        quiet = true;
+        try {
+            return change.getAsBoolean();
+        } finally {
+            quiet = before;
+        }
+    }
+
     void mutation(ServerLevel level,BlockPos pos,BlockState oldState,BlockState newState) {
-        if (oldState == newState) return;
+        if (quiet || oldState == newState) return;
         if (oldState.getBlock() == newState.getBlock()) {
             blockEvent(level, pos, "state_changed", newState, oldState);
             return;
@@ -378,6 +390,7 @@ final class AtmosphereRuleRunner {
 
     static boolean perform(ServerLevel level, BlockPos origin, AtmospherePack.Rule rule) {
         if (rule.exchange()!=null) return rule.exchange().deposit(level,origin,rule.target());
+        if (rule.flowers()!=null) return rule.flowers().attempt(level,origin,AtmospherePack.current.colors(),rule.material());
         if (rule.family()==ATMOSPHERE_TO_EFFECT_ENTITY) {
             var effect = BuiltInRegistries.MOB_EFFECT.wrapAsHolder(BuiltInRegistries.MOB_EFFECT.get(rule.target()));
             var box = new AABB(origin).expandTowards(3,3,3);

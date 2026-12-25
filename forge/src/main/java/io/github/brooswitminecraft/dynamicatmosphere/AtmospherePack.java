@@ -46,11 +46,11 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
     enum Family {
         ATMOSPHERE_TO_BLOCK, BLOCK_TO_ATMOSPHERE, BLOCK_TO_CLOUD_ATMOSPHERE, ATMOSPHERE_TO_SPAWN_ENTITY,
         ATMOSPHERE_TO_EFFECT_ENTITY, LIVING_ENTITY_TO_ATMOSPHERE, ENTITY_DEATH_TO_ATMOSPHERE,
-        WORLD_EVENT_TO_ATMOSPHERE
+        WORLD_EVENT_TO_ATMOSPHERE, ESSENCE_TO_FLOWER
     }
     record Rule(ResourceLocation id, Family family, String material, String trigger, ResourceLocation target,
                 ResourceLocation match, int interval, int duration, int amplifier, int amount, int cost,
-                double threshold, double chance, double capacityCost, int cooldown, FluidExchange exchange, Map<net.minecraft.world.level.block.state.properties.Property<?>, Comparable<?>> state, BlockDeposition deposition, AtmosphereSpawn spawn, AtmosphereExposure exposure, LivingSource livingSource, DeathSource deathSource, WorldEventSource worldEventSource, ResourceLocation cloudLayer) {
+                double threshold, double chance, double capacityCost, int cooldown, FluidExchange exchange, Map<net.minecraft.world.level.block.state.properties.Property<?>, Comparable<?>> state, BlockDeposition deposition, AtmosphereSpawn spawn, AtmosphereExposure exposure, LivingSource livingSource, DeathSource deathSource, WorldEventSource worldEventSource, ResourceLocation cloudLayer, FlowerEcology flowers) {
         boolean matchesState(net.minecraft.world.level.block.state.BlockState block) {
             for (var entry : state.entrySet()) {
                 if (!entry.getValue().equals(block.getValue(entry.getKey()))) return false;
@@ -161,6 +161,8 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             throw new IllegalArgumentException("Recurring source references missing material " + rule.material());
         for (var color : colors.colors()) if (!materials.containsKey(colors.essence(color)))
             throw new IllegalArgumentException(color + " references missing material " + colors.essence(color));
+        for (var rule : rules) if (rule.flowers() != null && colors.colorOf(rule.material()) == null)
+            throw new IllegalArgumentException(rule.id() + " needs an essence, not " + rule.material());
         spawns.forEach((id, rule) -> {
             for (var m : rule.modifiers()) if (!materials.containsKey(m.material()))
                 throw new IllegalArgumentException(id + " references missing material " + m.material());
@@ -190,7 +192,7 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             case BLOCK_TO_ATMOSPHERE, BLOCK_TO_CLOUD_ATMOSPHERE, ATMOSPHERE_TO_BLOCK -> "block";
             case LIVING_ENTITY_TO_ATMOSPHERE, ENTITY_DEATH_TO_ATMOSPHERE, ATMOSPHERE_TO_SPAWN_ENTITY -> "entity";
             case ATMOSPHERE_TO_EFFECT_ENTITY -> "effect";
-            case WORLD_EVENT_TO_ATMOSPHERE -> null;
+            case WORLD_EVENT_TO_ATMOSPHERE, ESSENCE_TO_FLOWER -> null;
         };
         ResourceLocation target = field == null ? null : ResourceLocation.parse(GsonHelper.getAsString(json,field));
         ResourceLocation match = family == Family.ATMOSPHERE_TO_BLOCK
@@ -232,7 +234,8 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             family == Family.LIVING_ENTITY_TO_ATMOSPHERE ? LivingSource.parse(json) : null,
             family == Family.ENTITY_DEATH_TO_ATMOSPHERE ? DeathSource.parse(json) : null,
             family == Family.WORLD_EVENT_TO_ATMOSPHERE ? WorldEventSource.parse(json, trigger) : null,
-            family == Family.BLOCK_TO_CLOUD_ATMOSPHERE ? ResourceLocation.parse(GsonHelper.getAsString(json,"cloud_layer")) : null);
+            family == Family.BLOCK_TO_CLOUD_ATMOSPHERE ? ResourceLocation.parse(GsonHelper.getAsString(json,"cloud_layer")) : null,
+            family == Family.ESSENCE_TO_FLOWER ? FlowerEcology.parse(json) : null);
     }
 
     static int integer(JsonObject json,String key,int fallback,int min,int max) {

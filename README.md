@@ -15,6 +15,7 @@ Put one JSON file per material or interaction in `data/<namespace>/atmosphere/<d
 | `color_graph` | essences, links | Order and link the dye colors ([flower essences](docs/flower-essences.md)) |
 | `block_to_atmosphere` | material, block | Emit on surface sampling, volume sampling, placement or removal |
 | `atmosphere_to_block` | material, block | Change a matching block in the cell, defaulting to air |
+| `essence_to_flower` | material, action, species, cost_on_success | Spread wildflowers or grow them from grass ([flower essences](docs/flower-essences.md#how-meadow-flowers-spread)) |
 | `atmosphere_to_spawn_entity` | material, entity | Spawn the named entity inside the cell |
 | `atmosphere_to_effect_entity` | material, effect | Apply a potion effect to living entities whose eyes are in the cell |
 | `living_entity_to_atmosphere` | material, entity | Emit on a living entity tick, movement or sprint |
