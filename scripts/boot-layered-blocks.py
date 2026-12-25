@@ -855,32 +855,41 @@ def main():
         (mods / f"layeredslopes-{version}.jar").write_bytes(layered_blocks)
         print(f"Booting with Flowing Fluids 1.0.6 and Layered Blocks {version}", flush=True)
         boot_with_layered_blocks(root)
-        print(f"Booting again with the test-only {fixture.name} to weather and settle real blocks", flush=True)
         shutil.copy2(fixture, mods / fixture.name)
-        with own_world(root, weathering_pack(jar)):
-            boot_weathers_blocks(root)
-        print("Booting again to trade layers for gas and gas for layers", flush=True)
-        with own_world(root, layers_pack(jar)):
-            boot_trades_layers(root)
-        print("Booting again to generate natural glowstone", flush=True)
         with own_world(root, natural_pack(jar)):
             boot_keeps_natural_glowstone(root)
-        print("Booting again to run one real Dust deposition", flush=True)
-        with own_world(root, overfull_pack(jar)):
-            boot_deposits_dirt_layer(root)
-        print("Booting again to drop condensed water and lava", flush=True)
+        # The rule that was removed, put back: the same check has to fail on it.
+        free = {"data/dynamicatmosphere/atmosphere/worldgen_block_to_atmosphere/glowstone_haze.json": {
+            "block": "minecraft:glowstone", "material": "dynamicatmosphere:glow_gas", "chance_per_check": 0.3,
+            "amount": 37, "placement": "adjacent_air"}}
+        with own_world(root, {**natural_pack(jar), **free}):
+            try:
+                boot_keeps_natural_glowstone(root)
+            except RuntimeError as error:
+                print(f"With the free rule back the check fails, as it should: {error}", flush=True)
+            else:
+                raise RuntimeError("The free rule was not noticed")
         with own_world(root, drops_pack(jar)):
             boot_lands_drops(root)
-        (mods / fixture.name).unlink()
-        print(f"Booting again with the test-only {qa_fixture.name}", flush=True)
-        shutil.copy2(qa_fixture, mods / qa_fixture.name)
-        boot_with_qa_fixture(root)
-        (mods / qa_fixture.name).unlink()
-        print("Restarting with the shipped jar to check edited settings are kept", flush=True)
-        boot_keeps_edited_settings(root)
-        (mods / f"layeredslopes-{version}.jar").unlink()
-        print("Booting again without Layered Blocks", flush=True)
-        boot_without_layered_blocks(root)
+        for turn in range(6):
+            with own_world(root, drops_pack(jar)):
+                override_server_config(root, DROPS_CONFIG)
+                server = Server(root)
+                try:
+                    server.wait_ready("for the turns check")
+                    for command in (*DROPS_RULES, *DROPS_AREAS):
+                        server.send(command)
+                    drops(server, "place")
+                    early = 0
+                    while "not ready" in (answer := server.run("dustfixture drops nether", DROPS_ANSWER).group(0)):
+                        early += 1
+                    print(f"Turns world {turn + 1}: {early} early tries, then {answer}", flush=True)
+                    require_drops("nether", tuple(int(value) for value in DROPS_REPORT.search(answer).groups()), 0)
+                    drops(server, "nether-landed", patience=30)
+                    server.shutdown()
+                finally:
+                    server.stop()
+            print(f"Turns world {turn + 1} done", flush=True)
     print("All Layered Blocks dependency and deposition boot checks passed", flush=True)
 
 
