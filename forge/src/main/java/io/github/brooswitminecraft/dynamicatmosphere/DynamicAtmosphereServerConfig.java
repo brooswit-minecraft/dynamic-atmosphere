@@ -122,6 +122,10 @@ public final class DynamicAtmosphereServerConfig {
     private static final BooleanOption FALLING_LIQUID_ENABLED;
     private static final IntOption FALLING_LIQUID_MAX;
     private static final IntOption FALLING_LIQUID_TIMEOUT;
+    private static final BooleanOption BUCKET_THROW_ENABLED;
+    private static final BooleanOption BUCKET_THROW_DISPENSERS;
+    private static final DoubleOption BUCKET_THROW_SPEED;
+    private static final IntOption BUCKET_THROW_MAX;
     private static final DoubleOption NETHER_FOG_RAIN_MIN_FULLNESS;
     private static final DoubleOption NETHER_FOG_RAIN_CHANCE;
     private static final IntOption NETHER_FOG_RAIN_COST;
@@ -426,6 +430,18 @@ public final class DynamicAtmosphereServerConfig {
         FALLING_LIQUID_TIMEOUT = integer(builder, "timeoutTicks", 200, 20, 72_000);
         builder.pop();
 
+        builder.push("bucketThrow");
+        builder.comment("Using a filled water or lava bucket throws exactly what it holds the way the player faces.",
+            "Sneaking pours it at once, as before. Off pours always. Only for liquids Flowing Fluids handles.");
+        BUCKET_THROW_ENABLED = bool(builder, "enabled", true);
+        builder.comment("Dispensers throw too when the block in front of them is open and dry.");
+        BUCKET_THROW_DISPENSERS = bool(builder, "dispensers", true);
+        builder.comment("Starting speed in blocks per tick.");
+        BUCKET_THROW_SPEED = decimal(builder, "speed", 0.75, 0.05, 2);
+        builder.comment("Thrown drops one dimension may hold. At the limit a throw does nothing and the bucket stays full.");
+        BUCKET_THROW_MAX = integer(builder, "maxPerDimension", 256, 1, 16_384);
+        builder.pop();
+
         builder.push("heavyGas");
         // Shared by Void Gas, Obsidian Powder and Slime: their dissipation chance is Smoke's own
         // dissipationChance() divided by this factor, keeping Smoke's dissipationAmount() as maxLoss.
@@ -695,6 +711,7 @@ public final class DynamicAtmosphereServerConfig {
                 NETHER_FOG_NETHERRACK_SAMPLES.get(), NETHER_FOG_NETHERRACK_EMISSION.get(),
                 NETHER_FOG_NETHERRACK_MAX_FULLNESS.get()),
             new FallingLiquid(FALLING_LIQUID_ENABLED.get(), FALLING_LIQUID_MAX.get(), FALLING_LIQUID_TIMEOUT.get()),
+            new BucketThrowing(BUCKET_THROW_ENABLED.get(), BUCKET_THROW_DISPENSERS.get(), BUCKET_THROW_SPEED.get(), BUCKET_THROW_MAX.get()),
             new EndSand(END_SAND_RISE_INTERVAL.get()),
             new PlantGrowth(PLANT_CHANCE.get(), PLANT_COST.get()),
             new Integrations(CREATE_FAN_RPM_COEFFICIENT.get(), CREATE_FAN_INTERVAL.get(), CREATE_FAN_CHUNK_BUDGET.get()),
@@ -814,7 +831,7 @@ public final class DynamicAtmosphereServerConfig {
 
     public record Snapshot(RuntimeTuning runtime, Vapor vapor, VerticalMovement verticalMovement, Smoke smoke, Dust dust, VoidGas voidGas,
                            Exhaust exhaust, Slime slime, ObsidianPowder obsidianPowder, GlowGas glowGas,
-                           NetherFog netherFog, FallingLiquid fallingLiquid, EndSand endSand, PlantGrowth plantGrowth,
+                           NetherFog netherFog, FallingLiquid fallingLiquid, BucketThrowing bucketThrow, EndSand endSand, PlantGrowth plantGrowth,
                            Integrations integrations, HeavyGas heavyGas, Magma magma,
                            Lightning lightning, GhastSpawn ghastSpawn, ZombieFog zombieFog,
                            SlimePrecipitation slimePrecipitation,
@@ -878,6 +895,7 @@ public final class DynamicAtmosphereServerConfig {
                             int netherrackEmission, double netherrackMaxFullness) { }
     /** MINECRAFT-1 (B4): the first config section whose key is read by a registered Block, not simulation code. */
     public record FallingLiquid(boolean enabled, int maxPerDimension, int timeoutTicks) { }
+    public record BucketThrowing(boolean enabled, boolean dispensers, double speed, int maxPerDimension) { }
     public record EndSand(int riseIntervalTicks) { }
     public record PlantGrowth(double chance, int cost) { }
     public record Integrations(double createFanTransportPerRpm, int createFanIntervalTicks,

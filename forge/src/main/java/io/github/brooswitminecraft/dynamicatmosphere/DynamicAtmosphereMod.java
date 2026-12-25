@@ -61,6 +61,7 @@ public class DynamicAtmosphereMod {
         ForgeSmokeStorage.register(modEventBus);
         ForgeMaterialStorage.register(modEventBus);
         ForgeTerrainFacts.register(modEventBus);
+        modEventBus.addListener((FMLCommonSetupEvent event) -> event.enqueueWork(BucketThrow::registerDispensers));
         prototype = new ForgeAtmospherePrototype();
         NeoForge.EVENT_BUS.addListener(prototype::onServerTick);
         NeoForge.EVENT_BUS.addListener(prototype::onMomentumEntityTick);
@@ -82,6 +83,8 @@ public class DynamicAtmosphereMod {
         NeoForge.EVENT_BUS.addListener(prototype.packRules::onLivingTick);
         NeoForge.EVENT_BUS.addListener(VaporOverheadTerrain::onTagsUpdated);
         NeoForge.EVENT_BUS.addListener(LavaWaterMagmaGameplay::onFluidPlaceBlock);
+        // Last, and never for a use something else already refused.
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, BucketThrow::onUse);
         DustGameplay dust = prototype.dustGameplay();
         NeoForge.EVENT_BUS.addListener(dust::onEntityTick);
         NeoForge.EVENT_BUS.addListener(dust::onLivingDamage);
