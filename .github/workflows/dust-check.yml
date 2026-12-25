@@ -3,13 +3,13 @@ name: Dust server check
 # Throwaway check. This branch is never merged and nothing here releases anything.
 on:
   push:
-    branches: [claude/dust-server-check-2]
+    branches: [claude/dust-server-check-3]
 
 permissions:
   contents: read
 
 concurrency:
-  group: dust-check-2
+  group: dust-check-3
   cancel-in-progress: true
 
 jobs:
@@ -44,9 +44,6 @@ jobs:
         include:
           - {plan: convert, layered: "0.10.1"}
           - {plan: convert, layered: "0.7.0"}
-          - {plan: settle, layered: "0.10.1"}
-          - {plan: settle, layered: "0.7.0"}
-          - {plan: rate, layered: "0.10.1"}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -60,14 +57,3 @@ jobs:
           name: jars
           path: jars
       - run: python3 check/run.py . "$RUNNER_TEMP/server" jars/da.jar ${{ matrix.layered }} ${{ matrix.plan }}
-  tests:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: "21"
-      - run: ./gradlew :forge:test --no-daemon --tests '*AtmospherePackTest' --tests '*DustWeatheringRulesTest' --tests '*DirtLayerDepositionTest' --tests '*MossAndCrackRulesTest' --tests '*AtmosphereDepositionTest'

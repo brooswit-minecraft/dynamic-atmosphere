@@ -197,10 +197,10 @@ final class DustCheck {
             set(level, at(c, 1, 0, 1), from);
             c.steps = chain(block, false);
             c = add(level, "waterlogged-neighbour", name(block));
-            set(level, at(c, 1, 0, 1), from); set(level, at(c, 2, 0, 1), wetSlab());
+            wall(level, at(c, 2, 1, 1)); set(level, at(c, 2, 1, 1), wetSlab()); set(level, at(c, 1, 1, 1), from);
             c.wet = true; c.steps = chain(block, true);
             c = add(level, "water-below", name(block));
-            set(level, at(c, 1, 0, 1), from); set(level, at(c, 1, -1, 1), Blocks.WATER.defaultBlockState());
+            wall(level, at(c, 1, 1, 1)); set(level, at(c, 1, 1, 1), Blocks.WATER.defaultBlockState()); set(level, at(c, 1, 2, 1), from);
             c.wet = true; c.steps = chain(block, true);
             c = add(level, "enclosed", name(block));
             wall(level, at(c, 1, 1, 1)); set(level, at(c, 1, 1, 1), from);
@@ -219,6 +219,7 @@ final class DustCheck {
             set(level, at(c, 1, 0, 1), from);
             c.still = true;
             c = add(level, "sixteen", name(block));
+            c.still = chain(block, false) == 0;
             for (int k = 0; k < 16; k++) set(level, at(c, k), from);
             c = add(level, "wet-sixteen", name(block));
             for (int k = 0; k < 16; k++) set(level, at(c, k), from);
@@ -235,6 +236,7 @@ final class DustCheck {
         for (var id : List.of("sandstone", "red_sandstone")) others.add(BuiltInRegistries.BLOCK.get(ResourceLocation.parse("dynamicterrain:layered_" + id)));
         for (boolean wet : new boolean[] {false, true}) for (var block : others) {
             var c = add(level, wet ? "other-wet" : "other-dry", name(block));
+            if (block == Blocks.LAVA) for (var side : Direction.Plane.HORIZONTAL) set(level, at(c, 1, 0, 1).relative(side), Blocks.BEDROCK.defaultBlockState());
             set(level, at(c, 1, 0, 1), block.defaultBlockState());
             c.wet = wet; c.vapor = wet ? 1 : 0; c.still = true;
             if (level.getBlockEntity(at(c, 1, 0, 1)) instanceof ChestBlockEntity chest) chest.setItem(3, new ItemStack(Items.DIAMOND, 7));
