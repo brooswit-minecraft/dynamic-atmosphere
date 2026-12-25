@@ -67,4 +67,4 @@ jobs:
           if python3 scripts/boot-layered-blocks.py "$jar" --dust-fixture "$(ls forge/build/fixtures/*dust-fixture*.jar | head -n1)" \
               --qa-fixture "$(ls forge/build/fixtures/*qa-fixture*.jar | head -n1)" > boot.log 2>&1; then tail -40 boot.log; echo "NOT NOTICED"; exit 1; fi
           tail -15 boot.log
-          grep "RuntimeError: Flower check: 10 cases, .*refused.*rewritten" boot.log
+          grep "RuntimeError: Flower check: 13 cases, .*refused.*rewritten" boot.log
