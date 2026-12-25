@@ -66,6 +66,17 @@ class OreEssencesTest {
         for (var ore : required) assertNotNull(OreEssencesTest.class.getResource("/data/c/tags/block/" + ore.substring(3) + ".json"), ore);
     }
 
+    @Test void anOreInTwoColorTagsGlintsInBothAndOthersInOneOrNone() {
+        var random = net.minecraft.util.RandomSource.create(4242);
+        var counts = new java.util.EnumMap<DyeColor, Integer>(DyeColor.class);
+        for (int i = 0; i < 10_000; i++)
+            counts.merge(OreEssences.color(tag -> tag == OreEssences.tag(DyeColor.BLUE) || tag == OreEssences.tag(DyeColor.WHITE), random), 1, Integer::sum);
+        assertEquals(Set.of(DyeColor.BLUE, DyeColor.WHITE), counts.keySet());
+        assertEquals(0.5, counts.get(DyeColor.BLUE) / 10_000.0, 0.02);
+        for (var dye : DyeColor.values()) assertEquals(dye, OreEssences.color(tag -> tag == OreEssences.tag(dye), random));
+        assertNull(OreEssences.color(tag -> false, random));
+    }
+
     @Test void aGlintStaysVisibleForTheDarkestDye() {
         for (var dye : DyeColor.values()) for (int shift : new int[] {0, 8, 16}) {
             float channel = OreEssences.channel(dye, shift);
@@ -93,5 +104,11 @@ class OreEssencesTest {
             assertThrows(IllegalArgumentException.class, () -> PowderToEssence.check("dynamicatmosphere:" + kept, yellow, 8, graph), kept);
         assertThrows(IllegalArgumentException.class, () -> PowderToEssence.check("dynamicatmosphere:brimstone", "dynamicatmosphere:pollen", 8, graph));
         assertThrows(IllegalArgumentException.class, () -> PowderToEssence.check("dynamicatmosphere:brimstone", yellow, 0, graph));
+        // A pack's own color graph can't open the way to a kept gas either.
+        for (var kept : List.of("vapor", "glow_gas", "slime")) {
+            var override = json(ATMOSPHERE + "color_graph/dyes.json");
+            override.getAsJsonObject("essences").addProperty("yellow", "dynamicatmosphere:" + kept);
+            assertThrows(IllegalArgumentException.class, () -> ColorGraph.parse(override), kept);
+        }
     }
 }
