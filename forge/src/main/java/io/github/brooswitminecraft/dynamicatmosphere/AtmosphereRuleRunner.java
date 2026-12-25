@@ -398,6 +398,7 @@ final class AtmosphereRuleRunner {
             if (applied && each && paidAhead) DynamicAtmosphereMod.emitMaterial(level, material, origin, paid);
             return applied;
         }
+        if (rule.item() != null) return rule.item().drop(level, origin);
         if (rule.spawn() != null) return rule.spawn().attempt(level, origin, BuiltInRegistries.ENTITY_TYPE.get(rule.target()));
         int start = level.random.nextInt(64);
         // All 64 positions share one vapor cell, so it is looked up at most once.
