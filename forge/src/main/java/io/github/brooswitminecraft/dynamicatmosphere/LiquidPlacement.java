@@ -37,9 +37,18 @@ final class LiquidPlacement {
 
     static boolean usesFlowingFluids() { return SET_AMOUNT != null; }
 
-    /** Levels of {@code liquid} the block at {@code pos} still takes, 0 when it is anything else. */
+    /** Whether the block and all its neighbours are in loaded chunks. Asked before any look at them, which would load them. */
+    static boolean loadedAround(ServerLevel level, BlockPos pos) {
+        return level.hasChunksAt(pos.getX() - 1, pos.getZ() - 1, pos.getX() + 1, pos.getZ() + 1);
+    }
+
+    static boolean ready(ServerLevel level, BlockPos pos) {
+        return level.isInWorldBounds(pos) && loadedAround(level, pos);
+    }
+
+    /** Levels of {@code liquid} the block at {@code pos} still takes, 0 when it is anything else or not {@link #ready}. */
     static int room(ServerLevel level, BlockPos pos, LiquidBlock liquid) {
-        if (!level.isInWorldBounds(pos)) return 0;
+        if (!ready(level, pos)) return 0;
         var state = level.getBlockState(pos);
         if (state.isAir()) return LiquidLoad.MAX_UNITS;
         return state.is(liquid) ? Math.max(0, LiquidLoad.MAX_UNITS - state.getFluidState().getAmount()) : 0;
@@ -51,6 +60,7 @@ final class LiquidPlacement {
      * {@code exchange} marks the liquid as moved material rather than liquid that newly appeared.
      */
     static int place(ServerLevel level, BlockPos rest, LiquidBlock liquid, int units, boolean exchange) {
+        if (!ready(level, rest)) return 0;
         int left = units - fill(level, rest, liquid, units, exchange);
         if (left > 0) left -= fill(level, rest.above(), liquid, left, exchange);
         // Sideways only from a block a drop can really be in the middle of.
@@ -62,13 +72,28 @@ final class LiquidPlacement {
         return units - left;
     }
 
-    /** Adds up to {@code units} to one block and returns how many it took. */
+    /**
+     * Adds up to {@code units} to one block and returns how many it took, counted from what the block
+     * holds afterwards: another mod may allow only part of a change, or put something else there.
+     */
     static int fill(ServerLevel level, BlockPos pos, LiquidBlock liquid, int units, boolean exchange) {
         int moved = Math.min(units, room(level, pos, liquid));
-        if (moved <= 0 || !level.hasChunksAt(pos.offset(-1, -1, -1), pos.offset(1, 1, 1))) return 0;
+        if (moved <= 0) return 0;
         var old = level.getBlockState(pos);
         int next = (old.isAir() ? 0 : old.getFluidState().getAmount()) + moved;
-        return write(level, pos.immutable(), liquid, next, exchange) || level.getBlockState(pos) != old ? moved : 0;
+        boolean written = write(level, pos.immutable(), liquid, next, exchange);
+        var now = level.getBlockState(pos);
+        return taken(next - moved, moved, now.is(liquid) ? now.getFluidState().getAmount() : -1, written && now != old);
+    }
+
+    /**
+     * How many of {@code moved} levels went in, when the block held {@code before} levels and now holds
+     * {@code after}, or no such liquid when that is -1. {@code written} means the change went through:
+     * liquid that is gone again at once has been used up by a reaction, like lava turning to stone at water.
+     */
+    static int taken(int before, int moved, int after, boolean written) {
+        if (after < 0) return written ? moved : 0;
+        return Math.clamp(after - before, 0, moved);
     }
 
     private static boolean write(ServerLevel level, BlockPos pos, LiquidBlock liquid, int amount, boolean exchange) {

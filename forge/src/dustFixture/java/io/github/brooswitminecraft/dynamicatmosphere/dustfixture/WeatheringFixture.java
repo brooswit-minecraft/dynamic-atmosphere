@@ -321,7 +321,7 @@ final class WeatheringFixture {
         return new Report(converted, settled, unchanged, refused, RefusingBlock.refusals, problems);
     }
 
-    private static int[] amountAndCapacity(ServerLevel level, BlockPos pos, String material) {
+    static int[] amountAndCapacity(ServerLevel level, BlockPos pos, String material) {
         Object cell = call("packCell", level, pos, material);
         try {
             var type = cell.getClass();
@@ -334,7 +334,7 @@ final class WeatheringFixture {
     }
 
     /** Vapor and Smoke have no public cell view, and shipping one only for a test is not worth it. */
-    private static Object call(String name, Object... arguments) {
+    static Object call(String name, Object... arguments) {
         try {
             var field = DynamicAtmosphereMod.class.getDeclaredField("prototype");
             field.setAccessible(true);

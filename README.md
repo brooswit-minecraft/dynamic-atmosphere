@@ -226,7 +226,7 @@ In either rule family, `fluid_units` selects an exact transfer of 1–8 liquid l
 
 Condensed liquid does not appear as blocks in midair. Unless it tops up liquid already in the cell or forms right on something that holds it, it falls as one small drop with ordinary falling-block gravity and collision, and becomes liquid only where it lands. A drop carries an exact number of levels and the material paid for them. It can't be swum in, pushed, picked up or blown by wind, and it is saved with its chunk.
 
-A drop places its levels through Flowing Fluids' own amount setter, into the block it came to rest in, then the one above, then the open blocks beside it. It only ever enters air or the same liquid with room. Levels that don't fit stay in the drop, which tries again once a second. After `fallingLiquid.timeoutTicks` (200), or when it falls out of the world, the unplaced share of the material goes back into the air. Drops of the same liquid, material and rule that form together merge while one can hold all 8 levels. Each dimension holds at most `fallingLiquid.maxPerDimension` (512) drops; at that limit nothing condenses and nothing is spent. Set `fallingLiquid.enabled` to `false` to place condensed liquid in the air at once, as before. `/dynamicatmosphere status` counts drops formed, merged, landed, returned and lost.
+A drop places its levels through Flowing Fluids' own amount setter, into the block it came to rest in, then the one above, then the open blocks beside it. It only ever enters air or the same liquid with room. Levels that don't fit stay in the drop, which tries again once a second. After `fallingLiquid.timeoutTicks` (200), or when it falls out of the world, the unplaced share of the material goes back into the air. What the air there has no room for stays with the drop, which keeps trying; nothing it was paid is ever lost. A drop never loads a chunk: at the edge of the loaded ones it waits, whole, until the chunk beside it is there too. Drops of the same liquid, material and rule that form together merge while one can hold all 8 levels. Each dimension holds at most `fallingLiquid.maxPerDimension` (512) drops; at that limit nothing condenses and nothing is spent. Set `fallingLiquid.enabled` to `false` to place condensed liquid in the air at once, as before. `/dynamicatmosphere status` counts drops formed, merged, landed and returned.
 
 ## Ten Materials
 
@@ -316,7 +316,8 @@ lava deposit of 3 levels (never a source). It comes down as one falling drop
 (see [Falling drops](#falling-drops)) carrying the fog the shower paid, and is
 written into the air on that floor when it lands. The rules below are checked
 when the drop starts and again where it lands; if they no longer hold, nothing
-is placed and the fog goes back into the air. A deposit goes only where the floor is walled or floored
+is placed and the fog goes back into the air. A shower whose deposit can't form
+(the dimension is at its limit of drops, say) spends no fog and keeps its turn. A deposit goes only where the floor is walled or floored
 for 4 blocks around and no lava of any origin is within 5 blocks; anything not
 known to be safe means no deposit. Vanilla dries a deposit on its next fluid
 tick. Flowing Fluids keeps it as a small finite puddle that persists and follows

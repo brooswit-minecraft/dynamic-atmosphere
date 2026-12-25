@@ -140,6 +140,11 @@ final class NetherLavaRain {
             return taken;
         }
 
+        /** Returns a placement that was taken but could not be used. */
+        void giveBack(K key) {
+            buckets.computeIfPresent(key, (dimension, bucket) -> new Bucket(bucket.tokens() + 1, bucket.tick()));
+        }
+
         void clear() {
             buckets.clear();
         }
