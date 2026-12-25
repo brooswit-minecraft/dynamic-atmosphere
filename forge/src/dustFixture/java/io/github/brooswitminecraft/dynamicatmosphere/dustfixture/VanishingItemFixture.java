@@ -76,9 +76,11 @@ final class VanishingItemFixture {
             var cell = CELLS.get(c);
             level.getEntitiesOfClass(ItemEntity.class, inside(c)).forEach(Entity::discard);
             for (int i = 0; i < 64; i++) level.setBlock(at(c, i), room(cell)[i], Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
-            int capacity = WeatheringFixture.amountAndCapacity(level, origin(c), MATERIAL)[1];
-            if (capacity != capacity(cell)) throw new IllegalStateException(cell.name() + " holds " + capacity);
-            if (!(boolean) WeatheringFixture.call("emitPack", level, origin(c), MATERIAL, start(cell)))
+            int[] gas = WeatheringFixture.amountAndCapacity(level, origin(c), MATERIAL);
+            if (gas[1] != capacity(cell)) throw new IllegalStateException(cell.name() + " holds " + gas[1]);
+            // A second round finds what the first one left.
+            int missing = start(cell) - gas[0];
+            if (missing != 0 && !(boolean) WeatheringFixture.call("emitPack", level, origin(c), MATERIAL, missing))
                 throw new IllegalStateException("No gas accepted in " + cell.name());
             if (cell.name().equals("beside an ordinary drop")) {
                 var ordinary = new ItemEntity(level, origin(c).getX() + 0.5, origin(c).getY() + 1, origin(c).getZ() + 0.5,
