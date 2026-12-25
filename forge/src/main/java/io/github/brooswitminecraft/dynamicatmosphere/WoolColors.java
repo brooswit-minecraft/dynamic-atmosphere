@@ -1,8 +1,10 @@
 package io.github.brooswitminecraft.dynamicatmosphere;
 
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
@@ -45,8 +47,14 @@ public final class WoolColors {
     private static final Supplier<AttachmentType<Integer>> SHEEP = TYPES.register("sheep_color", () ->
         AttachmentType.builder(() -> 0).serialize(com.mojang.serialization.Codec.INT).build());
 
+    /** One block of one chunk. The chunk tells apart the same coordinates in two dimensions. */
+    record Place(Object chunk, BlockPos pos) {
+        Place { pos = pos.immutable(); }
+        boolean is(Object otherChunk, BlockPos otherPos) { return chunk == otherChunk && pos.equals(otherPos); }
+    }
+
     /** The block or sheep we are recoloring right now, so its own change doesn't clear its record. */
-    private static BlockPos ourBlock;
+    private static Place ourBlock;
     private static Sheep ourSheep;
 
     private WoolColors() { }
@@ -95,7 +103,7 @@ public final class WoolColors {
         var known = records == null ? null : records.original(pos, now);
         var original = known == null ? now : known;
         if (next != original && records != null && records.full() && !records.has(pos)) return false;
-        ourBlock = pos;
+        ourBlock = new Place(chunk, pos);
         try {
             if (!ExactChange.apply(level, pos, Wool.block(next).defaultBlockState(), null)) return false;
         } finally {
@@ -119,20 +127,30 @@ public final class WoolColors {
 
     /** Any other change of a wool block, by hand or not, makes its next color the original one. */
     static void blockChanged(LevelChunk chunk, BlockPos pos, BlockState previous) {
-        if (color(previous) != null && !pos.equals(ourBlock)) forget(chunk, pos);
+        if (color(previous) != null && (ourBlock == null || !ourBlock.is(chunk, pos))) forget(chunk, pos);
     }
 
-    /** Moves the chunk's recolored wool toward its original colors. Wool we never changed is not looked at. */
+    /**
+     * Moves the chunk's recolored wool toward its original colors, with one try per 4x4x4 cell of gas.
+     * Wool we never changed is not looked at.
+     */
     static void restore(ForgeAtmospherePrototype runtime, ServerLevel level, LevelChunk chunk, AtmospherePack.Rule rule) {
         var records = records(chunk);
         if (records == null || records.isEmpty()) return;
+        var tried = new HashSet<BlockPos>();
         for (var pos : records.some(level.random.nextInt(records.size()), PER_VISIT, chunk.getPos().x, chunk.getPos().z)) {
             var now = color(chunk.getBlockState(pos));
             var original = records.original(pos, now);
             if (original == null) { forget(chunk, pos); continue; }
             var next = next(AtmospherePack.current.colors(), now, original.getName());
-            if (next != null) runtime.applyRuleAt(level, pos, rule, () -> recolor(level, chunk, pos, now, next));
+            if (next != null && firstInCell(tried, pos)) runtime.applyRuleAt(level, pos, rule, () -> recolor(level, chunk, pos, now, next));
         }
+    }
+
+    /** Whether {@code pos} is the first one given for its cell; {@code cells} remembers them. */
+    static boolean firstInCell(Set<BlockPos> cells, BlockPos pos) {
+        int size = AtmosphereGridLayout.CELL_SIZE;
+        return cells.add(new BlockPos(Math.floorDiv(pos.getX(), size), Math.floorDiv(pos.getY(), size), Math.floorDiv(pos.getZ(), size)));
     }
 
     /** The color the sheep had before we changed it, or null when we didn't or it was dyed since. */
@@ -164,9 +182,14 @@ public final class WoolColors {
         return true;
     }
 
-    /** Called before a sheep takes a color. A sheep that hasn't ticked is being loaded and keeps its record. */
+    /** Called before a sheep takes a color for any reason but loading its saved data. */
     public static void sheepColored(Sheep sheep, DyeColor color) {
-        if (sheep == ourSheep || sheep.tickCount == 0 || sheep.level().isClientSide || sheep.getColor() == color) return;
+        if (sheep == ourSheep || sheep.level().isClientSide || sheep.getColor() == color) return;
         if (sheep.hasData(SHEEP.get())) sheep.removeData(SHEEP.get());
+    }
+
+    /** Called after a sheep has read its saved data, which may have given it another color. */
+    public static void sheepLoaded(Sheep sheep) {
+        if (!sheep.level().isClientSide && sheep.hasData(SHEEP.get()) && original(sheep) == null) sheep.removeData(SHEEP.get());
     }
 }
