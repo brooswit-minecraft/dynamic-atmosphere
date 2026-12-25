@@ -117,8 +117,11 @@ final class VanishingItemFixture {
         }
         level.getEntitiesOfClass(ItemEntity.class, new AABB(ordinaryGold())).forEach(Entity::discard);
         // Two high, with a way out: gas that the gold shuts in would break it, as the only block here that can break.
-        for (var pos : BlockPos.betweenClosed(ordinaryGold().offset(0, 0, -4), ordinaryGold().above()))
+        for (var pos : Boolean.getBoolean("gold.sealed") ? List.of(ordinaryGold())
+                : BlockPos.betweenClosed(ordinaryGold().offset(0, 0, -4), ordinaryGold().above()))
             level.setBlock(pos, AIR, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+        if (Boolean.getBoolean("gold.vapor") && !(boolean) WeatheringFixture.call("emitPack", level, ordinaryGold(), "dynamicatmosphere:vapor", 8))
+            throw new IllegalStateException("No vapor");
         var gold = new ItemEntity(level, ordinaryGold().getX() + 0.5, ordinaryGold().getY(), ordinaryGold().getZ() + 0.5,
             new ItemStack(Items.GOLD_BLOCK), 0, 0, 0);
         gold.lifespan = 20;

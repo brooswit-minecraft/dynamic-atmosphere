@@ -1,0 +1,60 @@
+name: Gold pocket check
+
+# Throwaway check. This branch is never merged and nothing here releases anything.
+on:
+  push:
+    branches: [claude/gold-pocket-check]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gold-pocket
+  cancel-in-progress: true
+
+jobs:
+  jars:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - run: |
+          set -euo pipefail
+          mkdir out
+          ./gradlew build -x test --no-daemon --continue || { python3 -c "import glob,re;[print(re.sub('<[^>]+>','',open(f).read())[:6000]) for f in glob.glob('forge/build/test-results/test/*.xml') if '<failure' in open(f).read()]"; exit 1; }
+          cp forge/build/fixtures/*.jar out/
+          cp "$(ls forge/build/libs/dynamicatmosphere-*.jar | grep -v sources | head -n1)" out/da.jar
+          sha256sum out/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jar-new
+          path: out
+  boot:
+    needs: jars
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        case: ["-Dgold.sealed=true", "-Dgold.sealed=true -Dgold.vapor=true", "-Dgold.vapor=true"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/download-artifact@v4
+        with:
+          name: jar-new
+          path: jar
+      - run: python3 scripts/boot-layered-blocks.py jar/da.jar --dust-fixture jar/dynamicatmosphere-dust-fixture-*.jar --qa-fixture jar/dynamicatmosphere-qa-fixture-*.jar
+        env:
+          JAVA_TOOL_OPTIONS: ${{ matrix.case }}
