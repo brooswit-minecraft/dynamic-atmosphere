@@ -58,7 +58,8 @@ class AtmospherePackTest {
             assertEquals(AtmospherePack.SeedPlacement.ABOVE_AIR, sandDust.placement());
             assertEquals(0.12, sandDust.chance());
             assertEquals(25, sandDust.amount());
-            assertEquals(EnumSet.allOf(AtmospherePack.Family.class), snapshot.rules().stream()
+            // Item drops are there for datapacks: no shipped rule makes them, so none can compete with a layer.
+            assertEquals(EnumSet.complementOf(EnumSet.of(AtmospherePack.Family.ATMOSPHERE_TO_ITEM)), snapshot.rules().stream()
                 .map(AtmospherePack.Rule::family).collect(java.util.stream.Collectors.toSet()));
             var wear = snapshot.recurring().stream().filter(r -> r.kinetics() != null).findFirst().orElseThrow();
             assertEquals(300, wear.interval());
