@@ -30,6 +30,7 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
@@ -63,6 +64,14 @@ import org.slf4j.Logger;
 final class ForgeAtmospherePrototype {
 
     private static final Logger LOGGER = LogUtils.getLogger();
+    // At most 256 scheduled sources in four 64-source slices per server tick, across all grids.
+    // A small slice also bounds the number of terrain capacity queries before yielding.
+    static final int SPREAD_SLICE = 64;
+    static final int SPREAD_SLICES_PER_TICK = 4;
+    static final int DIRTY_KEYS_PER_GRID_PER_TICK = 512;
+    static final int MATERIAL_DIRTY_KEYS_PER_TICK = 2048;
+    private int simulationCursor;
+    private int materialDirtyCursor;
 
     private static DynamicAtmosphereServerConfig.Snapshot tuning() {
         return DynamicAtmosphereServerConfig.snapshot();
@@ -237,7 +246,7 @@ final class ForgeAtmospherePrototype {
     final AtmosphereRuleRunner packRules = new AtmosphereRuleRunner(this);
 
     void installPack(AtmospherePack.Snapshot snapshot) {
-        flushMaterialDirtyChunks();
+        flushMaterialDirtyChunks(null, Integer.MAX_VALUE);
         var active = new LinkedHashSet<>(AtmosphereMaterial.BUILT_INS);
         for (String id : snapshot.materials().keySet()) {
             if (!id.equals("dynamicatmosphere:smoke") && !id.equals("dynamicatmosphere:vapor"))
@@ -700,18 +709,14 @@ final class ForgeAtmospherePrototype {
         packRules.tick(server,serverTicks);
         packRules.seedGeneratedChunks(server);
         processFans(server);
-        advanceSimulation(server);
-        advanceSmokeSimulation(server);
-        advanceMaterialSimulations(server);
-        flushDirtyChunks();
-        flushSmokeDirtyChunks();
-        flushMaterialDirtyChunks();
+        advanceScheduledSimulations(server);
+        flushDirtyChunks(null, DIRTY_KEYS_PER_GRID_PER_TICK);
+        flushSmokeDirtyChunks(null, DIRTY_KEYS_PER_GRID_PER_TICK);
+        flushMaterialDirtyChunks(null, MATERIAL_DIRTY_KEYS_PER_TICK);
         int syncIntervalTicks = tuning().runtime().syncIntervalTicks();
         if (serverTicks % syncIntervalTicks == 0) {
             syncAllPlayers(server, serverTicks, syncIntervalTicks, tuning().runtime().fullSnapshotIntervalTicks());
-            flushDirtyChunks();
-            flushSmokeDirtyChunks();
-            flushMaterialDirtyChunks();
+            // Sync may import more chunks. Their changes remain queued for the next budgeted tick.
         }
     }
 
@@ -744,9 +749,7 @@ final class ForgeAtmospherePrototype {
                 clearScanCursors(key);
                 ChunkState state = chunks.get(key);
                 if (state != null && state.chunk == chunk) {
-                    flushDirtyChunks();
-                    flushSmokeDirtyChunks();
-                    flushMaterialDirtyChunks();
+                    flushChunkBeforeEviction(key);
                     chunks.remove(key);
                     packRules.chunk(key,false);
                     state.cells.keySet().forEach(grid::remove);
@@ -754,6 +757,7 @@ final class ForgeAtmospherePrototype {
                     for (AtmosphereMaterial material : AtmosphereMaterial.values()) {
                         state.materialCells.get(material).keySet().forEach(materialGrids.get(material)::remove);
                     }
+                    discardEvictedDirtyKeys(key);
                     dropSharedChunkCellCache(key);
                 }
             };
@@ -791,8 +795,16 @@ final class ForgeAtmospherePrototype {
         }
     }
 
+    // Graceful stop is a durability barrier before the server saves and closes levels.
+    void onServerStopping(ServerStoppingEvent event) {
+        flushDirtyChunks(null, Integer.MAX_VALUE);
+        flushSmokeDirtyChunks(null, Integer.MAX_VALUE);
+        flushMaterialDirtyChunks(null, Integer.MAX_VALUE);
+    }
+
     void onServerStopped(ServerStoppedEvent event) {
         serverTicks = 0;
+        simulationCursor = materialDirtyCursor = 0;
         producerCycles = 0;
         producerChecks = 0;
         producerSamples = 0;
@@ -822,12 +834,12 @@ final class ForgeAtmospherePrototype {
         materialPayloadsSent = 0;
         worldId = null;
         grid.clear();
-        grid.drainDirtyKeys();
+        grid.clearDirtyKeys();
         smokeGrid.clear();
-        smokeGrid.drainDirtyKeys();
+        smokeGrid.clearDirtyKeys();
         materialGrids.values().forEach(materialGrid -> {
             materialGrid.clear();
-            materialGrid.drainDirtyKeys();
+            materialGrid.clearDirtyKeys();
         });
         chunks.clear();
         packRules.configure(new AtmospherePack.Snapshot(Map.of(),List.of(),Map.of()),0);
@@ -903,6 +915,7 @@ final class ForgeAtmospherePrototype {
             if (level == null || level.getChunkSource().getChunkNow(key.x(), key.z()) != state.chunk) {
                 continue;
             }
+            flushChunkBeforeEviction(key);
             dimensionedTargets.add(Map.entry(key.dimension(), toLoadedChunkTarget(state)));
         }
         Map<ResourceKey<Level>, DumpReport> report =
@@ -1642,7 +1655,24 @@ final class ForgeAtmospherePrototype {
             && level.getChunkSource().getChunkNow(key.x(), key.z()) == state.chunk;
     }
 
-    private void advanceSimulation(MinecraftServer server) {
+    void advanceScheduledSimulations(MinecraftServer server) {
+        var materials = AtmosphereMaterial.values();
+        int count = materials.length + 2;
+        int limit = Math.min(SPREAD_SLICE, tuning().runtime().maxSpreadSourcesPerMaterialPerTick());
+        simulationCursor = AtmosphereTickBudget.run(count, simulationCursor, SPREAD_SLICES_PER_TICK,
+            next -> {
+                var selected = next == 0 ? grid : next == 1 ? smokeGrid : materialGrids.get(materials[next - 2]);
+                return selected.hasDueWork(serverTicks);
+            }, next -> {
+                if (next == 0) advanceSimulation(server, limit);
+                else if (next == 1) advanceSmokeSimulation(server, limit);
+                else advanceMaterialSimulation(server, materials[next - 2], limit);
+            });
+        workRemaining |= grid.hasDueWork(serverTicks) || smokeGrid.hasDueWork(serverTicks)
+            || materialGrids.values().stream().anyMatch(candidate -> candidate.hasDueWork(serverTicks));
+    }
+
+    private void advanceSimulation(MinecraftServer server, int limit) {
         if (!grid.hasDueWork(serverTicks)) return;
         var capacities = new HashMap<AtmosphereGrid.CellKey<ResourceKey<Level>>, Integer>();
         ToIntFunction<AtmosphereGrid.CellKey<ResourceKey<Level>>> capacityAt = key ->
@@ -1656,7 +1686,7 @@ final class ForgeAtmospherePrototype {
             growPlants(server.getLevel(key.dimension()), grid, key, AtmosphereGrid.CELL_SIZE, capacityAt);
             capacities.clear();
             if (evaluateVaporEvents(server.getLevel(key.dimension()), key, capacityAt.applyAsInt(key))) capacities.clear();
-        }, key -> server.getLevel(key.dimension()) != null, canTransfer);
+        }, key -> server.getLevel(key.dimension()) != null, canTransfer, ignored -> { }, limit);
         materialMoved += spread.moved();
         blockedOverflow += spread.blockedOverflow();
         sourcesProcessed += spread.sourcesProcessed();
@@ -1728,7 +1758,7 @@ final class ForgeAtmospherePrototype {
         }
     }
 
-    private void advanceSmokeSimulation(MinecraftServer server) {
+    private void advanceSmokeSimulation(MinecraftServer server, int limit) {
         if (!smokeGrid.hasDueWork(serverTicks)) return;
         var capacities = new HashMap<AtmosphereGrid.CellKey<ResourceKey<Level>>, Integer>();
         ToIntFunction<AtmosphereGrid.CellKey<ResourceKey<Level>>> capacityAt = key ->
@@ -1753,7 +1783,7 @@ final class ForgeAtmospherePrototype {
             if (used > 0 && current != null) smokeGrid.set(key,
                 Math.max(0, current.amount() - used), serverTicks, capacityAt.applyAsInt(key));
 
-        }, key -> server.getLevel(key.dimension()) != null, canTransfer);
+        }, key -> server.getLevel(key.dimension()) != null, canTransfer, ignored -> { }, limit);
         materialMoved += spread.moved();
         blockedOverflow += spread.blockedOverflow();
         sourcesProcessed += spread.sourcesProcessed();
@@ -1763,80 +1793,78 @@ final class ForgeAtmospherePrototype {
             SmokeGridLayout.CELL_SIZE, capacities::clear);
     }
 
-    private void advanceMaterialSimulations(MinecraftServer server) {
-        for (AtmosphereMaterial material : AtmosphereMaterial.values()) {
-            var materialGrid = materialGrids.get(material);
-            if (!materialGrid.hasDueWork(serverTicks)) continue;
-            var capacities = new HashMap<AtmosphereGrid.CellKey<ResourceKey<Level>>, Integer>();
-            ToIntFunction<AtmosphereGrid.CellKey<ResourceKey<Level>>> capacityAt = key ->
-                capacities.computeIfAbsent(key,
-                    candidate -> materialCapacityAt(server.getLevel(candidate.dimension()), material, candidate));
-            BiPredicate<AtmosphereGrid.CellKey<ResourceKey<Level>>,
-                AtmosphereGrid.CellKey<ResourceKey<Level>>> canTransfer =
-                    (source, destination) -> canMaterialTransferDown(server, material, source, destination);
-            var spread = materialGrid.spread(serverTicks, capacityAt, key -> {
-                applyPreferredHeightDrift(server, materialGrid, key, material.cellSize(), material::home,
-                    capacityAt, canTransfer);
-                if (!materialGrid.gameplayDue(key, serverTicks, tuning().runtime().gameplayIntervalTicks())) return;
-                ServerLevel cellLevel = server.getLevel(key.dimension());
-                if (cellLevel == null) return;
-                BlockPos origin = materialCellOrigin(material, key);
-                if (material == AtmosphereMaterial.VOID_GAS) {
-                    voidGasGameplay.onProcessedCell(cellLevel, origin);
-                    dissipateHeavyGas(cellLevel, materialGrid, key, capacityAt);
-                }
-                if (material == AtmosphereMaterial.SLIME) {
-                    if (evaluateSlimePrecipitation(cellLevel, materialGrid, key, origin, capacityAt,
-                        materialGrid.get(key))) {
-                        capacities.clear();
-                    }
-                    var preDissipationCell = materialGrid.get(key);
-                    if (dissipateHeavyGas(cellLevel, materialGrid, key, capacityAt) > 0 && preDissipationCell != null) {
-                        slimeGameplay.onDissipation(cellLevel, origin,
-                            preDissipationCell.amount(), preDissipationCell.capacity());
-                    }
-                }
-                if (material == AtmosphereMaterial.ZOMBIE_FOG) {
-                    evaluateZombieFogHeatSink(cellLevel, materialGrid, key, origin, capacityAt);
-                }
-                if (material == AtmosphereMaterial.OBSIDIAN_POWDER) {
-                    dissipateHeavyGas(cellLevel, materialGrid, key, capacityAt);
-                    if (condenseEndSand(cellLevel, materialGrid, key, capacityAt)) {
-                        capacities.clear();
-                    }
-                }
-                if (material == AtmosphereMaterial.NETHER_GAS) {
-                    dissipateHeavyGas(cellLevel, materialGrid, key, capacityAt);
-                }
-                if (material == AtmosphereMaterial.EXHAUST) {
-                    int size = material.cellSize();
-                    exhaustGameplay.processTurn(cellLevel, origin,
-                        () -> cellLevel.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,
-                            new net.minecraft.world.phys.AABB(origin).expandTowards(size - 1, size - 1, size - 1)));
-                    growPlants(cellLevel, materialGrid, key, size, capacityAt);
+    private void advanceMaterialSimulation(MinecraftServer server, AtmosphereMaterial material, int limit) {
+        var materialGrid = materialGrids.get(material);
+        if (!materialGrid.hasDueWork(serverTicks)) return;
+        var capacities = new HashMap<AtmosphereGrid.CellKey<ResourceKey<Level>>, Integer>();
+        ToIntFunction<AtmosphereGrid.CellKey<ResourceKey<Level>>> capacityAt = key ->
+            capacities.computeIfAbsent(key,
+                candidate -> materialCapacityAt(server.getLevel(candidate.dimension()), material, candidate));
+        BiPredicate<AtmosphereGrid.CellKey<ResourceKey<Level>>,
+            AtmosphereGrid.CellKey<ResourceKey<Level>>> canTransfer =
+                (source, destination) -> canMaterialTransferDown(server, material, source, destination);
+        var spread = materialGrid.spread(serverTicks, capacityAt, key -> {
+            applyPreferredHeightDrift(server, materialGrid, key, material.cellSize(), material::home,
+                capacityAt, canTransfer);
+            if (!materialGrid.gameplayDue(key, serverTicks, tuning().runtime().gameplayIntervalTicks())) return;
+            ServerLevel cellLevel = server.getLevel(key.dimension());
+            if (cellLevel == null) return;
+            BlockPos origin = materialCellOrigin(material, key);
+            if (material == AtmosphereMaterial.VOID_GAS) {
+                voidGasGameplay.onProcessedCell(cellLevel, origin);
+                dissipateHeavyGas(cellLevel, materialGrid, key, capacityAt);
+            }
+            if (material == AtmosphereMaterial.SLIME) {
+                if (evaluateSlimePrecipitation(cellLevel, materialGrid, key, origin, capacityAt,
+                    materialGrid.get(key))) {
                     capacities.clear();
                 }
-                if (material == AtmosphereMaterial.DUST) {
-                    ServerLevel level = server.getLevel(key.dimension());
-                    if (level != null && DustTransformations.process(level,
-                        materialCellOrigin(material, key), level.random::nextDouble) != DustTransformations.Result.NONE) {
-                        capacities.clear();
-                    }
-                    dissipateDust(level, materialGrid, key, capacityAt);
+                var preDissipationCell = materialGrid.get(key);
+                if (dissipateHeavyGas(cellLevel, materialGrid, key, capacityAt) > 0 && preDissipationCell != null) {
+                    slimeGameplay.onDissipation(cellLevel, origin,
+                        preDissipationCell.amount(), preDissipationCell.capacity());
                 }
-                if (material == AtmosphereMaterial.NETHER_FOG
-                    && condenseNetherFog(cellLevel, materialGrid, key, capacityAt)) {
+            }
+            if (material == AtmosphereMaterial.ZOMBIE_FOG) {
+                evaluateZombieFogHeatSink(cellLevel, materialGrid, key, origin, capacityAt);
+            }
+            if (material == AtmosphereMaterial.OBSIDIAN_POWDER) {
+                dissipateHeavyGas(cellLevel, materialGrid, key, capacityAt);
+                if (condenseEndSand(cellLevel, materialGrid, key, capacityAt)) {
                     capacities.clear();
                 }
-            }, key -> server.getLevel(key.dimension()) != null, canTransfer);
-            materialMoved += spread.moved();
-            blockedOverflow += spread.blockedOverflow();
-            sourcesProcessed += spread.sourcesProcessed();
-            workRemaining |= spread.workRemaining();
-            searchLimited |= spread.searchLimited();
-            relievePressure(server, materialGrid, capacityAt, canTransfer, spread,
-                material.cellSize(), capacities::clear);
-        }
+            }
+            if (material == AtmosphereMaterial.NETHER_GAS) {
+                dissipateHeavyGas(cellLevel, materialGrid, key, capacityAt);
+            }
+            if (material == AtmosphereMaterial.EXHAUST) {
+                int size = material.cellSize();
+                exhaustGameplay.processTurn(cellLevel, origin,
+                    () -> cellLevel.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,
+                        new net.minecraft.world.phys.AABB(origin).expandTowards(size - 1, size - 1, size - 1)));
+                growPlants(cellLevel, materialGrid, key, size, capacityAt);
+                capacities.clear();
+            }
+            if (material == AtmosphereMaterial.DUST) {
+                ServerLevel level = server.getLevel(key.dimension());
+                if (level != null && DustTransformations.process(level,
+                    materialCellOrigin(material, key), level.random::nextDouble) != DustTransformations.Result.NONE) {
+                    capacities.clear();
+                }
+                dissipateDust(level, materialGrid, key, capacityAt);
+            }
+            if (material == AtmosphereMaterial.NETHER_FOG
+                && condenseNetherFog(cellLevel, materialGrid, key, capacityAt)) {
+                capacities.clear();
+            }
+        }, key -> server.getLevel(key.dimension()) != null, canTransfer, ignored -> { }, limit);
+        materialMoved += spread.moved();
+        blockedOverflow += spread.blockedOverflow();
+        sourcesProcessed += spread.sourcesProcessed();
+        workRemaining |= spread.workRemaining();
+        searchLimited |= spread.searchLimited();
+        relievePressure(server, materialGrid, capacityAt, canTransfer, spread,
+            material.cellSize(), capacities::clear);
     }
 
     private void dissipateDust(
@@ -3005,9 +3033,7 @@ final class ForgeAtmospherePrototype {
         importsRemaining--;
         if (previous != null) {
             // Normal unloading already persisted it; never merge two chunk incarnations.
-            flushDirtyChunks();
-            flushSmokeDirtyChunks();
-            flushMaterialDirtyChunks();
+            flushChunkBeforeEviction(key);
             previous.cells.keySet().forEach(grid::remove);
             previous.smokeCells.keySet().forEach(smokeGrid::remove);
             // Material eviction is folded into reimportMaterialCells below so the old
@@ -3036,7 +3062,7 @@ final class ForgeAtmospherePrototype {
             for (AtmosphereChunkData.Cell cell : ForgeAtmosphereStorage.read(chunk)) {
                 var cellKey = new AtmosphereGrid.CellKey<>(level.dimension(), cell.x(), cell.y(), cell.z());
                 state.cells.put(cellKey, cell);
-                grid.restore(new AtmosphereGrid.Cell<>(cellKey, cell.amount(), 0, Long.MIN_VALUE, serverTicks), serverTicks);
+                grid.restorePersisted(new AtmosphereGrid.Cell<>(cellKey, cell.amount(), 0, Long.MIN_VALUE, serverTicks), serverTicks);
             }
         } catch (IllegalStateException exception) {
             state.readable = false;
@@ -3047,7 +3073,7 @@ final class ForgeAtmospherePrototype {
             for (SmokeChunkData.Cell cell : ForgeSmokeStorage.read(chunk)) {
                 var cellKey = new AtmosphereGrid.CellKey<>(level.dimension(), cell.x(), cell.y(), cell.z());
                 state.smokeCells.put(cellKey, cell);
-                smokeGrid.restore(new AtmosphereGrid.Cell<>(
+                smokeGrid.restorePersisted(new AtmosphereGrid.Cell<>(
                     cellKey, cell.amount(), 0, Long.MIN_VALUE, serverTicks), serverTicks);
             }
         } catch (IllegalStateException exception) {
@@ -3108,13 +3134,30 @@ final class ForgeAtmospherePrototype {
         for (MaterialChunkData.Cell cell : ForgeMaterialStorage.read(newChunk, material)) {
             var cellKey = new AtmosphereGrid.CellKey<>(dimension, cell.x(), cell.y(), cell.z());
             newMaterialCells.put(cellKey, cell);
-            materialGrid.restore(new AtmosphereGrid.Cell<>(cellKey, cell.amount(), 0, Long.MIN_VALUE, serverTicks),
+            materialGrid.restorePersisted(new AtmosphereGrid.Cell<>(cellKey, cell.amount(), 0, Long.MIN_VALUE, serverTicks),
                 serverTicks);
         }
     }
 
-    private void flushDirtyChunks() {
-        var updates = collectChangedCells(grid.drainDirtyKeys(),
+    private void flushChunkBeforeEviction(ChunkKey key) {
+        flushDirtyChunks(key, Integer.MAX_VALUE);
+        flushSmokeDirtyChunks(key, Integer.MAX_VALUE);
+        flushMaterialDirtyChunks(key, Integer.MAX_VALUE);
+    }
+
+    private void discardEvictedDirtyKeys(ChunkKey key) {
+        grid.drainDirtyChunk(key.dimension(), key.x(), key.z());
+        smokeGrid.drainDirtyChunk(key.dimension(), key.x(), key.z());
+        materialGrids.values().forEach(candidate -> candidate.drainDirtyChunk(key.dimension(), key.x(), key.z()));
+    }
+
+    private static Set<AtmosphereGrid.CellKey<ResourceKey<Level>>> takeDirty(
+            AtmosphereGrid<ResourceKey<Level>> grid, ChunkKey only, int limit) {
+        return only == null ? grid.drainDirtyKeys(limit) : grid.drainDirtyChunk(only.dimension(), only.x(), only.z());
+    }
+
+    private void flushDirtyChunks(ChunkKey only, int limit) {
+        var updates = collectChangedCells(takeDirty(grid, only, limit),
             key -> new ChunkKey(key.dimension(), AtmosphereGridLayout.chunkCoordinate(key.x()),
                 AtmosphereGridLayout.chunkCoordinate(key.z())),
             key -> {
@@ -3140,8 +3183,8 @@ final class ForgeAtmospherePrototype {
         }
     }
 
-    private void flushSmokeDirtyChunks() {
-        var updates = collectChangedCells(smokeGrid.drainDirtyKeys(),
+    private void flushSmokeDirtyChunks(ChunkKey only, int limit) {
+        var updates = collectChangedCells(takeDirty(smokeGrid, only, limit),
             key -> new ChunkKey(key.dimension(), SmokeGridLayout.chunkCoordinate(key.x()),
                 SmokeGridLayout.chunkCoordinate(key.z())),
             key -> {
@@ -3168,12 +3211,22 @@ final class ForgeAtmospherePrototype {
     }
 
     /** Publish changed cells together so serializers see a coherent multi-material batch. */
-    private void flushMaterialDirtyChunks() {
+    private void flushMaterialDirtyChunks(ChunkKey only, int limit) {
         Map<ChunkKey, Map<AtmosphereMaterial, List<MaterialChunkData.Cell>>> perChunkUpdates = new LinkedHashMap<>();
-        for (AtmosphereMaterial material : AtmosphereMaterial.values()) {
+        var materials = AtmosphereMaterial.values();
+        boolean bounded = only == null && limit != Integer.MAX_VALUE;
+        int count = materials.length;
+        int start = bounded && count != 0 ? Math.floorMod(materialDirtyCursor, count) : 0;
+        for (int index = 0; index < count && limit > 0; index++) {
+            AtmosphereMaterial material = materials[(start + index) % count];
             AtmosphereGrid<ResourceKey<Level>> materialGrid = materialGrids.get(material);
+            var dirty = takeDirty(materialGrid, only, bounded ? Math.min(limit, DIRTY_KEYS_PER_GRID_PER_TICK) : limit);
+            if (bounded) {
+                limit -= dirty.size();
+                materialDirtyCursor = (start + index + 1) % count;
+            }
             Map<ChunkKey, List<MaterialChunkData.Cell>> updates = collectChangedCells(
-                materialGrid.drainDirtyKeys(),
+                dirty,
                 key -> new ChunkKey(key.dimension(), material.chunkCoordinate(key.x()),
                     material.chunkCoordinate(key.z())),
                 key -> {

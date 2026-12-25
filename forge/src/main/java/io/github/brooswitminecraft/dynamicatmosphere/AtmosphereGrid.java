@@ -9,6 +9,8 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import it.unimi.dsi.fastutil.longs.Long2ObjectRBTreeMap;
@@ -49,7 +51,17 @@ public final class AtmosphereGrid<D> {
     private final AtmosphereSections<D> cells = new AtmosphereSections<>();
     // Tree size tracks distinct deadlines, while equal-deadline cells form a FIFO.
     private final Long2ObjectRBTreeMap<DueBucket<D>> deadlines = new Long2ObjectRBTreeMap<>();
-    private final Set<CellKey<D>> dirtyKeys = new LinkedHashSet<>();
+    // Chunk-indexed FIFO: ordinary ticks take a bounded batch; eviction persists only its own chunk.
+    private record DirtyChunk<D>(D dimension, int x, int z) { }
+    private final Map<DirtyChunk<D>, LinkedHashSet<CellKey<D>>> dirtyChunks = new LinkedHashMap<>();
+
+    private void markDirty(CellKey<D> key) {
+        var chunk = new DirtyChunk<>(key.dimension(), AtmosphereGridLayout.chunkCoordinate(key.x()),
+            AtmosphereGridLayout.chunkCoordinate(key.z()));
+        dirtyChunks.computeIfAbsent(chunk, ignored -> new LinkedHashSet<>()).add(key);
+    }
+
+    boolean hasDirtyKeys() { return !dirtyChunks.isEmpty(); }
     private final Map<CellKey<D>, OverflowSearch<D>> overflowSearches = new HashMap<>();
     private final LongUnaryOperator nextSimulationTick;
     private final boolean stagger;
@@ -175,6 +187,15 @@ public final class AtmosphereGrid<D> {
     }
 
     public boolean restore(Cell<D> cell, long tick) {
+        return restore(cell, tick, true);
+    }
+
+    /** Data already in the chunk attachment needs no redundant writeback on import. */
+    boolean restorePersisted(Cell<D> cell, long tick) {
+        return restore(cell, tick, false);
+    }
+
+    private boolean restore(Cell<D> cell, long tick, boolean dirty) {
         if (cell.amount <= 0) {
             return false;
         }
@@ -184,7 +205,8 @@ public final class AtmosphereGrid<D> {
             Math.min(cell.amount, MAX_STORED_AMOUNT),
             capacity,
             cell.lastEmissionTick,
-            cell.lastUpdateTick
+            cell.lastUpdateTick,
+            dirty || cell.amount > MAX_STORED_AMOUNT
         );
         scheduleIfAbsent(cell.key, tick);
         return true;
@@ -198,7 +220,7 @@ public final class AtmosphereGrid<D> {
             if (membership != null) membership.accept(key, false);
             lastGameplayTick.remove(key);
             overflowSearches.remove(key);
-            dirtyKeys.add(key);
+            markDirty(key);
         }
         return removed;
     }
@@ -226,7 +248,14 @@ public final class AtmosphereGrid<D> {
     public SpreadResult<D> spread(long tick, ToIntFunction<CellKey<D>> capacityAt,
         Consumer<CellKey<D>> beforeSpread, Predicate<CellKey<D>> shouldSimulate,
         BiPredicate<CellKey<D>, CellKey<D>> canTransfer, Consumer<CellKey<D>> afterSpread) {
-        List<CellKey<D>> dueSources = pollDueSources(tick, DynamicAtmosphereServerConfig.snapshot().runtime().maxSpreadSourcesPerMaterialPerTick());
+        return spread(tick, capacityAt, beforeSpread, shouldSimulate, canTransfer, afterSpread,
+            DynamicAtmosphereServerConfig.snapshot().runtime().maxSpreadSourcesPerMaterialPerTick());
+    }
+
+    SpreadResult<D> spread(long tick, ToIntFunction<CellKey<D>> capacityAt,
+        Consumer<CellKey<D>> beforeSpread, Predicate<CellKey<D>> shouldSimulate,
+        BiPredicate<CellKey<D>, CellKey<D>> canTransfer, Consumer<CellKey<D>> afterSpread, int sourceLimit) {
+        List<CellKey<D>> dueSources = pollDueSources(tick, sourceLimit);
         if (dueSources.isEmpty()) {
             return SpreadResult.empty(hasDueWork(tick));
         }
@@ -341,9 +370,39 @@ public final class AtmosphereGrid<D> {
     }
 
     public Set<CellKey<D>> drainDirtyKeys() {
-        Set<CellKey<D>> drained = Set.copyOf(dirtyKeys);
-        dirtyKeys.clear();
-        return drained;
+        return drainDirtyKeys(Integer.MAX_VALUE);
+    }
+
+    Set<CellKey<D>> drainDirtyKeys(int limit) {
+        var drained = new LinkedHashSet<CellKey<D>>();
+        var chunks = dirtyChunks.entrySet().iterator();
+        while (chunks.hasNext() && drained.size() < limit) {
+            var entry = chunks.next();
+            var keys = entry.getValue();
+            var iter = keys.iterator();
+            while (iter.hasNext() && drained.size() < limit) {
+                drained.add(iter.next());
+                iter.remove();
+            }
+            if (keys.isEmpty()) chunks.remove();
+            else {
+                // A continuously changing busy chunk must not starve later chunks.
+                var chunk = entry.getKey();
+                chunks.remove();
+                dirtyChunks.put(chunk, keys);
+                break;
+            }
+        }
+        return Collections.unmodifiableSet(drained);
+    }
+
+    Set<CellKey<D>> drainDirtyChunk(D dimension, int chunkX, int chunkZ) {
+        var keys = dirtyChunks.remove(new DirtyChunk<>(dimension, chunkX, chunkZ));
+        return keys == null ? Set.of() : Collections.unmodifiableSet(keys);
+    }
+
+    void clearDirtyKeys() {
+        dirtyChunks.clear();
     }
 
     public int retain(Predicate<Cell<D>> keep) {
@@ -365,7 +424,7 @@ public final class AtmosphereGrid<D> {
 
     public void clear() {
         var previous = cells.values();
-        for (var cell : previous) dirtyKeys.add(cell.key());
+        for (var cell : previous) markDirty(cell.key());
         if (membership != null) for (var cell : previous) membership.accept(cell.key(), false);
         cells.clear();
         lastGameplayTick.clear();
@@ -645,6 +704,7 @@ public final class AtmosphereGrid<D> {
                     break;
                 }
                 TransferEdge<D> edge = search.frontier.remove();
+                visitsRemaining--;
                 CellKey<D> candidate = edge.destination;
                 if (search.visited.contains(candidate)) {
                     continue;
@@ -652,7 +712,6 @@ public final class AtmosphereGrid<D> {
                 if (!canTransfer.test(edge.source, candidate)) {
                     continue;
                 }
-                visitsRemaining--;
                 int rawCapacity = capacityAt.applyAsInt(candidate);
                 if (rawCapacity < 0) {
                     search.unknownFrontier.add(edge);
@@ -795,9 +854,13 @@ public final class AtmosphereGrid<D> {
     }
 
     private void putCell(CellKey<D> key, int amount, int capacity, long emissionTick, long updateTick) {
+        putCell(key, amount, capacity, emissionTick, updateTick, true);
+    }
+
+    private void putCell(CellKey<D> key, int amount, int capacity, long emissionTick, long updateTick, boolean dirty) {
         var old = cells.put(key, new Cell<>(key, amount, capacity, emissionTick, updateTick));
         if (old == null && membership != null) membership.accept(key, true);
-        dirtyKeys.add(key);
+        if (dirty && (old == null || old.amount() != amount)) markDirty(key);
     }
 
     private static int boundedCapacity(int capacity) {
@@ -842,7 +905,16 @@ public final class AtmosphereGrid<D> {
         return edges;
     }
 
-    public record CellKey<D>(D dimension, int x, int y, int z) {}
+    public record CellKey<D>(D dimension, int x, int y, int z) {
+        @Override public int hashCode() {
+            int h = Objects.hashCode(dimension) ^ x * 0x9e3779b9 ^ y * 0x85ebca6b ^ z * 0xc2b2ae35;
+            h ^= h >>> 16;
+            h *= 0x7feb352d;
+            h ^= h >>> 15;
+            h *= 0x846ca68b;
+            return h ^ (h >>> 16);
+        }
+    }
 
     public record Cell<D>(
         CellKey<D> key,
