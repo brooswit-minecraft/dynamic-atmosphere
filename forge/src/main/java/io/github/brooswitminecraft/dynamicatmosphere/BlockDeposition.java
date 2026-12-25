@@ -16,6 +16,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.GsonHelper;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -145,18 +146,24 @@ record BlockDeposition(Block support, TagKey<Block> supportTag, Exposure exposur
 
     /** One layer of {@code layer} at a supported empty position or on a stack of it that has room, else null. */
     BlockState settle(ServerLevel level, BlockPos pos, BlockState old, Block layer) {
-        DirtLayerDeposition.Spot spot;
-        if (old.is(layer)) spot = DirtLayerDeposition.Spot.dirtLayer(old.getValue(LayeredBlock.ANCHOR), old.getValue(LayeredBlock.LAYERS));
-        else if (old.isAir()) spot = DirtLayerDeposition.Spot.air(sturdy(level, pos.below(), Direction.UP), sturdy(level, pos.above(), Direction.DOWN));
-        else return null;
-        return DirtLayerDeposition.placementAt(spot, maxLayers)
+        return DirtLayerDeposition.placementAt(spot(level, pos, old, layer), maxLayers)
             .map(placed -> (placed.stacked() ? old : layer.defaultBlockState())
                 .setValue(LayeredBlock.ANCHOR, placed.anchor()).setValue(LayeredBlock.LAYERS, placed.layers()))
             .orElse(null);
     }
 
-    private static boolean sturdy(ServerLevel level, BlockPos pos, Direction face) {
-        return level.isInWorldBounds(pos) && level.getBlockState(pos).isFaceSturdy(level, pos, face);
+    /** What a layer of {@code layer} would find at {@code pos}, for every rule that lays one. */
+    static DirtLayerDeposition.Spot spot(BlockGetter level, BlockPos pos, BlockState state, Block layer) {
+        if (!state.isAir() && !state.is(layer)) return DirtLayerDeposition.Spot.other();
+        var below = level.getBlockState(pos.below());
+        var held = DirtLayerDeposition.held(below.isAir(), firm(level, below, pos.below(), Direction.UP),
+            () -> firm(level, level.getBlockState(pos.above()), pos.above(), Direction.DOWN));
+        return state.isAir() ? DirtLayerDeposition.Spot.air(held)
+            : DirtLayerDeposition.Spot.dirtLayer(state.getValue(LayeredBlock.ANCHOR), state.getValue(LayeredBlock.LAYERS), held);
+    }
+
+    private static boolean firm(BlockGetter level, BlockState state, BlockPos pos, Direction face) {
+        return state.getFluidState().isEmpty() && state.isFaceSturdy(level, pos, face);
     }
 
     BlockState result(BlockState old, Block output) {

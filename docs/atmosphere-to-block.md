@@ -109,12 +109,14 @@ A cold avalanche cloud can build up a snow layer that is already on the ground. 
 
 Four rules share the Dust in a cell, and each makes one change about every 20 minutes on average while the cell stays dusty enough. Wind plays no part.
 
-* `dust_settles.json` lays thin dirt on floors, ledges and roofs, one layer at a time up to a quarter block. It costs 32 units, twice what breaking a block releases, so digging the layers up again never pays for more.
+* `dust_settles.json` lays thin dirt on floors, ledges and roofs, one layer at a time up to a quarter block. It costs 32 units, twice what breaking a block releases, so digging the layers up again never pays for more. A layer rests only on a full dry face and hangs only over open air. Plants, carpets, slabs with a low top, partial stacks and anything holding water carry none, and a stack that lost its full face stops growing.
 * `dust_covers_grass.json` buries dry grass in two steps, first dirt and later coarse dirt. Grass can still spread back onto the dirt.
 * `dust_mud.json` turns dirt, coarse dirt and grass into mud at wet sites. The dry steps never apply there, so wet always wins.
 * `dust_smooths_stone.json` smooths exposed stone, sandstone and red sandstone. Vanilla has no smooth stone stairs, and Layered Blocks has no smooth sandstone layers yet, so stone stairs and sandstone layers stay as they are.
 
-Like the vapor and smoke rules these reach player builds and spend material only on success. Override a file with `{"enabled":false}` to turn it off. The older overfull rule, set by `dust.gravelChance`, still works beside them and can stack dirt higher.
+Like the vapor and smoke rules these reach player builds and spend material only on success. Override a file with `{"enabled":false}` to turn it off.
+
+The older overfull deposit, set by `dust.gravelChance`, still works beside them and is not a datapack rule. It acts only on a cell holding more Dust than it has room for, ignores moisture, can build a stack up to a full block, and costs a quarter of the cell's current Dust. It needs the same firm, dry side as `dust_settles.json`.
 
 ## Vapor condensation
 

@@ -7,7 +7,6 @@ import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -44,7 +43,7 @@ public final class DustTransformations {
         return AtmosphereCondensation.consumedAmount(currentAmount);
     }
 
-    /** At most one conversion and eight block reads per invocation. */
+    /** At most one change per invocation, and block reads only within the cell and right beside it. */
     public static Result process(ServerLevel level, BlockPos source, DoubleSupplier rolls) {
         double depositChance = DynamicAtmosphereServerConfig.snapshot().dust().gravelChance();
         Optional<AtmosphereMaterialState> stateResult =
@@ -83,12 +82,19 @@ public final class DustTransformations {
      * supported empty position, or one more layer on the first dirt stack that has room, whichever
      * comes first in the same y, z, x order the cell has always been scanned in. Never writes over
      * any other block or fluid, and debits Dust only once the layer is in place.
+     *
+     * <p>This relieves an overfull cell, so unlike the {@code dust_settles} rule it also works in damp
+     * places and builds a stack up to a full block. Both share {@link BlockDeposition#spot}, so
+     * neither lays or grows a layer that its neighbours cannot hold.
      */
     private static boolean depositDirtLayer(ServerLevel level, BlockPos origin, BooleanSupplier debit) {
         Block dirtLayer = LayeredSlopesMod.LAYERED_DIRT.get();
         int size = AtmosphereMaterial.DUST.cellSize();
         Optional<DirtLayerDeposition.Choice> choice = DirtLayerDeposition.firstEligible(size * size * size,
-            index -> spot(level, positionAt(origin, index, size), dirtLayer));
+            index -> {
+                BlockPos pos = positionAt(origin, index, size);
+                return BlockDeposition.spot(level, pos, level.getBlockState(pos), dirtLayer);
+            });
         if (choice.isEmpty()) return false;
         BlockPos target = positionAt(origin, choice.orElseThrow().index(), size);
         DirtLayerDeposition.Placement placement = choice.orElseThrow().placement();
@@ -100,20 +106,6 @@ public final class DustTransformations {
             () -> level.setBlock(target, next, Block.UPDATE_ALL),
             debit,
             () -> level.setBlock(target, previous, Block.UPDATE_ALL));
-    }
-
-    private static DirtLayerDeposition.Spot spot(BlockGetter level, BlockPos pos, Block dirtLayer) {
-        BlockState state = level.getBlockState(pos);
-        if (state.is(dirtLayer)) {
-            return DirtLayerDeposition.Spot.dirtLayer(state.getValue(LayeredBlock.ANCHOR), state.getValue(LayeredBlock.LAYERS));
-        }
-        if (!state.isAir()) return DirtLayerDeposition.Spot.other();
-        return DirtLayerDeposition.Spot.air(supports(level.getBlockState(pos.below())),
-            supports(level.getBlockState(pos.above())));
-    }
-
-    private static boolean supports(BlockState neighbour) {
-        return DirtLayerDeposition.supports(neighbour.isAir(), !neighbour.getFluidState().isEmpty());
     }
 
     /** Index order matches {@link #find}: x fastest, then z, then y. */

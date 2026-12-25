@@ -38,33 +38,49 @@ class BootLayeredBlocksTest(unittest.TestCase):
         self.assertIn("\tgravelChance = 1.0\n\tdissipationChance = 0.0\n", result)
         self.assertIn("\tsimulationIntervalTicks = 20\n\tgameplayIntervalTicks = 20\n", result)
 
-    def test_the_weathering_pack_only_quickens_the_two_shipped_rules(self):
+    def packed(self, pack):
         shipped = Path(__file__).resolve().parent.parent / "forge/src/main/resources"
         with tempfile.TemporaryDirectory() as directory:
             jar = Path(directory) / "mod.jar"
             with zipfile.ZipFile(jar, "w") as archive:
                 for path in shipped.glob("data/*/atmosphere/**/*.json"):
                     archive.write(path, path.relative_to(shipped).as_posix())
-            files = boot.weathering_pack(jar)
+            return pack(jar), shipped
+
+    def test_the_weathering_pack_only_quickens_the_shipped_rules(self):
+        files, shipped = self.packed(boot.weathering_pack)
         folder = "data/dynamicatmosphere/atmosphere/atmosphere_to_block/"
-        pairs = []
+        pairs = {}
         for rule in boot.WEATHERING_RULES:
             quick = files.pop(f"{folder}{rule}.json")
             original = json.loads((shipped / f"{folder}{rule}.json").read_text())
-            pairs += [original, *original["also_convert"]]
+            pairs[rule] = [pair["replace"] for pair in (original, *original.get("also_convert", []))]
             self.assertEqual({**quick, "chance_per_check": 0.05, "check_interval_ticks": 1200}, original)
         self.assertTrue(files)
         self.assertTrue(all(content == {"enabled": False} for content in files.values()))
         self.assertIn(f"{folder}cold_water.json", files)
-        self.assertNotIn("data/dynamicatmosphere/atmosphere/atmosphere_to_block/dust_covers_grass.json", files)
-        layered = sum(pair["replace"].startswith("dynamicterrain:") for pair in pairs)
-        self.assertEqual(boot.WEATHERING_CONVERTED, len(pairs) - layered + layered * 32)
-        self.assertEqual(boot.WEATHERING_UNCHANGED, len(pairs) * 5)
+
+        def states(blocks):
+            layered = sum(block.startswith("dynamicterrain:") for block in blocks)
+            return len(blocks) - layered + layered * 32
+        old = pairs["vapor_moss"] + pairs["smoke_cracks"]
+        dry = pairs["dust_covers_grass"] + pairs["dust_smooths_stone"]
+        mud = pairs["dust_mud"]
+        self.assertEqual(boot.WEATHERING_CONVERTED, states(old) + states(dry) + states(mud) + 2 + len(mud))
+        self.assertEqual(boot.WEATHERING_UNCHANGED, len(old) * 5 + len(dry + mud) * 4 + 2 + 11 + 1 + 18)
+
+    def test_the_overfull_pack_switches_off_only_the_dust_rules(self):
+        files, shipped = self.packed(boot.overfull_pack)
+        self.assertTrue(all(content == {"enabled": False} for content in files.values()))
+        self.assertLessEqual(set(boot.DUST_RULES), {Path(name).stem for name in files})
+        for name in files:
+            self.assertEqual(json.loads((shipped / name).read_text())["material"], "dynamicatmosphere:dust")
 
     def test_weathering_results_must_be_complete(self):
-        good = (boot.WEATHERING_CONVERTED, boot.WEATHERING_UNCHANGED, boot.WEATHERING_REFUSED, 24, 0)
+        good = (boot.WEATHERING_CONVERTED, boot.WEATHERING_SETTLED, boot.WEATHERING_UNCHANGED,
+                boot.WEATHERING_REFUSED, 24, 0)
         boot.require_weathered(good, 10)
-        for index, value in enumerate((0, 0, 0, 9, 1)):
+        for index, value in enumerate((0, 0, 0, 0, 9, 1)):
             with self.subTest(index=index), self.assertRaises(RuntimeError):
                 boot.require_weathered(good[:index] + (value,) + good[index + 1:], 10)
 

@@ -7,17 +7,23 @@ and its required mods, then:
    exact layered-dirt states Dust deposits exist, floor and ceiling anchored.
    That boot also confirms the shipped jar has none of the test commands, and that its supported
    operator commands still answer.
-2. Adds the test-only Dust fixture mod and a test datapack that only makes the shipped vapor_moss and
-   smoke_cracks rules check once a second and always succeed (other rules that would use up Vapor
-   or Smoke are off). The real rule pass must then convert every pair, each Layered Blocks layer at
-   all 16 heights on the floor and under the ceiling, keep its other properties and use up exactly
-   the rule's cost. Cells with no material, too little of it, no open face, an already converted
-   block, or a block that refuses the change must stay as they are and keep all their material.
+2. Adds the test-only Dust fixture mod and a test datapack that only makes the shipped vapor_moss,
+   smoke_cracks and Dust rules check once a second and always succeed (other rules that would use up
+   Vapor, Smoke or Dust are off). The real rule pass must then convert every pair, each Layered
+   Blocks layer at all 16 heights on the floor and under the ceiling, keep its other properties and
+   use up exactly the rule's cost. Dry grass must end as coarse dirt for two costs, and grass, dirt
+   and coarse dirt must turn to mud instead where vapor or water makes the place wet. Dust must also
+   lay one dirt layer on a firm floor, under a firm ceiling and on stacks of one to three layers.
+   Cells with no material, too little of it, no open face, an already converted block, a full stack,
+   a plant, a partial block or water as the only support, or a block that refuses the change must
+   stay as they are, all 64 blocks of them, and keep all their material and vapor.
    Restarts and requires the same blocks and amounts again.
 3. Turns on a test-only server config (deposit chance 1, no Dust dissipation, short simulation
    and gameplay intervals), boots again, makes one sealed
    Dust cell overfull through the public Dust producer boundary, and lets the real simulation
    deposit: exactly one floor dirt layer, Dust debited by exactly the deposit cost, and no gravel.
+   A second overfull cell offers only plants under a roof: no layer, and all its Dust kept. The
+   data-driven Dust rules are off here, so only the older overfull deposit is measured.
    The fixture is removed again afterwards.
 4. Boots with the test-only QA fixture mod, which holds the demo, wind-injection and probe
    commands, and checks that its test crosswind really pushes a dropped item through the mod's own
@@ -76,6 +82,15 @@ STATE_CHECKS = [
 CELL = (8, -60, 8)
 SEAL = "fill 4 -64 4 15 -53 15 minecraft:bedrock"
 HOLLOW = "fill 8 -60 8 11 -57 11 minecraft:air"
+# Another one above it: plants on podzol, one open block, then a full roof. A layer hung there would
+# drop onto the plants at the next block update, so nothing may be laid.
+PLANT_CELL = (8, -48, 8)
+PLANT_CELL_FILLS = [
+    "fill 4 -52 4 15 -41 15 minecraft:bedrock",
+    "fill 8 -48 8 11 -48 11 minecraft:podzol",
+    "fill 8 -46 8 11 -46 11 minecraft:air",
+    "fill 8 -47 8 11 -47 11 minecraft:short_grass",
+]
 CONFIG_OVERRIDES = {
     "runtime": {"simulationIntervalTicks": "20", "gameplayIntervalTicks": "20"},
     "dust": {"gravelChance": "1.0", "dissipationChance": "0.0"},
@@ -103,39 +118,66 @@ DUST_STATUS = re.compile(r"Dust cell at -?\d+,-?\d+,-?\d+: amount=(\d+), capacit
 FILLED = re.compile(r"Successfully filled (\d+) block|No blocks were filled")
 
 WEATHERING_AREA = "forceload add 60 60 144 144"
-WEATHERING_RULES = ("vapor_moss", "smoke_cracks")
-# Smoke must not thin out by itself while its exact cost is measured.
-WEATHERING_CONFIG = {"smoke": {"dissipationChance": "0.0"}}
-# 13 vanilla pairs in one state each, and 7 layered pairs at 16 heights with 2 anchors.
-WEATHERING_CONVERTED = 13 + 7 * 16 * 2
+DUST_RULES = ("dust_covers_grass", "dust_mud", "dust_smooths_stone", "dust_settles")
+WEATHERING_RULES = ("vapor_moss", "smoke_cracks", *DUST_RULES)
+# Neither may thin out by itself while its exact cost is measured.
+WEATHERING_CONFIG = {"smoke": {"dissipationChance": "0.0"}, "dust": {"dissipationChance": "0.0"}}
+# Vapor and Smoke: 13 vanilla pairs in one state each, and 7 layered pairs at 16 heights with 2 anchors.
+# Dust in dry places: 10 vanilla blocks and 3 layered ones. In vapor: 3 and 3. Just short of wet: grass
+# and dirt go the dry way. Beside water: all 6 once more.
+WEATHERING_CONVERTED = (13 + 7 * 32) + (10 + 3 * 32) + (3 + 3 * 32) + 2 + 6
+# One layer on a bare floor and ceiling, on stacks of one to three on both, and on a top slab.
+WEATHERING_SETTLED = 2 + 2 * 3 + 1
 # For each of the 20 pairs: already converted, no material, too thin, less than one cost, no open face.
-WEATHERING_UNCHANGED = 20 * 5
-WEATHERING_REFUSED = 2
+# Dust: the last four for each of its 19 pairs, 2 kinds of mud, 11 other blocks it is done with, and
+# coarse dirt just short of wet. Then 18 places where no layer may settle or grow.
+WEATHERING_UNCHANGED = 20 * 5 + 19 * 4 + 2 + 11 + 1 + 18
+WEATHERING_REFUSED = 3
 WEATHERING_REPORT = re.compile(
-    r"Weathering check: converted=(\d+), unchanged=(\d+), refused=(\d+) after (\d+) attempts, problems=(\d+)")
+    r"Weathering check: converted=(\d+), settled=(\d+), unchanged=(\d+), refused=(\d+) after (\d+) attempts, "
+    r"problems=(\d+)")
 WEATHERING_ANSWER = r"Weathering (check: .*|cells .*|\w+ failed: .*)"
 
 
-def weathering_pack(jar):
-    """The test datapack: the jar's own two rules made quick, and everything else that uses up Vapor or Smoke off."""
-    files = {}
+def shipped_rules(jar):
+    """Every atmosphere rule in the jar as (file name, family, rule name, content)."""
     with zipfile.ZipFile(jar) as archive:
         for name in archive.namelist():
             match = re.fullmatch(r"data/dynamicatmosphere/atmosphere/(\w+)/(\w+)\.json", name)
-            if not match:
-                continue
-            family, rule = match.groups()
-            content = json.loads(archive.read(name))
-            if family == "atmosphere_to_block" and rule in WEATHERING_RULES:
-                files[name] = {**content, "chance_per_check": 1, "check_interval_ticks": 20}
-            elif family.endswith("_to_atmosphere") or (
-                    family.startswith("atmosphere_to_")
-                    and content.get("material") in ("dynamicatmosphere:vapor", "dynamicatmosphere:smoke")):
-                files[name] = {"enabled": False}
+            if match:
+                yield name, *match.groups(), json.loads(archive.read(name))
+
+
+def weathering_pack(jar):
+    """The test datapack: the jar's own six rules made quick, and everything else that uses up their materials off."""
+    files = {}
+    materials = ("dynamicatmosphere:vapor", "dynamicatmosphere:smoke", "dynamicatmosphere:dust")
+    for name, family, rule, content in shipped_rules(jar):
+        if family == "atmosphere_to_block" and rule in WEATHERING_RULES:
+            files[name] = {**content, "chance_per_check": 1, "check_interval_ticks": 20}
+        elif family.endswith("_to_atmosphere") or (
+                family.startswith("atmosphere_to_") and content.get("material") in materials):
+            files[name] = {"enabled": False}
     missing = [rule for rule in WEATHERING_RULES if not any(name.endswith(f"/{rule}.json") for name in files)]
     if missing:
         raise RuntimeError(f"The jar has no {missing} rule")
     return files
+
+
+def overfull_pack(jar):
+    """The test datapack that leaves the older overfull deposit as the only way Dust changes blocks."""
+    return {name: {"enabled": False} for name, family, _, content in shipped_rules(jar)
+            if family == "atmosphere_to_block" and content.get("material") == "dynamicatmosphere:dust"}
+
+
+def install_pack(root, files):
+    pack = root / "world" / "datapacks" / "boot-check"
+    for name, content in files.items():
+        path = pack / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(content))
+    (pack / "pack.mcmeta").write_text(json.dumps({"pack": {"pack_format": 48, "description": "Test only"}}))
+    return pack
 
 
 def deposit_cost(amount):
@@ -346,9 +388,8 @@ def weathering_counts(server):
 
 
 def require_weathered(counts, least_attempts):
-    converted, unchanged, refused, attempts, problems = counts
-    if problems or (converted, unchanged, refused) != (
-            WEATHERING_CONVERTED, WEATHERING_UNCHANGED, WEATHERING_REFUSED):
+    *cells, attempts, problems = counts
+    if problems or cells != [WEATHERING_CONVERTED, WEATHERING_SETTLED, WEATHERING_UNCHANGED, WEATHERING_REFUSED]:
         raise RuntimeError(f"Weathering check failed: {counts}")
     if attempts < least_attempts:
         raise RuntimeError(f"Only {attempts} block changes were refused, expected at least {least_attempts}")
@@ -357,12 +398,7 @@ def require_weathered(counts, least_attempts):
 def boot_weathers_blocks(root, jar):
     """Real conversions by the shipped rules with Layered Blocks installed, then the same world again."""
     override_server_config(root, WEATHERING_CONFIG)
-    pack = root / "world" / "datapacks" / "weathering-check"
-    for name, content in weathering_pack(jar).items():
-        path = pack / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(content))
-    (pack / "pack.mcmeta").write_text(json.dumps({"pack": {"pack_format": 48, "description": "Test only"}}))
+    pack = install_pack(root, weathering_pack(jar))
     for restarted in (False, True):
         server = Server(root)
         try:
@@ -370,8 +406,8 @@ def boot_weathers_blocks(root, jar):
             if not restarted:
                 server.send(WEATHERING_AREA)
                 print(weathering(server, "place"), flush=True)
-                deadline = time.monotonic() + 60
-                while (counts := weathering_counts(server))[0] < WEATHERING_CONVERTED and time.monotonic() < deadline:
+                deadline = time.monotonic() + 90
+                while (counts := weathering_counts(server))[-1] and time.monotonic() < deadline:
                     time.sleep(2)
                 require_weathered(counts, 0)
             else:
@@ -379,7 +415,7 @@ def boot_weathers_blocks(root, jar):
                 require_weathered(weathering_counts(server), 0)
             time.sleep(12)  # about twelve more checks of every cell
             counts = weathering_counts(server)
-            require_weathered(counts, 2 * 5)
+            require_weathered(counts, WEATHERING_REFUSED * 5)
             if restarted:
                 weathering(server, "clear")
                 server.run("forceload remove all", r"[Uu]nmarked|[Nn]o force")
@@ -388,14 +424,14 @@ def boot_weathers_blocks(root, jar):
             raise RuntimeError("Timed out during the weathering check") from None
         finally:
             server.stop()
-        print(f"Weathering {'after a restart' if restarted else 'conversions'}: {counts[0]} blocks converted for exactly "
-              f"one cost each, {counts[1]} controls and {counts[2]} refused blocks kept all their material "
-              f"({counts[3]} changes refused)", flush=True)
+        print(f"Weathering {'after a restart' if restarted else 'conversions'}: {counts[0]} blocks converted and "
+              f"{counts[1]} dirt layers laid for exactly their cost, {counts[2]} controls and {counts[3]} refused "
+              f"blocks kept all their material ({counts[4]} changes refused)", flush=True)
     shutil.rmtree(pack)
 
 
-def dust_status(server):
-    match = server.run(f"dustfixture status {CELL[0]} {CELL[1]} {CELL[2]}", DUST_STATUS)
+def dust_status(server, cell=CELL):
+    match = server.run(f"dustfixture status {cell[0]} {cell[1]} {cell[2]}", DUST_STATUS)
     return int(match.group(1)), int(match.group(2))
 
 
@@ -405,9 +441,21 @@ def block_test(server, block):
     return match.group(1) == "passed"
 
 
-def boot_deposits_dirt_layer(root):
+def overfill(server, cell):
+    """Fills one sealed cell past its capacity through the public producer boundary, which adds exactly that amount."""
+    start, capacity = dust_status(server, cell)
+    if capacity <= 0:
+        raise RuntimeError(f"The sealed Dust cell at {cell} has no capacity ({capacity})")
+    target = overfull_target(capacity)
+    server.run(f"dustfixture emit {cell[0]} {cell[1]} {cell[2]} {target - start}", r"Dust emitted")
+    print(f"Dust before deposition at {cell}: amount={target}, capacity={capacity}", flush=True)
+    return target
+
+
+def boot_deposits_dirt_layer(root, jar):
     """Real deposition: overfull Dust in a sealed cell, processed by the running simulation."""
     override_server_config(root, CONFIG_OVERRIDES)
+    pack = install_pack(root, overfull_pack(jar))
     server = Server(root)
     x, y, z = CELL
     try:
@@ -417,17 +465,11 @@ def boot_deposits_dirt_layer(root):
             raise RuntimeError("The mod reset the test-only server config, so its overrides were not applied: "
                                + reset[0])
         server.send("forceload add 0 0")
-        for command in (SEAL, HOLLOW):
+        for command in (SEAL, HOLLOW, *PLANT_CELL_FILLS):
             if not server.run(command, FILLED).group(1):
                 raise RuntimeError(f"Nothing changed for: {command}")
-        start, capacity = dust_status(server)
-        if capacity <= 0:
-            raise RuntimeError(f"The sealed Dust cell has no capacity ({capacity})")
-        target = overfull_target(capacity)
-        # The producer boundary adds exactly the emitted amount to the cell.
-        server.run(f"dustfixture emit {x} {y} {z} {target - start}", r"Dust emitted")
-        before = target
-        print(f"Dust before deposition: amount={before}, capacity={capacity}", flush=True)
+        plants = overfill(server, PLANT_CELL)
+        before = overfill(server, CELL)
         deadline = time.monotonic() + 90
         while not block_test(server, "dynamicterrain:layered_dirt"):
             if time.monotonic() > deadline:
@@ -446,6 +488,12 @@ def boot_deposits_dirt_layer(root):
             raise RuntimeError("More than one dirt layer was deposited")
         if dust_status(server)[0] != expected:
             raise RuntimeError("Dust changed after the single deposit")
+        px, py, pz = PLANT_CELL
+        hung = server.run(f"fill {px} {py} {pz} {px + 3} {py + 3} {pz + 3} minecraft:air replace dynamicterrain:layered_dirt",
+                          FILLED)
+        kept = dust_status(server, PLANT_CELL)[0]
+        if hung.group(1) or kept != plants:
+            raise RuntimeError(f"Dust laid {hung.group(1) or 0} layer(s) over plants and kept {kept} of {plants}")
         gravel = server.run(f"fill {x} {y} {z} {x + 3} {y + 3} {z + 3} minecraft:air replace minecraft:gravel", FILLED)
         if gravel.group(1):
             raise RuntimeError(f"Dust placed {gravel.group(1)} gravel block(s)")
@@ -459,7 +507,9 @@ def boot_deposits_dirt_layer(root):
     finally:
         server.stop()
     print(f"Overfull Dust deposited exactly one floor dirt layer at {x},{y},{z}, debited "
-          f"{before - after} Dust ({before} -> {after}), and placed no gravel", flush=True)
+          f"{before - after} Dust ({before} -> {after}), and placed no gravel. An overfull cell with only plants "
+          f"under its roof got none and kept its {kept} Dust", flush=True)
+    shutil.rmtree(pack)
 
 
 def measure_item(server, crosswind):
@@ -585,11 +635,11 @@ def main():
         (mods / f"layeredslopes-{version}.jar").write_bytes(layered_blocks)
         print(f"Booting with Flowing Fluids 1.0.6 and Layered Blocks {version}", flush=True)
         boot_with_layered_blocks(root)
-        print(f"Booting again with the test-only {fixture.name} to grow real moss and cracks", flush=True)
+        print(f"Booting again with the test-only {fixture.name} to weather and settle real blocks", flush=True)
         shutil.copy2(fixture, mods / fixture.name)
         boot_weathers_blocks(root, jar)
         print("Booting again to run one real Dust deposition", flush=True)
-        boot_deposits_dirt_layer(root)
+        boot_deposits_dirt_layer(root, jar)
         (mods / fixture.name).unlink()
         print(f"Booting again with the test-only {qa_fixture.name}", flush=True)
         shutil.copy2(qa_fixture, mods / qa_fixture.name)

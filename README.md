@@ -369,8 +369,9 @@ and migrated chunks are saved in the new format.
   at 50% fullness to 100% at full capacity, costing half the current amount rounded
   up on success. Waterlogged hosts are not replaced. Above capacity, a 1/16 roll
   deposits one Layered Blocks dirt layer (`dynamicterrain:layered_dirt`): a new
-  one-layer stack on a supported floor or hanging from a supported ceiling, or one
-  more layer on an existing dirt layer stack with room. It never writes over other
+  one-layer stack on a full dry floor face or, over open air, under a full dry ceiling
+  face, or one more layer on an existing dirt layer stack that still has such a face and
+  has room. It never rests on plants or partial blocks. It never writes over other
   blocks or fluids, never adds to a full stack, and consumes 25% of current Dust,
   rounded down with a minimum of 1 unit, only on successful placement. The config
   key keeps its old name, `dust.gravelChance`. Gravel placed by earlier versions

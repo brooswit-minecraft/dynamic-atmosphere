@@ -89,14 +89,14 @@ class DustWeatheringRulesTest {
 
     @Test void thinLayersStopAtTheirCapAndNeedSupport() {
         var fresh = new DirtLayerDeposition.Placement(Anchor.FLOOR, 1, false);
-        assertEquals(Optional.of(fresh), DirtLayerDeposition.placementAt(DirtLayerDeposition.Spot.air(true, true), 4));
-        assertEquals(Optional.empty(), DirtLayerDeposition.placementAt(DirtLayerDeposition.Spot.air(false, false), 4));
+        assertEquals(Optional.of(fresh), DirtLayerDeposition.placementAt(DirtLayerDeposition.Spot.air(Anchor.FLOOR), 4));
+        assertEquals(Optional.empty(), DirtLayerDeposition.placementAt(DirtLayerDeposition.Spot.air(null), 4));
         for (var anchor : Anchor.values()) {
             for (int layers = 1; layers < 4; layers++)
                 assertEquals(Optional.of(new DirtLayerDeposition.Placement(anchor, layers + 1, true)),
-                    DirtLayerDeposition.placementAt(DirtLayerDeposition.Spot.dirtLayer(anchor, layers), 4));
+                    DirtLayerDeposition.placementAt(DirtLayerDeposition.Spot.dirtLayer(anchor, layers, anchor), 4));
             for (int layers = 4; layers <= 16; layers++)
-                assertEquals(Optional.empty(), DirtLayerDeposition.placementAt(DirtLayerDeposition.Spot.dirtLayer(anchor, layers), 4));
+                assertEquals(Optional.empty(), DirtLayerDeposition.placementAt(DirtLayerDeposition.Spot.dirtLayer(anchor, layers, anchor), 4));
         }
     }
 
