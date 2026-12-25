@@ -1,0 +1,91 @@
+name: Wall layer server check
+
+# Throwaway check. This branch is never merged and nothing here releases anything.
+on:
+  push:
+    branches: [claude/wall-layers-check]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wall-check
+  cancel-in-progress: true
+
+jobs:
+  jars:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - run: |
+          set -euo pipefail
+          mkdir out
+          ./gradlew build --no-daemon --continue
+          cp forge/build/fixtures/*.jar out/
+          cp "$(ls forge/build/libs/dynamicatmosphere-*.jar | grep -v sources | head -n1)" out/da.jar
+          sha256sum out/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jar-new
+          path: out
+  boot:
+    needs: jars
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/download-artifact@v4
+        with:
+          name: jar-new
+          path: jar
+      - run: python3 scripts/boot-layered-blocks.py jar/da.jar --dust-fixture jar/dynamicatmosphere-dust-fixture-*.jar --qa-fixture jar/dynamicatmosphere-qa-fixture-*.jar
+  tick-cost:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tools
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Build the timed jars
+        run: |
+          set -euo pipefail
+          : > jars.txt
+          while read -r name ref; do
+            git -C tools fetch -q --depth 1 origin "$ref"
+            git -C tools worktree add -q --detach "$PWD/src-$name" "$ref"
+            python3 tools/bench/instrument.py "src-$name"
+            python3 tools/check/count.py "src-$name"
+            (cd "src-$name" && ./gradlew :forge:assemble --no-daemon -q)
+            jar=$(ls "src-$name"/forge/build/libs/dynamicatmosphere-*.jar | grep -v -- '-sources' | head -n1)
+            sha256sum "$jar"
+            echo "$name=$PWD/$jar" >> jars.txt
+          done < tools/bench/refs.txt
+      - name: Measure
+        run: |
+          set -euo pipefail
+          nproc; lscpu | grep 'Model name'
+          mapfile -t jars < jars.txt
+          python3 tools/bench/run.py src-after "$RUNNER_TEMP/bench" out no "${jars[@]}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tick-cost
+          path: out
