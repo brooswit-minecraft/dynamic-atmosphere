@@ -55,6 +55,7 @@ public class DynamicAtmosphereMod {
         // populated during mod construction, and FluidInteractionRegistry.addInteraction
         // resolves it eagerly (NeoForgeMod.LAVA_TYPE.value()), not lazily.
         modEventBus.addListener((FMLCommonSetupEvent event) -> LavaIceInteractions.register());
+        modEventBus.addListener((FMLCommonSetupEvent event) -> event.enqueueWork(BucketThrow::registerDispensers));
         modEventBus.addListener(AtmosphereNetwork::register);
         DynamicAtmosphereRegistry.register(modEventBus);
         ForgeAtmosphereStorage.register(modEventBus);
@@ -82,6 +83,8 @@ public class DynamicAtmosphereMod {
         NeoForge.EVENT_BUS.addListener(prototype.packRules::onLivingTick);
         NeoForge.EVENT_BUS.addListener(VaporOverheadTerrain::onTagsUpdated);
         NeoForge.EVENT_BUS.addListener(LavaWaterMagmaGameplay::onFluidPlaceBlock);
+        // Last, and never for a use something else already refused.
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, BucketThrow::onUse);
         DustGameplay dust = prototype.dustGameplay();
         NeoForge.EVENT_BUS.addListener(dust::onEntityTick);
         NeoForge.EVENT_BUS.addListener(dust::onLivingDamage);

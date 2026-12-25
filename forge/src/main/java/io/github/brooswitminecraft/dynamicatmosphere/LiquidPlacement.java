@@ -3,6 +3,7 @@ package io.github.brooswitminecraft.dynamicatmosphere;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -51,12 +52,17 @@ final class LiquidPlacement {
      * {@code exchange} marks the liquid as moved material rather than liquid that newly appeared.
      */
     static int place(ServerLevel level, BlockPos rest, LiquidBlock liquid, int units, boolean exchange) {
-        int left = units - fill(level, rest, liquid, units, exchange);
-        if (left > 0) left -= fill(level, rest.above(), liquid, left, exchange);
+        return place(level, rest, liquid, units, exchange, pos -> true);
+    }
+
+    /** As above, asking {@code allowed} about each block right before it would take anything. */
+    static int place(ServerLevel level, BlockPos rest, LiquidBlock liquid, int units, boolean exchange, Predicate<BlockPos> allowed) {
+        int left = units - fill(level, rest, liquid, units, exchange, allowed);
+        if (left > 0) left -= fill(level, rest.above(), liquid, left, exchange, allowed);
         // Sideways only from a block a drop can really be in the middle of.
         if (left > 0 && level.getBlockState(rest).getCollisionShape(level, rest).isEmpty()) {
             for (var side : Direction.Plane.HORIZONTAL) {
-                if (left > 0) left -= fill(level, rest.relative(side), liquid, left, exchange);
+                if (left > 0) left -= fill(level, rest.relative(side), liquid, left, exchange, allowed);
             }
         }
         return units - left;
@@ -64,8 +70,14 @@ final class LiquidPlacement {
 
     /** Adds up to {@code units} to one block and returns how many it took. */
     static int fill(ServerLevel level, BlockPos pos, LiquidBlock liquid, int units, boolean exchange) {
-        int moved = Math.min(units, room(level, pos, liquid));
-        if (moved <= 0 || !level.hasChunksAt(pos.offset(-1, -1, -1), pos.offset(1, 1, 1))) return 0;
+        return fill(level, pos, liquid, units, exchange, allowed -> true);
+    }
+
+    private static int fill(ServerLevel level, BlockPos pos, LiquidBlock liquid, int units, boolean exchange, Predicate<BlockPos> allowed) {
+        if (room(level, pos, liquid) <= 0 || !level.hasChunksAt(pos.offset(-1, -1, -1), pos.offset(1, 1, 1))
+            || !allowed.test(pos.immutable())) return 0;
+        int moved = Math.min(units, room(level, pos, liquid)); // asked again: whoever was asked may have changed the block
+        if (moved <= 0) return 0;
         var old = level.getBlockState(pos);
         int next = (old.isAir() ? 0 : old.getFluidState().getAmount()) + moved;
         return write(level, pos.immutable(), liquid, next, exchange) || level.getBlockState(pos) != old ? moved : 0;
