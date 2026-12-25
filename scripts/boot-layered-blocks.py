@@ -13,6 +13,8 @@ and its required mods, then:
    all 16 heights on the floor and under the ceiling, keep its other properties and use up exactly
    the rule's cost. Cells with no material, too little of it, no open face, an already converted
    block, or a block that refuses the change must stay as they are and keep all their material.
+   Before the restart it also makes tall flowers spread, grow from grass and turn into grass, some of them
+   refused or rewritten at once: a plant must change completely for its exact cost, or not at all for none.
    Restarts and requires the same blocks and amounts again.
 3. Turns on a test-only server config (deposit chance 1, no Dust dissipation, short simulation
    and gameplay intervals), boots again, makes one sealed
@@ -354,6 +356,14 @@ def require_weathered(counts, least_attempts):
         raise RuntimeError(f"Only {attempts} block changes were refused, expected at least {least_attempts}")
 
 
+def check_flowers(server):
+    """Tall flowers and essence change together, or not at all, also when a block refuses or is rewritten."""
+    answer = server.run("flowerfixture", r"Flower check: .*").group(0)
+    if answer != "Flower check: 10 cases, no problems":
+        raise RuntimeError(answer)
+    print(answer, flush=True)
+
+
 def boot_weathers_blocks(root, jar):
     """Real conversions by the shipped rules with Layered Blocks installed, then the same world again."""
     override_server_config(root, WEATHERING_CONFIG)
@@ -380,6 +390,8 @@ def boot_weathers_blocks(root, jar):
             time.sleep(12)  # about twelve more checks of every cell
             counts = weathering_counts(server)
             require_weathered(counts, 2 * 5)
+            if not restarted:
+                check_flowers(server)
             if restarted:
                 weathering(server, "clear")
                 server.run("forceload remove all", r"[Uu]nmarked|[Nn]o force")
