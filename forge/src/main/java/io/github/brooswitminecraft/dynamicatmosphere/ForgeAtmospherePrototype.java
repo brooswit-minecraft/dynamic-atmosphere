@@ -1112,14 +1112,22 @@ final class ForgeAtmospherePrototype {
         return capacity > 0 && (long) cell.amount() * 2 > capacity;
     }
 
+    /**
+     * The order every producer cycle visits chunks in: dimension id, then x, then z. Ids are turned
+     * into text once per dimension, since a sort compares each key many times.
+     */
+    static List<ChunkKey> producerOrder(java.util.Collection<ChunkKey> keys) {
+        var ids = new java.util.IdentityHashMap<ResourceKey<Level>, String>();
+        for (ChunkKey key : keys) ids.computeIfAbsent(key.dimension(), dimension -> dimension.location().toString());
+        var ordered = new ArrayList<>(keys);
+        ordered.sort(Comparator.comparing((ChunkKey key) -> ids.get(key.dimension()))
+            .thenComparingInt(ChunkKey::x).thenComparingInt(ChunkKey::z));
+        return ordered;
+    }
+
     private void beginProducerCycle() {
-        List<ChunkKey> loaded = chunks.entrySet().stream()
-            .filter(entry -> entry.getValue().readable)
-            .map(Map.Entry::getKey)
-            .sorted(Comparator.comparing((ChunkKey key) -> key.dimension().location().toString())
-                .thenComparingInt(ChunkKey::x)
-                .thenComparingInt(ChunkKey::z))
-            .toList();
+        List<ChunkKey> loaded = producerOrder(chunks.keySet()).stream()
+            .filter(key -> chunks.get(key).readable).toList();
         if (producerSchedule.beginCycle(loaded)) {
             producerCycles++;
             producerLastCycleChunks = loaded.size();
@@ -1172,17 +1180,16 @@ final class ForgeAtmospherePrototype {
     }
 
     private void beginMaterialProducerCyclesIfDue() {
+        List<ChunkKey> ordered = null; // Materials due on the same tick share one sort.
         for (AtmosphereMaterial material : AtmosphereMaterial.values()) {
             if (materialProducerHooks.get(material).isEmpty()
                 || serverTicks < nextMaterialProducerTicks.get(material)) continue;
             nextMaterialProducerTicks.put(material, material.nextProducerTick(serverTicks));
-            List<ChunkKey> loaded = chunks.entrySet().stream()
-                .filter(entry -> entry.getValue().materialReadable.contains(material))
-                .map(Map.Entry::getKey)
-                .sorted(Comparator.comparing((ChunkKey key) -> key.dimension().location().toString())
-                    .thenComparingInt(ChunkKey::x).thenComparingInt(ChunkKey::z))
-                .toList();
-            materialProducerSchedules.get(material).beginCycle(loaded);
+            var schedule = materialProducerSchedules.get(material);
+            if (schedule.pending() > 0) continue; // beginCycle would turn the new list away.
+            if (ordered == null) ordered = producerOrder(chunks.keySet());
+            schedule.beginCycle(ordered.stream()
+                .filter(key -> chunks.get(key).materialReadable.contains(material)).toList());
         }
     }
 
