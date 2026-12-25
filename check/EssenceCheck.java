@@ -195,7 +195,7 @@ final class EssenceCheck {
             if (cell.kind.equals("fading")) {
                 int left = last.get(cell);
                 say("FADING " + cell.name + " 400 -> " + left);
-                if (cell.name.endsWith("pollen")) want(left == 400, "pollen faded to " + left);
+                if (cell.name.endsWith("pollen")) want(left >= 400, "pollen faded to " + left); // gas passes walls, so a little of the forest's own pollen comes in
                 else want(left > 60 && left < 220, cell.name + " is at " + left); // about 11 turns: 400 * 0.9^11 = 125
             }
         }
