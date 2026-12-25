@@ -1,0 +1,61 @@
+name: Bucket throw server check 3
+
+# Throwaway check. This branch is never merged and nothing here releases anything.
+on:
+  push:
+    branches: [claude/bucket-throw-check-3]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bucket-check-3
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - run: ./gradlew test --no-daemon --continue
+  boot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - run: |
+          set -euo pipefail
+          ./gradlew :forge:assemble :forge:dustFixtureJar :forge:qaFixtureJar --no-daemon -q
+          ls forge/build/libs forge/build/fixtures
+          jar=$(ls forge/build/libs/dynamicatmosphere-*.jar | grep -v -- -sources | head -n1)
+          python3 scripts/boot-layered-blocks.py "$jar" --dust-fixture "$(ls forge/build/fixtures/dynamicatmosphere-dust-fixture-*.jar)" --qa-fixture "$(ls forge/build/fixtures/dynamicatmosphere-qa-fixture-*.jar)"
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {fluids: "1.0.8", plans: "whole claims"}
+          - {fluids: "1.0.6", plans: "consume-first keep-dispenser-bucket never-ask old-question lose-the-rest forget-amount forget-owner forget-fraction round-down no-limit"}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - run: python3 check/run.py . "$RUNNER_TEMP/server" "$RUNNER_TEMP/jars" ${{ matrix.fluids }} ${{ matrix.plans }}
