@@ -40,6 +40,7 @@ and its required mods, then:
    Each bucket must be emptied once or kept, a listener to block placing must be asked about the real
    liquid and thrower, and every level must land or come back as gas, exactly. More throws are saved
    in the air by a restart and must end the same way, asked for the player who is away by then.
+   One flies toward a chunk that does not run: it waits whole before it and loads nothing.
    The fixture is removed again afterwards.
 6. Boots with the test-only QA fixture mod, which holds the demo, wind-injection and probe
    commands, and checks that its test crosswind really pushes a dropped item through the mod's own
@@ -165,7 +166,8 @@ DROPS_HANGING, DROPS_WAITING = 2 * 4, 2 * 2
 DROPS_ANSWER = r"Drop (step .*|shafts are not ready)"
 DROPS_REPORT = re.compile(r"Drop step \S+: moved=(\d+), loaded=(\d+), problems=(\d+)")
 
-BUCKET_AREA = "forceload add 60 60 127 127"
+# The shafts, and the running chunk beside one that does not run (BucketFixture.EDGE).
+BUCKET_AREAS = ("forceload add 60 60 127 127", "forceload add 1280 1280")
 # No natural gas in the shafts and none leaving them, the price of lava rain that is on (the drops check
 # turned it off), a short wait before a drop with no room gives up, and a limit that the test reaches
 # (BucketFixture.LIMIT).
@@ -176,9 +178,10 @@ BUCKET_CONFIG = {
     "bucketThrow": {"maxPerDimension": "64"},
 }
 # Of 57 shafts, 4 never start a throw, 6 are thrown into right before the restart and 2 stay closed until after
-# it. 14 + 11 levels of water and 5 + 2 of lava come back as gas; a level of lava is worth 4/3 Nether Fog.
+# it. One more drop waits at the edge of the running chunks until then. 14 + 11 levels of water and 5 + 2 of lava
+# come back as gas; a level of lava is worth 4/3 Nether Fog.
 BUCKET_FIRST = "landed=39, returned=6, kept=12, vapor=14, fog=6, loaded=0, waiting=2, problems=0"
-BUCKET_LAST = "landed=43, returned=10, kept=4, vapor=25, fog=9, loaded=8, waiting=0, problems=0"
+BUCKET_LAST = "landed=43, returned=10, kept=4, vapor=25, fog=9, loaded=9, waiting=0, problems=0"
 BUCKET_ANSWER = r"Bucket (check: .*|throws made: .*|shafts are not ready|\w+ failed: .*)"
 
 
@@ -570,7 +573,8 @@ def boot_throws_buckets(root):
             server.wait_ready("for the bucket check")
             if not restarted:
                 server.run("gamerule randomTickSpeed 0", r"randomTickSpeed is now set to")  # no evaporation or refill
-                server.send(BUCKET_AREA)
+                for area in BUCKET_AREAS:
+                    server.send(area)
                 made = bucket(server, "place")
                 if not made.endswith("problems=0"):
                     raise RuntimeError(made)
