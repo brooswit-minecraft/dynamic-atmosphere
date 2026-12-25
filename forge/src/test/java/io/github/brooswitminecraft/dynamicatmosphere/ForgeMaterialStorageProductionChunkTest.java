@@ -119,6 +119,62 @@ class ForgeMaterialStorageProductionChunkTest {
             amount);
     }
 
+    @Test
+    void deferredCrossChunkTransferBecomesCurrentInEachAlreadySerializedSave() {
+        // Both chunks are genuinely backed by NeoForge attachment holders/serializers.
+        ChunkAccess from = newChunk(0, 0), to = newChunk(1, 0);
+        var grid = new AtmosphereGrid<String>(t -> t + 1);
+        var source = new AtmosphereGrid.CellKey<>("overworld", 3, 0, 0);
+        var destination = new AtmosphereGrid.CellKey<>("overworld", 4, 0, 0);
+        ForgeMaterialStorage.write(from, A, List.of(new MaterialChunkData.Cell(3,0,0,100)));
+        grid.restorePersisted(new AtmosphereGrid.Cell<>(source,100,512,0,0),0);
+        from.setUnsaved(false); to.setUnsaved(false);
+        grid.observeDirtyChunks(key -> {
+            int x = AtmosphereGridLayout.chunkCoordinate(key.x());
+            if (x == 0) from.setUnsaved(true);
+            if (x == 1) to.setUnsaved(true);
+        });
+        // A large unrelated backlog is queued ahead of both ends of a real transport.
+        for (int y=0; y<511; y++) grid.set(new AtmosphereGrid.CellKey<>("overworld",100,y,0),1,0,512);
+        var spread = grid.spread(1, k -> k.equals(source) || k.equals(destination) ? 512 : 0,
+            k -> {}, k -> true, (a,b) -> true, k -> {}, 1024);
+        assertEquals(50, spread.moved());
+        assertEquals(50, grid.get(source).amount()); assertEquals(50, grid.get(destination).amount());
+        assertTrue(from.isUnsaved()); assertTrue(to.isUnsaved(), "dirty target must enter autosave even without block changes");
+
+        // Model the normal bounded flush: one endpoint's pending update is still in the queue.
+        var drained = grid.drainDirtyKeys(512);
+        assertTrue(drained.contains(source)); assertFalse(drained.contains(destination));
+        ForgeMaterialStorage.applyChanges(from, Map.of(A,List.of(new MaterialChunkData.Cell(3,0,0,50))));
+        CompoundTag fromNbt = new CompoundTag(), toNbt = new CompoundTag();
+        String attachments = net.neoforged.neoforge.attachment.AttachmentHolder.ATTACHMENTS_NBT_KEY;
+        fromNbt.put(attachments, from.writeAttachmentsToNBT(RegistryAccess.EMPTY));
+        // Target had never stored atmospheric material; simulate the already-built save tag with
+        // both a foreign attachment and a separate Dynamic Atmosphere momentum attachment.
+        CompoundTag other = new CompoundTag(); other.putString("another:mod", "keep");
+        other.putString("dynamicatmosphere:momentum", "keep too"); toNbt.put(attachments, other);
+        assertEquals(0, ForgeMaterialStorage.read(to,A).size());
+        var unrelated = new AtmosphereGrid.CellKey<>("overworld",104,0,0);
+        grid.set(unrelated, 7, 2, 512);
+        var targetDirty = grid.drainDirtyChunk("overworld",1,0);
+        assertEquals(java.util.Set.of(destination), targetDirty);
+        ForgeMaterialStorage.applyChanges(to, Map.of(A,List.of(new MaterialChunkData.Cell(4,0,0,grid.get(destination).amount()))));
+        // Same encoder and owned-entry replacement used by the production Save event handler.
+        AtmosphereSaveBarrier.replace(toNbt, AtmosphereSaveBarrier.Kind.MATERIALS, ForgeMaterialStorage.saveSnapshot(to));
+        assertEquals("keep",toNbt.getCompound(attachments).getString("another:mod"));
+        assertEquals("keep too",toNbt.getCompound(attachments).getString("dynamicatmosphere:momentum"));
+        assertTrue(grid.hasDirtyChunk("overworld",26,0), "save must not drain unrelated chunk");
+        var sourceReload = newChunk(0,0); var targetReload = newChunk(1,0);
+        sourceReload.readAttachmentsFromNBT(RegistryAccess.EMPTY, fromNbt.getCompound(attachments));
+        // Unknown sentinel attachments are checked above; only the registered material serializer
+        // is used for the actual decode, avoiding test-only unknown registry warnings.
+        var materialOnly = new CompoundTag(); materialOnly.put(AtmosphereSaveBarrier.Kind.MATERIALS.key,
+            toNbt.getCompound(attachments).getCompound(AtmosphereSaveBarrier.Kind.MATERIALS.key));
+        targetReload.readAttachmentsFromNBT(RegistryAccess.EMPTY, materialOnly);
+        assertEquals(50,ForgeMaterialStorage.read(sourceReload,A).getFirst().amount());
+        assertEquals(50,ForgeMaterialStorage.read(targetReload,A).getFirst().amount());
+    }
+
     /** Round trip: writeBatch, then read -- confirming exact stored amounts for every material in the batch. */
     @Test
     void incrementalChangesRoundTripInOrderWithoutMutatingPreviousReads() {

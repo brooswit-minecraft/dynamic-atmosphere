@@ -53,14 +53,7 @@ public final class ForgeAtmosphereStorage {
 
                 @Override
                 public CompoundTag write(Snapshot snapshot, HolderLookup.Provider provider) {
-                    if (snapshot.unreadable() != null) {
-                        return snapshot.unreadable().copy();
-                    }
-                    CompoundTag tag = new CompoundTag();
-                    tag.putInt("version", AtmosphereChunkData.VERSION);
-                    tag.putInt("cell_size", AtmosphereGridLayout.CELL_SIZE);
-                    tag.putIntArray("cells", AtmosphereChunkData.encode(snapshot.cells()));
-                    return tag;
+                    return encodeSnapshot(snapshot);
                 }
             }).build());
 
@@ -79,6 +72,23 @@ public final class ForgeAtmosphereStorage {
         if (next < 0) chunk.removeData(SEED_CURSOR.get());
         else chunk.setData(SEED_CURSOR.get(), next);
         chunk.setUnsaved(true);
+    }
+
+    /** Reuse the ordinary attachment encoder when the chunk save event follows serialization. */
+    static CompoundTag saveSnapshot(ChunkAccess chunk) {
+        Snapshot snapshot = chunk.getExistingDataOrNull(DATA.get());
+        return snapshot == null ? null : encodeSnapshot(snapshot);
+    }
+
+    private static CompoundTag encodeSnapshot(Snapshot snapshot) {
+        if (snapshot.unreadable() != null) {
+            return snapshot.unreadable().copy();
+        }
+        CompoundTag tag = new CompoundTag();
+        tag.putInt("version", AtmosphereChunkData.VERSION);
+        tag.putInt("cell_size", AtmosphereGridLayout.CELL_SIZE);
+        tag.putIntArray("cells", AtmosphereChunkData.encode(snapshot.cells()));
+        return tag;
     }
 
     public static void register(IEventBus modBus) {

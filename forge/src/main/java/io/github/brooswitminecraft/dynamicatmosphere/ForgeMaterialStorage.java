@@ -107,22 +107,32 @@ public final class ForgeMaterialStorage {
 
                 @Override
                 public CompoundTag write(Snapshot snapshot, HolderLookup.Provider provider) {
-                    CompoundTag root = new CompoundTag();
-                    for (var entry : snapshot.materials().entrySet()) {
-                        CompoundTag materialTag;
-                        if (entry.getValue().unreadable() != null) {
-                            materialTag = entry.getValue().unreadable().copy();
-                        } else {
-                            materialTag = new CompoundTag();
-                            materialTag.putInt("version", MaterialChunkData.VERSION);
-                            materialTag.putInt("cell_size", entry.getKey().cellSize());
-                            materialTag.putIntArray("cells", MaterialChunkData.encode(entry.getValue().cells()));
-                        }
-                        root.put(entry.getKey().id(), materialTag);
-                    }
-                    return root;
+                    return encodeSnapshot(snapshot);
                 }
             }).build();
+    }
+
+    /** Reuse the ordinary attachment encoder when the chunk save event follows serialization. */
+    static CompoundTag saveSnapshot(ChunkAccess chunk) {
+        Snapshot snapshot = chunk.getExistingDataOrNull(DATA.get());
+        return snapshot == null ? null : encodeSnapshot(snapshot);
+    }
+
+    private static CompoundTag encodeSnapshot(Snapshot snapshot) {
+        CompoundTag root = new CompoundTag();
+        for (var entry : snapshot.materials().entrySet()) {
+            CompoundTag materialTag;
+            if (entry.getValue().unreadable() != null) {
+                materialTag = entry.getValue().unreadable().copy();
+            } else {
+                materialTag = new CompoundTag();
+                materialTag.putInt("version", MaterialChunkData.VERSION);
+                materialTag.putInt("cell_size", entry.getKey().cellSize());
+                materialTag.putIntArray("cells", MaterialChunkData.encode(entry.getValue().cells()));
+            }
+            root.put(entry.getKey().id(), materialTag);
+        }
+        return root;
     }
 
     public static void register(IEventBus bus) { TYPES.register(bus); }
