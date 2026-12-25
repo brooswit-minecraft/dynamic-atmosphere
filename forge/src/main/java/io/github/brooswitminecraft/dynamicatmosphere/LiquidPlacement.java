@@ -3,11 +3,13 @@ package io.github.brooswitminecraft.dynamicatmosphere;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.util.function.BiPredicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FlowingFluid;
 import org.slf4j.Logger;
@@ -60,13 +62,19 @@ final class LiquidPlacement {
      * {@code exchange} marks the liquid as moved material rather than liquid that newly appeared.
      */
     static int place(ServerLevel level, BlockPos rest, LiquidBlock liquid, int units, boolean exchange) {
+        return place(level, rest, liquid, units, exchange, (pos, after) -> true);
+    }
+
+    /** As above, asking {@code allowed} about each block, with the liquid it would then hold, before anything changes. */
+    static int place(ServerLevel level, BlockPos rest, LiquidBlock liquid, int units, boolean exchange,
+                     BiPredicate<BlockPos, BlockState> allowed) {
         if (!ready(level, rest)) return 0;
-        int left = units - fill(level, rest, liquid, units, exchange);
-        if (left > 0) left -= fill(level, rest.above(), liquid, left, exchange);
+        int left = units - fill(level, rest, liquid, units, exchange, allowed);
+        if (left > 0) left -= fill(level, rest.above(), liquid, left, exchange, allowed);
         // Sideways only from a block a drop can really be in the middle of.
         if (left > 0 && level.getBlockState(rest).getCollisionShape(level, rest).isEmpty()) {
             for (var side : Direction.Plane.HORIZONTAL) {
-                if (left > 0) left -= fill(level, rest.relative(side), liquid, left, exchange);
+                if (left > 0) left -= fill(level, rest.relative(side), liquid, left, exchange, allowed);
             }
         }
         return units - left;
@@ -77,7 +85,16 @@ final class LiquidPlacement {
      * holds afterwards: another mod may allow only part of a change, or put something else there.
      */
     static int fill(ServerLevel level, BlockPos pos, LiquidBlock liquid, int units, boolean exchange) {
+        return fill(level, pos, liquid, units, exchange, (at, after) -> true);
+    }
+
+    private static int fill(ServerLevel level, BlockPos pos, LiquidBlock liquid, int units, boolean exchange,
+                            BiPredicate<BlockPos, BlockState> allowed) {
         int moved = Math.min(units, room(level, pos, liquid));
+        if (moved <= 0) return 0;
+        var after = FluidExchange.change(level.getBlockState(pos), liquid, moved);
+        if (after == null || !allowed.test(pos.immutable(), after)) return 0;
+        moved = Math.min(units, room(level, pos, liquid)); // looked at again: whoever was asked may have changed the block
         if (moved <= 0) return 0;
         var old = level.getBlockState(pos);
         int next = (old.isAir() ? 0 : old.getFluidState().getAmount()) + moved;
