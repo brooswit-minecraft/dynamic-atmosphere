@@ -116,7 +116,9 @@ final class VanishingItemFixture {
             }
         }
         level.getEntitiesOfClass(ItemEntity.class, new AABB(ordinaryGold())).forEach(Entity::discard);
-        level.setBlock(ordinaryGold(), AIR, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+        // Two high, with a way out: gas that the gold shuts in would break it, as the only block here that can break.
+        for (var pos : BlockPos.betweenClosed(ordinaryGold().offset(0, 0, -4), ordinaryGold().above()))
+            level.setBlock(pos, AIR, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
         var gold = new ItemEntity(level, ordinaryGold().getX() + 0.5, ordinaryGold().getY(), ordinaryGold().getZ() + 0.5,
             new ItemStack(Items.GOLD_BLOCK), 0, 0, 0);
         gold.lifespan = 20;
