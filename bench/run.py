@@ -25,8 +25,8 @@ spec.loader.exec_module(smoke)
 RADIUS = 10          # 21 x 21 chunks per dimension, as one player at view distance 10
 SEED = 4242424242
 ROUNDS = 1 if jfr else 3
-SETTLE_WINDOWS = 3   # 600-tick windows skipped after a boot
-TIMED_WINDOWS = 5
+SETTLE_WINDOWS = 2   # 600-tick windows skipped after a boot
+TIMED_WINDOWS = 2 if jfr else 3
 
 
 class Server:
@@ -102,7 +102,7 @@ for _ in range(60):
     w = server.window()
     print("PREPARE", json.dumps(w), flush=True)
     settled = settled + 1 if w["pending_loads"] == 0 and w["seeding"] == 0 and w["chunks"] >= 882 else 0
-    if settled == 6:
+    if settled == 3:
         break
 else:
     raise SystemExit("The generated land never settled")

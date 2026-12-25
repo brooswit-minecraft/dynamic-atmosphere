@@ -54,7 +54,7 @@ jobs:
         if: matrix.jfr == 'yes'
         run: |
           for f in out/*.jfr; do
-            python3 tools/bench/profile.py "$f" | tee "${f%.jfr}-profile.txt"
+            java tools/bench/Profile.java "$f" | tee "${f%.jfr}-profile.txt"
           done
       - name: Summary
         if: always()
@@ -67,3 +67,21 @@ jobs:
             out/*.json
             out/*.md
             out/*.txt
+
+  # The change's own unit tests and build, on the plain sources without any timers.
+  build-after:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tools
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - run: |
+          ref=$(awk '$1=="after"{print $2}' tools/bench/refs.txt)
+          git -C tools fetch -q --depth 1 origin "$ref"
+          git -C tools worktree add -q --detach "$PWD/after" "$ref"
+          cd after && ./gradlew build --no-daemon
