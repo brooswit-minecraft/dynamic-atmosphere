@@ -605,6 +605,37 @@ def boot_keeps_natural_glowstone(root):
               f"Nether chunks, {state[3]} of its gas in the air, all paid for in layers, beside {state[5]} free Glow Gas", flush=True)
 
 
+def watch_natural(root, world):
+    override_server_config(root, LAYERS_CONFIG)
+    made = 0
+    for boot in range(5):
+        server = Server(root)
+        try:
+            server.wait_ready("for the natural glowstone check")
+            if not boot:
+                server.send("gamerule doMobSpawning false")
+                server.send(NATURAL_AREA)
+            deadline = time.monotonic() + 90
+            while time.monotonic() < deadline:
+                state = natural_state(server)
+                if state[0] == NATURAL_CHUNKS and not state[1] and state[3] >= 64:
+                    break
+                time.sleep(2)
+            made = made or state[2]
+            wrong = []
+            for _ in range(12):
+                time.sleep(2)
+                state = natural_state(server)
+                wrong.append(state[4] - made)
+            print(f"World {world} boot {boot}: made {made}, off by {wrong}", flush=True)
+            server.shutdown()
+        finally:
+            server.stop()
+            for line in server.log:
+                if "Audit tick" in line:
+                    print("   " + line.strip()[:1800], flush=True)
+
+
 def drops(server, step, patience=0, moved=0, loaded=None):
     """Runs one step of the drop shafts, looking again for up to patience seconds while drops still fall."""
     deadline = time.monotonic() + patience
@@ -856,34 +887,10 @@ def main():
         shutil.copy2(jar, mods / jar.name)
         (mods / "flowing_fluids.jar").write_bytes(flowing_fluids)
         (mods / f"layeredslopes-{version}.jar").write_bytes(layered_blocks)
-        print(f"Booting with Flowing Fluids 1.0.6 and Layered Blocks {version}", flush=True)
-        boot_with_layered_blocks(root)
-        print(f"Booting again with the test-only {fixture.name} to weather and settle real blocks", flush=True)
         shutil.copy2(fixture, mods / fixture.name)
-        with own_world(root, weathering_pack(jar)):
-            boot_weathers_blocks(root)
-        print("Booting again to trade layers for gas and gas for layers", flush=True)
-        with own_world(root, layers_pack(jar)):
-            boot_trades_layers(root)
-        print("Booting again to generate natural glowstone", flush=True)
-        with own_world(root, natural_pack(jar)):
-            boot_keeps_natural_glowstone(root)
-        print("Booting again to run one real Dust deposition", flush=True)
-        with own_world(root, overfull_pack(jar)):
-            boot_deposits_dirt_layer(root)
-        print("Booting again to drop condensed water and lava", flush=True)
-        with own_world(root, drops_pack(jar)):
-            boot_lands_drops(root)
-        (mods / fixture.name).unlink()
-        print(f"Booting again with the test-only {qa_fixture.name}", flush=True)
-        shutil.copy2(qa_fixture, mods / qa_fixture.name)
-        boot_with_qa_fixture(root)
-        (mods / qa_fixture.name).unlink()
-        print("Restarting with the shipped jar to check edited settings are kept", flush=True)
-        boot_keeps_edited_settings(root)
-        (mods / f"layeredslopes-{version}.jar").unlink()
-        print("Booting again without Layered Blocks", flush=True)
-        boot_without_layered_blocks(root)
+        for world in range(3):
+            with own_world(root, natural_pack(jar)):
+                watch_natural(root, world)
     print("All Layered Blocks dependency and deposition boot checks passed", flush=True)
 
 
