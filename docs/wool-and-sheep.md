@@ -6,12 +6,12 @@ Colored gases recolor wool blocks and sheep, one link of the [color links](flowe
 |---|---|---|---|---|
 | any essence | its own color | none | 10% | 2 |
 | smoke | black | 10% | 5% | 4 |
-| slime | green | 5% | 10% | 4 |
-| glow gas | yellow | 5% | 10% | 4 |
+| slime, slime block gas | green | 5% | 10% | 4 |
+| glow gas, glowstone gas | yellow | 5% | 10% | 4 |
 | dust, soot, spores and pollen, listed below | the color of the powder | 40% | 5% | 4 |
 | vapor | the original color | 5% | 10% | 4 |
 
-Units are spent only when a block or a sheep changes color. Gases and powders are used up by this like any other cost, and none of them turns into essence here.
+Units are spent only when a block or a sheep changes color. Gases and powders are used up by this like any other cost, and none of them turns into essence here. Glowstone gas and slime block gas spent on wool can't become glowstone or slime again.
 
 There is one exception. While a wool block changes, another mod can put a different block in its place. The mod then puts the wool back and spends nothing. If the other block can't be replaced, the units stay spent although no wool was recolored, because the world did change. That place is no longer remembered as wool.
 

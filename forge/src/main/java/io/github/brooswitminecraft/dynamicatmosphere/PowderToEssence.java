@@ -6,8 +6,8 @@ import net.minecraft.server.level.ServerLevel;
 /**
  * Turns some of a colored powder into the same number of units of an essence, in the same cell.
  * Only materials that a pack defines can turn: the built-in ones (vapor, smoke, glow gas, slime and
- * the others) are kept by their own mechanics and are always refused, on both sides, and so is
- * turning one essence into another.
+ * the others) are kept by their own mechanics and are always refused, on both sides, and so are
+ * {@code paid_only} materials, which the pack checks, and turning one essence into another.
  */
 final class PowderToEssence {
     private PowderToEssence() {}

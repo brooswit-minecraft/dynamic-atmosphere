@@ -79,7 +79,7 @@ class FlowerEssencesTest {
 
     @Test void aTallFlowerEmitsOnceNotOncePerHalf() {
         var rule = new RecurringBlockSource("dynamicatmosphere:pink_essence", Set.of(Blocks.PEONY, Blocks.POPPY),
-            List.of(), Map.of(), "", false, 300, 1, 1, null, null, false, 1, true);
+            List.of(), Map.of(), "", false, 300, 1, 1, null, null, false, 1, false, true);
         var peony = Blocks.PEONY.defaultBlockState();
         assertTrue(rule.matches(peony.setValue(DoublePlantBlock.HALF, DoubleBlockHalf.LOWER)));
         assertFalse(rule.matches(peony.setValue(DoublePlantBlock.HALF, DoubleBlockHalf.UPPER)));
@@ -95,7 +95,7 @@ class FlowerEssencesTest {
         assertTrue(parsed.matches(grass.setValue(DoublePlantBlock.HALF, DoubleBlockHalf.UPPER)));
         assertFalse(parsed.matches(grass.setValue(DoublePlantBlock.HALF, DoubleBlockHalf.LOWER)));
         var either = new RecurringBlockSource("dynamicatmosphere:pollen", Set.of(Blocks.TALL_GRASS), List.of(), Map.of(), "",
-            false, 300, 1, 1, null, null, false, 1);
+            false, 300, 1, 1, null, null, false, 1, false);
         for (var half : DoubleBlockHalf.values()) assertTrue(either.matches(grass.setValue(DoublePlantBlock.HALF, half)));
     }
 

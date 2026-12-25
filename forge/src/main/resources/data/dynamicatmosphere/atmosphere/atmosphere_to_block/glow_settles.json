@@ -1,0 +1,11 @@
+{
+  "material": "dynamicatmosphere:glowstone_gas",
+  "replace": "minecraft:air",
+  "block": "dynamicterrain:layered_glowstone",
+  "required": false,
+  "settle_layers": 16,
+  "min_fullness": 0.6,
+  "chance_per_check": 0.05,
+  "cost_on_success": 64,
+  "check_interval_ticks": 1200
+}

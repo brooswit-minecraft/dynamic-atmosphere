@@ -64,6 +64,7 @@ public class DynamicAtmosphereMod {
         ForgeMaterialStorage.register(modEventBus);
         ForgeTerrainFacts.register(modEventBus);
         WoolColors.register(modEventBus);
+        modEventBus.addListener((FMLCommonSetupEvent event) -> event.enqueueWork(BucketThrow::registerDispensers));
         prototype = new ForgeAtmospherePrototype();
         NeoForge.EVENT_BUS.addListener(prototype::onServerTick);
         NeoForge.EVENT_BUS.addListener(prototype::onMomentumEntityTick);
@@ -85,6 +86,8 @@ public class DynamicAtmosphereMod {
         NeoForge.EVENT_BUS.addListener(prototype.packRules::onLivingTick);
         NeoForge.EVENT_BUS.addListener(VaporOverheadTerrain::onTagsUpdated);
         NeoForge.EVENT_BUS.addListener(LavaWaterMagmaGameplay::onFluidPlaceBlock);
+        // Last, and never for a use something else already refused.
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, BucketThrow::onUse);
         DustGameplay dust = prototype.dustGameplay();
         NeoForge.EVENT_BUS.addListener(dust::onEntityTick);
         NeoForge.EVENT_BUS.addListener(dust::onLivingDamage);
@@ -174,6 +177,22 @@ public class DynamicAtmosphereMod {
     public static boolean emitVapor(ServerLevel level, BlockPos source, int amount) {
         ForgeAtmospherePrototype current = prototype;
         return current != null && current.emitVapor(level, source, amount);
+    }
+
+    /** Hands material of an unfinished exchange back to the loaded cell at {@code pos}; how much of it the cell took. */
+    static int returnMaterial(ServerLevel level, BlockPos pos, String material, int amount) {
+        ForgeAtmospherePrototype current = prototype;
+        return current != null && level.isInWorldBounds(pos) ? current.returnPack(level, pos, material, amount) : 0;
+    }
+
+    static boolean mayDepositLava(ServerLevel level, BlockPos landing) {
+        ForgeAtmospherePrototype current = prototype;
+        return current != null && current.mayDepositLava(level, landing);
+    }
+
+    static double vaporFullness(ServerLevel level, BlockPos pos) {
+        ForgeAtmospherePrototype current = prototype;
+        return current == null ? 0 : current.fullness(level, pos, "dynamicatmosphere:vapor");
     }
 
     /** Returns empty for unloaded, deferred, corrupt, or out-of-world material cells. */

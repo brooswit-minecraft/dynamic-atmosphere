@@ -11,15 +11,15 @@ Put one JSON file per material or interaction in `data/<namespace>/atmosphere/<d
 
 | Directory | Required fields besides the file ID | Operation |
 | --- | --- | --- |
-| `materials` | `color` as #RRGGBB | Configure optical density, preferred height, propagation interval and fading |
+| `materials` | `color` as #RRGGBB | Configure optical density, preferred height, propagation interval and fading. `paid_only` refuses every source that gives the material without taking a layer for it |
 | `color_graph` | essences, links | Order and link the dye colors ([flower essences](docs/flower-essences.md)) |
 | `atmosphere_to_essence` | material, essence | Turn a colored powder into an essence ([ore and powder essences](docs/ore-essences.md)) |
 | `block_to_atmosphere` | material, block | Emit on surface sampling, volume sampling, placement or removal |
 | `atmosphere_to_block` | material, block | Change a matching block in the cell, defaulting to air |
 | `essence_to_flower` | material, action, species, cost_on_success | Spread wildflowers or grow them from grass ([flower essences](docs/flower-essences.md#how-meadow-flowers-spread)) |
+| `atmosphere_to_wool` | material, toward | Recolor wool and sheep one color link at a time, or back to their original color ([wool and sheep](docs/wool-and-sheep.md)) |
 | `atmosphere_to_spawn_entity` | material, entity | Spawn the named entity inside the cell |
 | `atmosphere_to_effect_entity` | material, effect | Apply a potion effect to living entities whose eyes are in the cell |
-| `atmosphere_to_wool` | material, toward | Recolor wool and sheep one color link at a time, or back to their original color ([wool and sheep](docs/wool-and-sheep.md)) |
 | `living_entity_to_atmosphere` | material, entity | Emit on a living entity tick, movement or sprint |
 | `entity_death_to_atmosphere` | material, entity | Emit once on death |
 | `world_event_to_atmosphere` | material | Emit at an explosion |
@@ -215,7 +215,7 @@ Install Flowing Fluids 1.0.6 or newer for Minecraft 1.21.1 on both sides. The sh
 
 | Rule | Temperature | Vapor fullness | Result |
 | --- | --- | --- | --- |
-| `atmosphere_to_block/cold_water` | Cooler increases probability | Denser increases probability | Spend one Vapor to top up partial water, or form one level in air |
+| `atmosphere_to_block/cold_water` | Cooler increases probability | Denser increases probability | Spend one Vapor to top up partial water, or send one level down as a falling drop |
 | `block_to_atmosphere/warm_water` | At least 0.65 | At most 0.40 | Remove one level from sampled surface water and credit one Vapor, including in a previously empty cell |
 
 Cave fog is this same Vapor. `block_to_atmosphere/cave_water_vapor` adds 48 Vapor to a cave cell under 25% fullness when a sampled underground position is water, without draining it, and new chunks seed it from cave water (see [Cave visibility](docs/worldgen-atmosphere.md#cave-visibility)). Dry caves stay clear, and Vapor at least eight blocks under the surface never starts local rain or lightning.
@@ -225,6 +225,32 @@ The bundled evaporation rule now samples one surface column per loaded chunk eve
 Ordinary ocean biomes have a 0.50 base; their daytime peak of 0.75 permits evaporation. The baseline is the local biome's climate temperature in Minecraft units. `daily_temperature_variation` defaults to 0.25. At noon (tick 6000) it adds 0.25, at midnight (18000) it subtracts 0.25, and at dawn and dusk the offset is zero. Fixed-time dimensions use their fixed clock. Set the variation to zero for biome temperature alone.
 
 In either rule family, `fluid_units` selects an exact transfer of 1–8 liquid levels of the named liquid block. Set `min_temperature`, `max_temperature`, `min_fullness`, `max_fullness` and `check_interval_ticks` independently. Omitted tick intervals inherit the server gameplay or producer interval. The bundled vapor rule instead uses a continuous condensation probability based on fullness, local temperature, height above sea level, and biome downfall. Its weights live in the `condensation_chance` object in `cold_water.json`. Waterlogged hosts are preserved. Water condensation skips ultrawarm dimensions.
+
+### Falling drops
+
+Condensed liquid does not appear as blocks in midair. Unless it tops up liquid already in the cell or forms right on something that holds it, it falls as one small drop with ordinary falling-block gravity and collision, and becomes liquid only where it lands. A drop carries an exact number of levels and the material paid for them. It can't be swum in, pushed, picked up or blown by wind, and it is saved with its chunk.
+
+A drop places its levels through Flowing Fluids' own amount setter, into the block it came to rest in, then the one above, then the open blocks beside it. It only ever enters air or the same liquid with room. Levels that don't fit stay in the drop, which tries again once a second. After `fallingLiquid.timeoutTicks` (200), or when it falls out of the world, the unplaced share of the material goes back into the air. What the air there has no room for stays with the drop, which keeps trying; nothing it was paid is ever lost. A drop never loads a chunk: at the edge of the loaded ones it waits, whole, until the chunk beside it is there too. Drops of the same liquid, material and rule that form together merge while one can hold all 8 levels. Each dimension holds at most `fallingLiquid.maxPerDimension` (512) drops; at that limit nothing condenses and nothing is spent. Set `fallingLiquid.enabled` to `false` to place condensed liquid in the air at once, as before. `/dynamicatmosphere status` counts drops formed, merged, landed and returned.
+
+### Thrown buckets
+
+Using a filled water or lava bucket throws exactly what it holds, 1 to 8 levels, the way the player faces. It travels as the same small drop, with ordinary gravity and collision, and stops at the first block or liquid it meets. The drop is made first. Only when it really exists does the bucket become an empty one, once; in creative it stays as it is. A throw with no free space, in a protected place, over `bucketThrow.maxPerDimension` or refused by another mod changes nothing.
+
+These uses stay as they were:
+
+- Sneaking pours at once. So does a player whose head is in liquid.
+- A full water bucket aimed at a block that can be waterlogged waterlogs it.
+- Filling an empty bucket, cauldrons, fish and milk buckets, machines that act as a player, and water in ultrawarm dimensions.
+
+Dispensers throw when the block in front is open and dry. Otherwise they fill it as before.
+
+A thrown drop lands like a condensed one, but never merges and asks spawn protection and every mod that listens to block placing about every block, as the player who threw it. The question names the liquid that would be there, before it is. Where it can't land it waits and tries again once a second:
+
+- **No room, or not allowed:** after `fallingLiquid.timeoutTicks` it becomes gas, 1 Vapor for a level of water. Lava becomes the Nether Fog that would rain the same amount. A leftover fraction of a fog unit is saved for the dimension and paid with the next lava that returns there, so none is lost. What the air has no room for stays in the drop, which keeps trying.
+- **Out of the world:** the same, at the lowest block.
+- **Next chunk not running:** it stops at the edge and goes on later. It never loads a chunk.
+
+Server config `bucketThrow`: `enabled` (true), `dispensers` (true), `speed` (0.75 blocks per tick), `maxPerDimension` (256). This needs Flowing Fluids switched on for the liquid; without it buckets pour as usual.
 
 ## Ten Materials
 
@@ -250,7 +276,7 @@ emission sources, thresholds, and costs did not change.
 | Glow Gas | 4 blocks | 200 ticks | Warm gold (`glowGasColor`, default `0xFFC83C`) | 2x |
 | Nether Fog | 4 blocks | 200 ticks | Very dark red (`netherFogColor`, default `0x400000`) | 1x |
 
-Glow Gas (MINECRAFT-1 B2) is visual only: it carries no real block light and is
+Glow Gas (MINECRAFT-1 B2) carries no real block light and is
 rendered unlit, purely atmospheric haze colored to suggest glowstone's glow.
 
 `0.22.0-alpha.1` (MINECRAFT-21, transferred from MINECRAFT-20) made every
@@ -310,8 +336,12 @@ Only a sturdy, non-fluid floor 2 to `lavaRainMaxFall` blocks down catches it;
 walls, ledges and fluid stop it. Each shower spends `lavaRainCost` fog and shows
 falling lava particles to nearby players. With `lavaDepositChance`, and at most
 `maxLavaDepositsPerMinute` per dimension, a shower also condenses into a finite
-lava deposit: one flowing lava block of 3 levels (never a source) written into
-the air on that floor. A deposit goes only where the floor is walled or floored
+lava deposit of 3 levels (never a source). It comes down as one falling drop
+(see [Falling drops](#falling-drops)) carrying the fog the shower paid, and is
+written into the air on that floor when it lands. The rules below are checked
+when the drop starts and again where it lands; if they no longer hold, nothing
+is placed and the fog goes back into the air. A shower whose deposit can't form
+(the dimension is at its limit of drops, say) spends no fog and keeps its turn. A deposit goes only where the floor is walled or floored
 for 4 blocks around and no lava of any origin is within 5 blocks; anything not
 known to be safe means no deposit. Vanilla dries a deposit on its next fluid
 tick. Flowing Fluids keeps it as a small finite puddle that persists and follows
@@ -319,7 +349,7 @@ its normal fluid rules; the mod never removes it or any other lava, and a puddle
 nearby stops further deposits there. Set `lavaDepositChance` or
 `maxLavaDepositsPerMinute` to 0 to keep the rain visual only. No other block is
 ever replaced. Turning `lavaRain` off
-restores the previous cycle exactly. Nether Fog's resting height is unchanged.
+restores the previous cycle, whose lava sources now fall the same way. Nether Fog's resting height is unchanged.
 
 Ender Gas (Obsidian Powder) gains a third, End-only production path
 (MINECRAFT-1 B4): near the dimension's build-height ceiling, a 10%-by-default
@@ -373,13 +403,18 @@ and migrated chunks are saved in the new format.
   at 50% fullness to 100% at full capacity, costing half the current amount rounded
   up on success. Waterlogged hosts are not replaced. Above capacity, a 1/16 roll
   deposits one Layered Blocks dirt layer (`dynamicterrain:layered_dirt`): a new
-  one-layer stack on a supported floor or hanging from a supported ceiling, or one
-  more layer on an existing dirt layer stack with room. It never writes over other
+  one-layer stack on a full dry floor face or, over open air, under a full dry ceiling
+  face, or one more layer on an existing dirt layer stack that still has such a face and
+  has room. It never rests on plants or partial blocks. It never writes over other
   blocks or fluids, never adds to a full stack, and consumes 25% of current Dust,
   rounded down with a minimum of 1 unit, only on successful placement. The config
   key keeps its old name, `dust.gravelChance`. Gravel placed by earlier versions
-  stays as it is. Requires Layered Blocks 0.7.0 or newer (mod ID `layeredslopes`)
+  stays as it is. Requires Layered Blocks 0.12.0 or newer (mod ID `layeredslopes`)
   on both sides.
+  Dust that stays thick also weathers its surroundings slowly: thin dirt layers settle
+  on floors and roofs, dry grass turns to dirt and then coarse dirt, exposed stone and
+  sandstone turn smooth, and dirt at wet or vapor-rich sites turns to mud. See
+  [Dust weathering](docs/atmosphere-to-block.md#dust-weathering).
   Independently, a 1/64 processed-turn roll dissipates up to 40 Dust units.
 - **Obsidian Powder:** Endermen, endermites, the Ender Dragon, witches, shulkers, ender
   chests, portals/portal occupants, soul torches/fire/sand, Crying Obsidian, and ender-pearl use and
@@ -435,10 +470,15 @@ and migrated chunks are saved in the new format.
   `netherGas.dangerousFullness` (default 50%) it also applies Poison. Movement
   and dissipation reuse the shared `heavyGas` rules above, alongside Void Gas,
   Obsidian Powder and Slime.
-- **Glow Gas (MINECRAFT-1 B2):** a bounded, palette-gated section scan of each
-  loaded-chunk producer check emits 100 units per glowstone block found; only
-  sections whose palette actually contains glowstone pay the scan. Visual
-  only — no entity effects, no spawn gating, no real block light.
+- **Glow Gas (MINECRAFT-1 B2):** drifts from shroomlights, sea lanterns, glow squid and
+  lightning. Players and mobs inside it get the Glowing effect for 4 units each. It
+  gives no real block light, gates no spawns and never becomes a block.
+- **Glowstone Gas and Slime Block Gas:** glowstone slowly turns into Glowstone Gas, one
+  Layered Blocks layer for 64 units, and thick gas settles back as glowstone layers at
+  the same price. Slime blocks do the same with Slime Block Gas, for 20 units. They look
+  like Glow Gas and Slime and affect creatures the same way, but nothing gives them for
+  free, so no layer comes from nothing. The rates are datapack rules; see
+  [Glowstone and Slime](docs/block-sources.md#glowstone-and-slime).
 
 Producer hooks and effect scans are bounded and loaded-only; not every block or
 entity is sampled each tick. Effects requiring material cannot spend unavailable
@@ -663,7 +703,7 @@ skylight and fades out as skylight rises. The lightmap is not replaced. Atmosphe
 same curve on the light sampled at the volume (centre, plus octant centres for coarse volumes,
 re-sampled every 8 ticks), so vapor, cave fog and coloured gases render black in pitch darkness
 instead of painting a grey or coloured haze over it, while volumes near a torch, lava or open sky
-keep their colour; opacity is unchanged. Glow Gas stays self-lit. Vanilla fog is left alone by
+keep their colour; opacity is unchanged. Glow Gas and Glowstone Gas stay self-lit. Vanilla fog is left alone by
 default. Everything is client-side: server lighting, mob spawning and world data are unchanged, and no
 world scan is added.
 
@@ -678,7 +718,7 @@ tick, no restart):
 
 DarkAroundMe is not required and is not loaded by Dynamic Atmosphere.
 
-A volume that still shows in a dark scene is either Glow Gas, which is self-lit and stays visible
+A volume that still shows in a dark scene is either Glow Gas or Glowstone Gas, which are self-lit and stay visible
 on purpose, or another material with a little light at its cell: skylight leaking in (sky 1 or 2)
 keeps a faint share of the colour, just as it does for the blocks there. QA can tell the two apart
 with the probe in the [test-only QA fixture](#test-only-qa-fixture).
@@ -1000,7 +1040,7 @@ required mod is missing.
    `dynamicatmosphere-<version>.jar.sha512`. In that folder, run
    `sha512sum -c dynamicatmosphere-<version>.jar.sha512`; it must print `OK`.
 2. Download Layered Blocks (mod ID `layeredslopes`) from its official GitHub
-   release, at the version the release notes name (0.7.0 or newer today):
+   release, at the version the release notes name (0.12.0 or newer today):
    https://github.com/brooswit-minecraft/layered-blocks/releases
 3. Download Flowing Fluids 1.0.6 or newer for NeoForge 1.21.1 from its official
    project page: https://modrinth.com/mod/s1I3BT95

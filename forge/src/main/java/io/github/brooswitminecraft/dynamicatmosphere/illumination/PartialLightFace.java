@@ -1,11 +1,11 @@
 package io.github.brooswitminecraft.dynamicatmosphere.illumination;
 
+import io.github.brooswitminecraft.layeredslopes.LayeredBlock;
 import net.minecraft.core.Direction;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
 
@@ -16,16 +16,9 @@ public final class PartialLightFace {
     public static VoxelShape outline(BlockState state,BlockGetter view,BlockPos pos) {
         // Layered Blocks' outline may be the same expensive precision ramp collider. Use
         // its documented nominal anchor/layer height here, not its live neighbour ramp cache.
-        var id=BuiltInRegistries.BLOCK.getKey(state.getBlock());
-        if(id.getNamespace().equals("dynamicterrain")&&id.getPath().startsWith("layered_")) {
-            Integer layers=null;boolean ceiling=false;
-            for(var e:state.getValues().entrySet()) {
-                if(e.getKey().getName().equals("layers")&&e.getValue() instanceof Integer n)layers=n;
-                if(e.getKey().getName().equals("anchor"))ceiling=e.getValue().toString().equalsIgnoreCase("ceiling");
-            }
-            if(layers!=null&&layers>0&&layers<=16) {
-                double h=layers/16d;return Shapes.box(0,ceiling?1-h:0,0,1,ceiling?1:h,1);
-            }
+        if(state.getBlock() instanceof LayeredBlock) {
+            double h=state.getValue(LayeredBlock.LAYERS)/16d;boolean ceiling=state.getValue(LayeredBlock.ANCHOR).isCeiling();
+            return Shapes.box(0,ceiling?1-h:0,0,1,ceiling?1:h,1);
         }
         return state.getShape(view,pos);
     }

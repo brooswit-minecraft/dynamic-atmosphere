@@ -15,18 +15,18 @@ import net.minecraft.world.level.block.state.properties.Property;
 record RecurringBlockSource(String material, Set<Block> blocks, List<TagKey<Block>> tags,
                             Map<String, Set<String>> state, String multiplier, boolean above,
                             int interval, double chance, double amount, Kinetics kinetics,
-                            TagKey<Biome> biome, boolean exposedAbove, double maxFullness, boolean oncePerPlant,
-                            SourceChange change) {
+                            TagKey<Biome> biome, boolean exposedAbove, double maxFullness,
+                            boolean takesLayer, boolean oncePerPlant, SourceChange change) {
     RecurringBlockSource(String material, Set<Block> blocks, List<TagKey<Block>> tags, Map<String, Set<String>> state,
                          String multiplier, boolean above, int interval, double chance, double amount, Kinetics kinetics,
-                         TagKey<Biome> biome, boolean exposedAbove, double maxFullness, boolean oncePerPlant) {
-        this(material, blocks, tags, state, multiplier, above, interval, chance, amount, kinetics, biome, exposedAbove, maxFullness, oncePerPlant, null);
+                         TagKey<Biome> biome, boolean exposedAbove, double maxFullness, boolean takesLayer, boolean oncePerPlant) {
+        this(material, blocks, tags, state, multiplier, above, interval, chance, amount, kinetics, biome, exposedAbove, maxFullness, takesLayer, oncePerPlant, null);
     }
 
     RecurringBlockSource(String material, Set<Block> blocks, List<TagKey<Block>> tags, Map<String, Set<String>> state,
                          String multiplier, boolean above, int interval, double chance, double amount, Kinetics kinetics,
-                         TagKey<Biome> biome, boolean exposedAbove, double maxFullness) {
-        this(material, blocks, tags, state, multiplier, above, interval, chance, amount, kinetics, biome, exposedAbove, maxFullness, false);
+                         TagKey<Biome> biome, boolean exposedAbove, double maxFullness, boolean takesLayer) {
+        this(material, blocks, tags, state, multiplier, above, interval, chance, amount, kinetics, biome, exposedAbove, maxFullness, takesLayer, false);
     }
 
     record Point(double load, double amount) {}
@@ -87,17 +87,22 @@ record RecurringBlockSource(String material, Set<Block> blocks, List<TagKey<Bloc
         }
         String placement = GsonHelper.getAsString(json,"placement","at_block");
         if (!Set.of("above","at_block").contains(placement)) throw new IllegalArgumentException("Invalid recurring placement");
+        boolean takesLayer = GsonHelper.getAsBoolean(json,"takes_layer",false);
+        double amount = AtmospherePack.decimal(json,"amount",1,0,AtmosphereGrid.MAX_STORED_AMOUNT);
+        if (takesLayer && (kinetics != null || json.has("amount_property") || amount < 1 || amount != Math.rint(amount)))
+            throw new IllegalArgumentException("takes_layer needs a whole amount per layer, with no amount_property or stress_curve");
         String material = ResourceLocation.parse(GsonHelper.getAsString(json,"material")).toString();
         SourceChange change = json.has("source_becomes") ? SourceChange.parse(json.getAsJsonObject("source_becomes")) : null;
         if (change != null && (kinetics != null || Set.of("dynamicatmosphere:vapor","dynamicatmosphere:smoke").contains(material)))
             throw new IllegalArgumentException("source_becomes needs an ongoing source of a gas other than vapor and smoke");
+        if (change != null && takesLayer) throw new IllegalArgumentException("takes_layer already changes the source block, so source_becomes can't");
         return new RecurringBlockSource(material,
             Set.copyOf(blocks),List.copyOf(tags),Map.copyOf(filters),GsonHelper.getAsString(json,"amount_property",""),
             placement.equals("above"), AtmospherePack.integer(json,"check_interval_ticks",0,1,Integer.MAX_VALUE),
             AtmospherePack.decimal(json,"chance_per_check",1,0,1),
-            AtmospherePack.decimal(json,"amount",1,0,AtmosphereGrid.MAX_STORED_AMOUNT), kinetics,
+            amount, kinetics,
             biome(json), GsonHelper.getAsBoolean(json,"exposed_above",false),
-            AtmospherePack.decimal(json,"max_fullness",1,0,1), change != null || GsonHelper.getAsBoolean(json,"once_per_plant",false), change);
+            AtmospherePack.decimal(json,"max_fullness",1,0,1), takesLayer, change != null || GsonHelper.getAsBoolean(json,"once_per_plant",false), change);
     }
 
     private static TagKey<Biome> biome(JsonObject json) {
@@ -117,6 +122,11 @@ record RecurringBlockSource(String material, Set<Block> blocks, List<TagKey<Bloc
         if (capacity <= 0) return 0;
         int limit = (int) Math.floor(maxFullness * capacity);
         return Math.max(0, Math.min(units, limit - amount));
+    }
+
+    /** Whether all of {@code units} fits under this rule's fill limit; a layer is never paid out in part. */
+    boolean fits(int units, int amount, int capacity) {
+        return units > 0 && capacity > 0 && (long) amount + units <= (long) Math.floor(maxFullness * capacity);
     }
 
     /** Under {@code once_per_plant} the lower half of a two-block plant stands for the whole plant. */

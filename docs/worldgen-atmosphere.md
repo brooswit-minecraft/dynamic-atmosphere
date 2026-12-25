@@ -95,7 +95,7 @@ The base heights above apply in the middle temperature band. The supplied materi
 | `settlement_embers` | lantern | `cinder_haze` | 15% | 12 |
 | `abandoned_woodwork` | oak planks, oak fence, spruce planks, spruce fence, birch planks, birch fence, jungle planks, jungle fence, acacia planks, acacia fence, dark oak planks, dark oak fence, mangrove planks, mangrove fence, cherry planks, cherry fence, bamboo planks, bamboo fence, crimson planks, crimson fence, warped planks, warped fence | `basement_dust` | 0.3% | 8 |
 
-The full preset directory also contains sand dust, ocean and marsh mist, frost mist, glowstone haze, ember smoke, lava smoke and fog, netherrack gases and obsidian haze.
+The full preset directory also contains sand dust, ocean and marsh mist, frost mist, ember smoke, lava smoke and fog, netherrack gases and obsidian haze. Natural glowstone has no generated haze: its gas settles as glowstone again, so it only comes from [layers the glowstone gives up](block-sources.md#glowstone-and-slime).
 
 ## Additional materials and gameplay
 

@@ -1,0 +1,10 @@
+{
+  "material": "dynamicatmosphere:exhaust",
+  "replace": "minecraft:air",
+  "block": "dynamicatmosphere_dust_fixture:test_layer",
+  "settle_layers": 16,
+  "min_fullness": 0.6,
+  "chance_per_check": 1,
+  "cost_on_success": 32,
+  "check_interval_ticks": 40
+}
