@@ -1,0 +1,8 @@
+{
+  "material": "dynamicatmosphere:slime_block_gas",
+  "toward": "green",
+  "min_fullness": 0.05,
+  "check_interval_ticks": 800,
+  "chance_per_check": 0.1,
+  "cost_on_success": 4
+}

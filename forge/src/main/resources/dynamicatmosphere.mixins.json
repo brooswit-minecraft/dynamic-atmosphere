@@ -14,7 +14,8 @@
     "LocalRainMixin",
     "IlluminationSpawnScopeMixin",
     "IlluminationMonsterSpawnMixin",
-    "IlluminationBlockChangeMixin"
+    "IlluminationBlockChangeMixin",
+    "SheepDyeMixin"
   ],
   "injectors": {
     "defaultRequire": 1

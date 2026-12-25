@@ -51,6 +51,7 @@ import java.util.UUID;
 import java.util.Optional;
 import java.util.Objects;
 import java.util.function.BiPredicate;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.IntConsumer;
@@ -459,11 +460,7 @@ final class ForgeAtmospherePrototype {
         int credit = exchange.drainsWholeBlock() ? units : rule.amount();
         var next = FluidExchange.change(source,liquid,-units);
         if (next == null) return false;
-        var key = switch (rule.material()) {
-            case "dynamicatmosphere:vapor" -> cellKey(level,destination);
-            case "dynamicatmosphere:smoke" -> smokeCellKey(level,destination);
-            default -> materialCellKey(level,AtmosphereMaterial.fromId(rule.material()),destination);
-        };
+        var key = packCellKey(level,destination,rule.material());
         var target = packGrid(rule.material());
         var cell = target.get(key);
         int amount = cell == null ? 0 : cell.amount();
@@ -483,6 +480,14 @@ final class ForgeAtmospherePrototype {
         return false;
     }
 
+    private AtmosphereGrid.CellKey<ResourceKey<Level>> packCellKey(ServerLevel level, BlockPos pos, String id) {
+        return switch (id) {
+            case "dynamicatmosphere:vapor" -> cellKey(level,pos);
+            case "dynamicatmosphere:smoke" -> smokeCellKey(level,pos);
+            default -> materialCellKey(level,AtmosphereMaterial.fromId(id),pos);
+        };
+    }
+
     /**
      * One layer of the block at {@code pos} for exactly {@code amount} units: both happen, or neither. Not at the
      * edge of loaded land, where telling the neighbours of the change would load the next chunk.
@@ -498,11 +503,7 @@ final class ForgeAtmospherePrototype {
     }
 
     private void takeBack(ServerLevel level, BlockPos pos, String material, int amount) {
-        var key = switch (material) {
-            case "dynamicatmosphere:vapor" -> cellKey(level,pos);
-            case "dynamicatmosphere:smoke" -> smokeCellKey(level,pos);
-            default -> materialCellKey(level,AtmosphereMaterial.fromId(material),pos);
-        };
+        var key = packCellKey(level,pos,material);
         var target = packGrid(material);
         var current = target.get(key);
         if (current != null) target.set(key,Math.max(0,current.amount()-amount),serverTicks,packCapacity(level,key,material,target));
@@ -523,24 +524,36 @@ final class ForgeAtmospherePrototype {
     }
 
     void applyCellRule(ServerLevel level, AtmosphereGrid.CellKey<ResourceKey<Level>> key,AtmospherePack.Rule rule) {
+        applyCellRule(level,key,rule,null);
+    }
+
+    /** The limits, chance and cost of a cell rule for an effect at one known place, paid by the cell there. */
+    boolean applyRuleAt(ServerLevel level, BlockPos pos, AtmospherePack.Rule rule, BooleanSupplier effect) {
+        return applyCellRule(level, packCellKey(level,pos,rule.material()), rule, effect);
+    }
+
+    /** Without an {@code effect} the rule does its own work somewhere in the cell. */
+    private boolean applyCellRule(ServerLevel level, AtmosphereGrid.CellKey<ResourceKey<Level>> key,AtmospherePack.Rule rule,
+                                  BooleanSupplier effect) {
         var target = packGrid(rule.material());
         var cell = target.get(key);
-        if (cell == null || level.getChunkSource().getChunkNow(Math.floorDiv(key.x(),4),Math.floorDiv(key.z(),4))==null) return;
+        if (cell == null || level.getChunkSource().getChunkNow(Math.floorDiv(key.x(),4),Math.floorDiv(key.z(),4))==null) return false;
         int capacity = packCapacity(level,key,rule.material(),target);
         int cost = Math.max(rule.cost(),(int)Math.round(rule.capacityCost()*capacity));
-        if (capacity<=0 || (double)cell.amount()/capacity < rule.threshold() || cell.amount()<cost) return;
-        if (rule.exchange()!=null && (double)cell.amount()/capacity > rule.exchange().maxFullness()) return;
+        if (capacity<=0 || (double)cell.amount()/capacity < rule.threshold() || cell.amount()<cost) return false;
+        if (rule.exchange()!=null && (double)cell.amount()/capacity > rule.exchange().maxFullness()) return false;
         var origin = new BlockPos(key.x()*4,key.y()*4,key.z()*4);
         double chance = rule.chance();
         var exchange = rule.exchange();
         if (exchange != null && exchange.condensation() != null) {
             chance *= exchange.formationChance(level,origin.offset(2,2,2),(double)cell.amount()/capacity);
         }
-        if (chance < 1 && level.random.nextDouble() >= chance) return;
+        if (chance < 1 && level.random.nextDouble() >= chance) return false;
         if (cost>0) target.set(key,cell.amount()-cost,serverTicks,capacity);
         boolean waterExchange = rule.exchange()!=null && target==grid && rule.target().toString().equals("minecraft:water");
         if (waterExchange) condensationChecks++;
-        boolean done = rule.family() == AtmospherePack.Family.ATMOSPHERE_TO_ESSENCE
+        boolean done = effect != null ? effect.getAsBoolean()
+            : rule.family() == AtmospherePack.Family.ATMOSPHERE_TO_ESSENCE
             ? PowderToEssence.add(this,level,origin,rule.target().toString(),cost)
             : AtmosphereRuleRunner.perform(level,origin,rule,cost);
         if (done) {
@@ -548,9 +561,10 @@ final class ForgeAtmospherePrototype {
                 waterBlocksCreated++;
                 materialCondensed += cost;
             }
-        } else if (cost>0) {
-            target.emit(key,cost,serverTicks,capacity);
+            return true;
         }
+        if (cost>0) target.emit(key,cost,serverTicks,capacity);
+        return false;
     }
 
     ForgeAtmospherePrototype() {

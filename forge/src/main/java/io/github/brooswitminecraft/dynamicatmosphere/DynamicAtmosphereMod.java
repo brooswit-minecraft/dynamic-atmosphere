@@ -63,6 +63,7 @@ public class DynamicAtmosphereMod {
         ForgeSmokeStorage.register(modEventBus);
         ForgeMaterialStorage.register(modEventBus);
         ForgeTerrainFacts.register(modEventBus);
+        WoolColors.register(modEventBus);
         modEventBus.addListener((FMLCommonSetupEvent event) -> event.enqueueWork(BucketThrow::registerDispensers));
         prototype = new ForgeAtmospherePrototype();
         NeoForge.EVENT_BUS.addListener(prototype::onServerTick);

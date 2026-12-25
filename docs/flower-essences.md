@@ -33,7 +33,7 @@ Essence fades: on each gameplay turn a cell loses 10% of it (`dissipation_per_ch
 
 ## Server work
 
-Essences never take server work away from anything older. Their sources, their spreading and the checks that grow flowers each have a limit per tick of their own, next to the limits that everything else shares. In a very busy world essences may lag behind the rates above, and every other gas and source keeps the pace it had without them.
+Essences never take server work away from anything older. Their sources, their spreading and the checks that grow flowers or color wool each have a limit per tick of their own, next to the limits that everything else shares. In a very busy world essences may lag behind the rates above, and every other gas and source keeps the pace it had without them.
 
 ## How colors are linked
 
@@ -97,3 +97,7 @@ No wildflower is light blue, gray or black, so a step to one of those colors gro
 | `min_light` | 8 | 8 | Lowest light level to grow in |
 
 `source_becomes` in a `<color>_flowers.json` rule sets what an emitting block turns into: `block`, a one-block grass plant as above, `chance`, and `only`, the tag of blocks it applies to. It works for any ongoing block source except vapor, smoke and kinetic ones. Such a rule always counts a two-block plant once, so the whole plant changes together.
+
+## Wool and sheep
+
+Essence also recolors wool blocks and sheep along these links: see [wool and sheep](wool-and-sheep.md).

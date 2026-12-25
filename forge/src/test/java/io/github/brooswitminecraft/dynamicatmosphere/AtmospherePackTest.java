@@ -28,6 +28,9 @@ class AtmospherePackTest {
                 assertEquals(0.1, snapshot.materials().get(essence).dissipation(), essence);
                 assertEquals(2, snapshot.recurring().stream().filter(r -> r.material().equals(essence)).count(), essence);
                 assertEquals(2, snapshot.rules().stream().filter(r -> r.flowers() != null && r.material().equals(essence)).count(), essence);
+                assertEquals(java.util.List.of("minecraft:" + color), snapshot.rules().stream()
+                    .filter(r -> r.family() == AtmospherePack.Family.ATMOSPHERE_TO_WOOL && r.material().equals(essence))
+                    .map(r -> String.valueOf(r.target())).toList());
             }
             assertOlderRulesKeepTheirTurns(snapshot);
             assertEquals(0, snapshot.materials().get("dynamicatmosphere:pollen").dissipation());
@@ -356,7 +359,8 @@ class AtmospherePackTest {
 
     /** Rules that move color wait apart, so the older rules' list, and with it their turns, is as if they weren't there. */
     private static void assertOlderRulesKeepTheirTurns(AtmospherePack.Snapshot snapshot) {
-        var color = Set.of(AtmospherePack.Family.ATMOSPHERE_TO_ESSENCE, AtmospherePack.Family.ESSENCE_TO_FLOWER);
+        var color = Set.of(AtmospherePack.Family.ATMOSPHERE_TO_ESSENCE, AtmospherePack.Family.ESSENCE_TO_FLOWER,
+            AtmospherePack.Family.ATMOSPHERE_TO_WOOL);
         var older = new AtmosphereRuleRunner(null);
         older.configure(new AtmospherePack.Snapshot(snapshot.materials(),
             snapshot.rules().stream().filter(r -> !color.contains(r.family())).toList(), snapshot.spawns()), 0);

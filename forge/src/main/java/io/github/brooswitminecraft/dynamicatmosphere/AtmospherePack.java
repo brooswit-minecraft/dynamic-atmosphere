@@ -45,7 +45,7 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
     }
 
     enum Family {
-        ATMOSPHERE_TO_ESSENCE, ESSENCE_TO_FLOWER,
+        ATMOSPHERE_TO_ESSENCE, ESSENCE_TO_FLOWER, ATMOSPHERE_TO_WOOL,
         ATMOSPHERE_TO_BLOCK, BLOCK_TO_ATMOSPHERE, BLOCK_TO_CLOUD_ATMOSPHERE, ATMOSPHERE_TO_SPAWN_ENTITY,
         ATMOSPHERE_TO_EFFECT_ENTITY, LIVING_ENTITY_TO_ATMOSPHERE, ENTITY_DEATH_TO_ATMOSPHERE,
         WORLD_EVENT_TO_ATMOSPHERE
@@ -172,6 +172,9 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             for (var id : List.of(rule.material(), rule.target().toString())) if (materials.get(id).paidOnly())
                 throw new IllegalArgumentException(rule.id() + " uses " + id + ", which is paid_only");
         }
+        for (var rule : rules) if (rule.family() == Family.ATMOSPHERE_TO_WOOL && rule.target() != null
+            && !colors.colors().contains(rule.target().getPath()))
+            throw new IllegalArgumentException(rule.id() + " leads to " + rule.target().getPath() + ", which is no color of the color graph");
         spawns.forEach((id, rule) -> {
             for (var m : rule.modifiers()) if (!materials.containsKey(m.material()))
                 throw new IllegalArgumentException(id + " references missing material " + m.material());
@@ -198,6 +201,7 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             case LIVING_ENTITY_TO_ATMOSPHERE -> "tick";
             case ENTITY_DEATH_TO_ATMOSPHERE -> "death";
             case WORLD_EVENT_TO_ATMOSPHERE -> "explosion";
+            case ATMOSPHERE_TO_WOOL -> restoresWool(json) ? "recorded" : "cell";
             default -> "cell";
         });
         boolean valid = switch(family) {
@@ -206,6 +210,7 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             case LIVING_ENTITY_TO_ATMOSPHERE -> Set.of("tick","moving","sprinting","travelling").contains(trigger);
             case ENTITY_DEATH_TO_ATMOSPHERE -> trigger.equals("death");
             case WORLD_EVENT_TO_ATMOSPHERE -> trigger.equals("explosion") || trigger.equals("game_event");
+            case ATMOSPHERE_TO_WOOL -> !json.has("on");
             default -> trigger.equals("cell");
         };
         if (!valid) throw new IllegalArgumentException("Unknown trigger " + trigger);
@@ -215,12 +220,15 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             case ATMOSPHERE_TO_EFFECT_ENTITY -> "effect";
             case WORLD_EVENT_TO_ATMOSPHERE -> null;
             case ATMOSPHERE_TO_ESSENCE -> "essence";
-            case ESSENCE_TO_FLOWER -> null;
+            case ESSENCE_TO_FLOWER, ATMOSPHERE_TO_WOOL -> null;
         };
-        ResourceLocation target = field == null ? null : ResourceLocation.parse(GsonHelper.getAsString(json,field));
+        // A wool rule's target is the color it leads to, or null when it leads back to the original color.
+        ResourceLocation target = family == Family.ATMOSPHERE_TO_WOOL
+            ? restoresWool(json) ? null : ResourceLocation.withDefaultNamespace(GsonHelper.getAsString(json,"toward"))
+            : field == null ? null : ResourceLocation.parse(GsonHelper.getAsString(json,field));
         ResourceLocation match = family == Family.ATMOSPHERE_TO_BLOCK
             ? ResourceLocation.parse(GsonHelper.getAsString(json,"replace","minecraft:air")) : null;
-        if (target != null) {
+        if (field != null) {
             boolean known = switch(field) {
                 case "essence" -> true; // Checked against the color graph once every file is read.
                 case "block" -> BuiltInRegistries.BLOCK.containsKey(target) || DynamicAtmosphereRegistry.declaresBlock(target);
@@ -271,6 +279,10 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             if (!BuiltInRegistries.BLOCK.containsKey(id) && !DynamicAtmosphereRegistry.declaresBlock(id)) return true;
         }
         return false;
+    }
+
+    private static boolean restoresWool(JsonObject json) {
+        return GsonHelper.getAsString(json,"toward").equals("original");
     }
 
     static int integer(JsonObject json,String key,int fallback,int min,int max) {
