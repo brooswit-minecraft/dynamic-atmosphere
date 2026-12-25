@@ -93,6 +93,7 @@ final class FlowerCheck {
             grass(level); // before any opaque block is laid: light only catches up between ticks
             refusals(level);
             sources(p, level);
+            timing(level);
             want(level.getEntitiesOfClass(ItemEntity.class, new AABB(STAGE).inflate(40)).isEmpty(), "drops", "items lie around");
             platform(level, Blocks.GRASS_BLOCK);
             openRoom(p, level);
@@ -291,6 +292,33 @@ final class FlowerCheck {
             none(level, "grass rule on " + id(other), ORIGIN, action);
         }
         say("GRASS grew=" + grew);
+    }
+
+    /** What one attempt costs in a meadow that is as full as the limit allows, so every spot is looked at in vain. */
+    static void timing(ServerLevel level) {
+        for (int step : new int[] {3, 4, 5, 6}) {
+            platform(level, Blocks.GRASS_BLOCK);
+            for (int x = -7; x <= 10; x++) for (int z = -7; z <= 10; z++)
+                if (Math.floorMod(x, step) == 1 && Math.floorMod(z, step) == 1) plant(level, ORIGIN.offset(x, 0, z), Blocks.POPPY);
+            for (var action : FlowerEcology.Action.values()) {
+                if (action == FlowerEcology.Action.FLOWER_FROM_GRASS)
+                    for (int i = 0; i < 16; i++) if (level.getBlockState(ORIGIN.offset(i % 4, 0, i / 4)).isAir()) plant(level, ORIGIN.offset(i % 4, 0, i / 4), Blocks.SHORT_GRASS);
+                var before = snapshot(level);
+                var rule = rule("red", action);
+                long spentNanos = 0, worst = 0;
+                int vain = 0;
+                for (int i = 0; i < 6000; i++) {
+                    long began = System.nanoTime();
+                    boolean spent = AtmosphereRuleRunner.perform(level, ORIGIN, rule);
+                    long took = System.nanoTime() - began;
+                    if (spent) { restore(level, before, changes(level, before).keySet()); continue; }
+                    if (i < 2000) continue;
+                    spentNanos += took; worst = Math.max(worst, took); vain++;
+                }
+                say(String.format("TIMING one flower every %d blocks, %s: %d of 4000 attempts found no spot, %.1f us each, worst %.1f us", step, action, vain, vain == 0 ? 0 : spentNanos / 1e3 / vain, worst / 1e3));
+            }
+        }
+        platform(level, Blocks.GRASS_BLOCK);
     }
 
     static int gas(ForgeAtmospherePrototype p, String material, BlockPos pos) {

@@ -40,3 +40,31 @@ jobs:
           mode=${{ matrix.run }}
           if [ "$mode" = broken ]; then mode=rules; fi
           python3 check/run.py . "$RUNNER_TEMP/server" jars/da.jar "$mode" 30
+  # The fixture in the real boot check has to notice the old code, which trusted the first answer.
+  halves:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - run: |
+          set -euo pipefail
+          python3 - <<'EOF'
+          from pathlib import Path
+          path = Path("forge/src/main/java/io/github/brooswitminecraft/dynamicatmosphere/ExactChange.java")
+          text = path.read_text()
+          old = "if (accepted && world.apply(pos) == state && (above == null || world.apply(top) == above)) return true;"
+          assert text.count(old) == 1
+          path.write_text(text.replace(old, "if (accepted || !accepted) return true;"))
+          EOF
+          ./gradlew :forge:assemble --no-daemon -q
+          jar=$(ls forge/build/libs/dynamicatmosphere-*.jar | grep -v sources | head -n1)
+          if python3 scripts/boot-layered-blocks.py "$jar" --dust-fixture "$(ls forge/build/fixtures/*dust-fixture*.jar | head -n1)" \
+              --qa-fixture "$(ls forge/build/fixtures/*qa-fixture*.jar | head -n1)" > boot.log 2>&1; then tail -40 boot.log; echo "NOT NOTICED"; exit 1; fi
+          tail -15 boot.log
+          grep "RuntimeError: Flower check: 10 cases, .*refused.*rewritten" boot.log
