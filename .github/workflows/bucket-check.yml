@@ -1,0 +1,55 @@
+name: Bucket throw server check
+
+# Throwaway check. This branch is never merged and nothing here releases anything.
+on:
+  push:
+    branches: [claude/bucket-throw-check]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bucket-check
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - run: ./gradlew test --no-daemon --continue
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {plan: throw, fluids: "1.0.8", broken: none}
+          - {plan: throw, fluids: "1.0.6", broken: none}
+          - {plan: cost, fluids: "1.0.8", broken: none}
+          - {plan: throw, fluids: "1.0.8", broken: consume-first}
+          - {plan: throw, fluids: "1.0.8", broken: keep-dispenser-bucket}
+          - {plan: throw, fluids: "1.0.8", broken: never-ask}
+          - {plan: throw, fluids: "1.0.8", broken: lose-the-rest}
+          - {plan: throw, fluids: "1.0.8", broken: forget-amount}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - run: |
+          set -euo pipefail
+          python3 check/instrument.py . ${{ matrix.broken }}
+          ./gradlew :forge:assemble --no-daemon -q
+          cp "$(ls forge/build/libs/dynamicatmosphere-*.jar | grep -v sources | head -n1)" "$RUNNER_TEMP/da.jar"
+      - run: python3 check/run.py . "$RUNNER_TEMP/server" "$RUNNER_TEMP/da.jar" 0.10.1 ${{ matrix.plan }} ${{ matrix.fluids }} ${{ matrix.broken }}
