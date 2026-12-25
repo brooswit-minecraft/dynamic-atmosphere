@@ -730,7 +730,7 @@ def main():
                     drops(server, "place")
                     drops(server, "edge")
                     time.sleep(wait)
-                    answer = fixture(server, "drops nether", DROPS_ANSWER)
+                    answer = globals()["fixture"](server, "drops nether", DROPS_ANSWER)
                     print(f"World {turn}, {wait} s: {answer}", flush=True)
                     for line in [line for line in server.log if "Drop problem" in line or "Drop detail" in line]:
                         print("   " + line.strip()[-600:], flush=True)
