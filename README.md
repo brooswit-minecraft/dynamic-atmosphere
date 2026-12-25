@@ -937,6 +937,17 @@ only into a vacated (air or fluid) position: a block that took the removed
 magma's place that same tick, such as a piston head or a placed container, is
 left untouched and no lava appears.
 
+## Optional aggregate observability
+
+When [Sickos Observability](https://github.com/brooswit-minecraft/sickos-observability) is installed and its observer is enabled, Dynamic Atmosphere contributes four fixed metrics through its optional primitive API. It declares the schema once, samples every 20 accepted simulation ticks, and does not record while frozen, absent or disabled. The observer owns all export and configuration; Dynamic Atmosphere has no required dependency, SDK key, network client or additional world scan.
+
+- `dynamicatmosphere.sources.processed`: sources processed in the sampled simulation tick (histogram, sources).
+- `dynamicatmosphere.work.remaining`: sampled remaining-work flag (0 or 1).
+- `dynamicatmosphere.pending.imports`: queued chunk imports at sample time.
+- `dynamicatmosphere.material.moved`: cumulative moved-unit delta between enabled samples; rebased on initial enable, counter reset or world change.
+
+These are aggregate samples, not per-cell or per-player observations. The source histogram is a sampled per-tick value, not the total of all 20 ticks. Neither mod is required by the other.
+
 ## Development
 
 Set `JAVA_HOME` to a JDK 21 installation, then run:
