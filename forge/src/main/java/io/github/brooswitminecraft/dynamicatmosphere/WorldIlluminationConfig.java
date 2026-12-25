@@ -27,6 +27,7 @@ public final class WorldIlluminationConfig {
         SPEC=b.build();
     }
     public record Settings(Mode mode,boolean block,boolean sky,boolean dynamic,int radius,int sources,int work,int sun,int moon,Map<String,Integer> colors) {}
+    public static Mode mode() {return SPEC.isLoaded()?MODE.get():Mode.ENHANCED;}
     public static boolean blockColorsEnabled() { return !SPEC.isLoaded()||BLOCK.get(); }
     public static boolean skyColorsEnabled() { return !SPEC.isLoaded()||SKY.get(); }
     public static boolean dynamicColorsEnabled() { return !SPEC.isLoaded()||DYNAMIC.get(); }

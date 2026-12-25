@@ -21,6 +21,12 @@ class VisualLightMathTest {
         assertEquals(0xFF0000,VisualLightMath.mix(0xff0000,0x0000ff,0));assertEquals(0x800080,VisualLightMath.mix(0xff0000,0x0000ff,.5));assertEquals(0x0000ff,VisualLightMath.mix(0xff0000,0x0000ff,1));
         assertEquals(9,VisualLightMath.lerp(4,14,.5));assertEquals(0x804020,VisualLightMath.scale(0xff8040,.5));
     }
+    @Test void nativeWorldDynamicTintCannotTintBrighterNativeLight() {
+        assertEquals(0xaaaaaa,VisualLightMath.nativeBlend(0x886633,10));
+        assertEquals(0xaa6655,VisualLightMath.nativeBlend(0xaa6633,5));
+        assertEquals(0x555555,VisualLightMath.nativeBlend(0,5));
+        assertEquals(0x886633,VisualLightMath.nativeBlend(0x886633,0));
+    }
     @Test void detailedFaceAddsPartialCostWhileFullTransparentAndEmptyRemainNative() {
         var slab=Shapes.box(0,0,0,1,.5,1);int side=PartialLightFace.mask(slab,Direction.EAST);
         assertEquals(8,Integer.bitCount(side));assertEquals(2,PartialLightFace.extra(side,0));

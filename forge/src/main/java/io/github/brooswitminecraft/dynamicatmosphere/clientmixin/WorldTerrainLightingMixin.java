@@ -5,6 +5,7 @@ import io.github.brooswitminecraft.dynamicatmosphere.client.lighting.WorldIllumi
 import io.github.brooswitminecraft.dynamicatmosphere.client.lighting.WorldLightField;
 import io.github.brooswitminecraft.dynamicatmosphere.client.lighting.TerrainColorSamples;
 import io.github.brooswitminecraft.dynamicatmosphere.client.DynamicIlluminationClient;
+import io.github.brooswitminecraft.dynamicatmosphere.illumination.VisualLightMath;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.block.ModelBlockRenderer;
 import net.minecraft.client.renderer.block.model.BakedQuad;
@@ -25,9 +26,8 @@ public abstract class WorldTerrainLightingMixin {
     private void atmosphere$worldLighting(Args args, BlockAndTintGetter level,BlockState state,BlockPos pos,
             VertexConsumer consumer,PoseStack.Pose pose,BakedQuad quad,float b0,float b1,float b2,float b3,int l0,int l1,int l2,int l3,int overlay) {
         var first=WorldIlluminationClient.sample(level,pos);
-        if(first.mode()==Mode.VANILLA) return;
         boolean replace=first.mode()==Mode.REPLACEMENT;
-        if(replace&&!first.complete()) return;
+        if(first.mode()==Mode.VANILLA||replace&&!first.complete()) {dynamicNativeTint(args,level,pos,quad);return;}
         int[] original=quad.getVertices();
         if(original.length==0||original.length%8!=0) return;
         var face=new TerrainColorSamples.Face(pos,quad.getDirection(),p->{
@@ -42,7 +42,7 @@ public abstract class WorldTerrainLightingMixin {
         int[] colored=null;
         for(int i=0;i<original.length;i+=8) {
             var at=face.vertex(Float.intBitsToFloat(original[i]),Float.intBitsToFloat(original[i+1]),Float.intBitsToFloat(original[i+2]));
-            if(replace&&!at.complete()) return; // all four vertices need complete custom coverage
+            if(replace&&!at.complete()) {dynamicNativeTint(args,level,pos,quad);return;} // preserve native light on any incomplete quad
             int strength=WorldLightField.intensity(at.baseRgb());
             float modulation=replace||!at.complete()||strength==0?1:Math.min(1,WorldLightField.intensity(at.rgb())/(float)strength);
             int tint=TerrainColorSamples.multiplyRgba(original[i+3],at.rgb(),replace,modulation);
@@ -51,4 +51,21 @@ public abstract class WorldTerrainLightingMixin {
         if(colored!=null) args.set(1,new BakedQuad(colored,quad.getTintIndex(),quad.getDirection(),quad.getSprite(),quad.isShade(),quad.hasAmbientOcclusion()));
         if(replace) { int full=LightTexture.pack(15,15); args.set(7,new int[]{full,full,full,full}); }
     }
+    /** Native world mode (and Replacement's incomplete fallback) retain native UV light.
+     * Only moving-source hue can tint these vertices, with ordinary placed/sky light as neutral competition. */
+    private static void dynamicNativeTint(Args args,BlockAndTintGetter level,BlockPos pos,BakedQuad quad) {
+        if(!DynamicIlluminationClient.hasTerrainColor(level))return;
+        int[] original=quad.getVertices();if(original.length==0||original.length%8!=0)return;
+        int skyDarken=DynamicIlluminationClient.nativeSkyDarken();
+        var face=new TerrainColorSamples.Face(pos,quad.getDirection(),p->new TerrainColorSamples.Lighting(
+            VisualLightMath.nativeBlend(DynamicIlluminationClient.terrainColor(level,p),level.getRawBrightness(p,skyDarken)),true));
+        int[] colored=null;
+        for(int i=0;i<original.length;i+=8) {
+            var at=face.vertex(Float.intBitsToFloat(original[i]),Float.intBitsToFloat(original[i+1]),Float.intBitsToFloat(original[i+2]));
+            int tint=TerrainColorSamples.multiplyRgba(original[i+3],at.rgb(),false);
+            if(tint!=original[i+3]) {if(colored==null)colored=original.clone();colored[i+3]=tint;}
+        }
+        if(colored!=null)args.set(1,new BakedQuad(colored,quad.getTintIndex(),quad.getDirection(),quad.getSprite(),quad.isShade(),quad.hasAmbientOcclusion()));
+    }
+
 }

@@ -26,5 +26,9 @@ public final class VisualLightMath {
     public static int mix(int a,int b,double fraction) {
         return lerp(a>>16&255,b>>16&255,fraction)<<16 | lerp(a>>8&255,b>>8&255,fraction)<<8 | lerp(a&255,b&255,fraction);
     }
+    /** Only the moving contribution may develop a hue in native terrain mode. Native light is neutral and remains dominant when brighter. */
+    public static int nativeBlend(int movingRgb,int nativeBrightness) {
+        return DynamicLightColor.max(movingRgb,DynamicLightColor.atLight(DynamicLightColor.WHITE,nativeBrightness));
+    }
     public static int scale(int rgb,double fraction) {return mix(0,rgb,fraction);}
 }

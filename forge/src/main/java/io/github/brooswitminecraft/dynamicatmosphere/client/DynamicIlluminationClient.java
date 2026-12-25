@@ -3,6 +3,7 @@ package io.github.brooswitminecraft.dynamicatmosphere.client;
 import io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereClientConfig;
 import io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereMod;
 import io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereServerConfig;
+import io.github.brooswitminecraft.dynamicatmosphere.WorldIlluminationConfig;
 import io.github.brooswitminecraft.dynamicatmosphere.illumination.DynamicIllumination;
 import io.github.brooswitminecraft.dynamicatmosphere.illumination.LightSourceIndex;
 import io.github.brooswitminecraft.dynamicatmosphere.illumination.IlluminationVisualPolicy;
@@ -47,6 +48,9 @@ public final class DynamicIlluminationClient {
     private static long transitionTick; private static int transitionDuration=1;
     private static DynamicAtmosphereClientConfig.LightInterpolation interpolation=DynamicAtmosphereClientConfig.LightInterpolation.OFF;
     private static int flickerMode;
+    private static volatile int nativeSkyDarken;
+    private static boolean terrainColors;
+    private static WorldIlluminationConfig.Mode worldMode;
     private static List<LightSourceIndex.Source> selected=List.of();
     private static long revision=-1;
     private static boolean complete, terrainEnabled;
@@ -63,6 +67,10 @@ public final class DynamicIlluminationClient {
     public static int color(Level level,BlockPos pos) {
         Snapshot current=snapshot;return level==current.level?current.color(pos.asLong()):0;
     }
+    public static boolean hasTerrainColor(net.minecraft.world.level.BlockAndTintGetter view) {
+        Snapshot s=snapshot;return DynamicAtmosphereClientConfig.dynamicLightRendering()&&WorldIlluminationConfig.dynamicColorsEnabled()&&s.level!=null&&view.getLightEngine()==s.level.getLightEngine()&&(!s.colors.isEmpty()||!s.previousColors.isEmpty());
+    }
+    public static int nativeSkyDarken() {return nativeSkyDarken;}
     public static int terrainColor(net.minecraft.world.level.BlockAndTintGetter view,BlockPos pos) {
         Snapshot current=snapshot;
         if(!DynamicAtmosphereClientConfig.dynamicLightRendering() || current.level==null || view.getLightEngine()!=current.level.getLightEngine())return 0;
@@ -96,9 +104,10 @@ public final class DynamicIlluminationClient {
         }
         boolean fog=DynamicAtmosphereClientConfig.dynamicAtmosphereIllumination()!=DynamicAtmosphereClientConfig.AtmosphereIllumination.OFF;
         boolean enabled=(terrain||fog) && DynamicAtmosphereServerConfig.dynamicLightsEnabled();
-        if(terrainEnabled!=terrain) {
+        boolean colors=WorldIlluminationConfig.dynamicColorsEnabled();var mode=WorldIlluminationConfig.mode();int darken=level.getSkyDarken();
+        if(terrainEnabled!=terrain||terrainColors!=colors||worldMode!=mode||nativeSkyDarken!=darken) {
             for(long key:snapshot.values.keySet())changed(key);for(long key:snapshot.previousValues.keySet())changed(key);
-            terrainEnabled=terrain;
+            terrainEnabled=terrain;terrainColors=colors;worldMode=mode;nativeSkyDarken=darken;
         }
         if (styleChanged||revision!=index.fieldRevision() || IlluminationVisualPolicy.updateDue(tick,interval) || !enabled && !selected.isEmpty()) {
             int range=DynamicAtmosphereClientConfig.dynamicLightDistance(); int limit=DynamicAtmosphereClientConfig.dynamicLightSourceLimit();
