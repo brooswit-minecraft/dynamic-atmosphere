@@ -365,6 +365,14 @@ def check_flowers(server):
     print(answer, flush=True)
 
 
+def check_wool(server, action, cases):
+    """Recolored wool and sheep remember their color over the restart, and vapor is paid once per link back."""
+    answer = server.run(f"woolfixture {action}", r"Wool check: .*").group(0)
+    if answer != f"Wool check: {cases} cases, no problems":
+        raise RuntimeError(answer)
+    print(f"{answer} ({action})", flush=True)
+
+
 def boot_weathers_blocks(root, jar):
     """Real conversions by the shipped rules with Layered Blocks installed, then the same world again."""
     override_server_config(root, WEATHERING_CONFIG)
@@ -393,7 +401,9 @@ def boot_weathers_blocks(root, jar):
             require_weathered(counts, 2 * 5)
             if not restarted:
                 check_flowers(server)
+                check_wool(server, "recolor", 11)
             if restarted:
+                check_wool(server, "restore", 5)
                 weathering(server, "clear")
                 server.run("forceload remove all", r"[Uu]nmarked|[Nn]o force")
             server.shutdown()

@@ -5,9 +5,11 @@ import com.google.gson.JsonParser;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -119,21 +121,57 @@ class WoolColorsTest {
             + WoolRecords.LIMIT - 1, "a damaged save with one repeated key loads one entry");
     }
 
-    @Test void theShippedRulesCoverEveryEssenceAndAllCostSomething() throws Exception {
+    @Test void ourOwnChangeIsOneBlockOfOneChunk() {
+        // Two chunks stand for the same coordinates in two dimensions.
+        Object chunk = new Object(), sameInAnotherDimension = new Object();
+        var moving = new BlockPos.MutableBlockPos(5, 64, 7);
+        var ours = new WoolColors.Place(chunk, moving);
+        moving.move(1, 0, 0);
+        assertTrue(ours.is(chunk, new BlockPos(5, 64, 7)));
+        assertFalse(ours.is(chunk, moving));
+        assertFalse(ours.is(sameInAnotherDimension, new BlockPos(5, 64, 7)));
+    }
+
+    @Test void aVisitTriesOneBlockInEachCell() {
+        var cells = new HashSet<BlockPos>();
+        int tried = 0;
+        for (var pos : BlockPos.betweenClosed(-8, -4, 0, 7, 3, 3)) if (WoolColors.firstInCell(cells, pos)) tried++;
+        assertEquals(4 * 2, tried);
+        assertFalse(WoolColors.firstInCell(cells, new BlockPos(-1, -1, 1)), "the same cell as -4, -4, 0");
+        assertTrue(WoolColors.firstInCell(cells, new BlockPos(-1, -1, 4)));
+    }
+
+    private static final java.nio.file.Path DOCS = java.nio.file.Path.of("..", "docs", "wool-and-sheep.md");
+
+    /** Air and water. docs/wool-and-sheep.md says why they leave wool alone. */
+    private static final Set<String> NO_COLOR = Set.of("amethyst_haze", "avalanche_powder", "bog_gas", "cave_breath", "cave_mist",
+        "conifer_haze", "drip_spray", "end_haze", "forest_haze", "frost_hollow", "gateway_afterglow", "glacial_breath", "grave_wisp",
+        "ice_crystals", "kelp_bloom", "meadow_haze", "orchard_bloom", "peat_mist", "reef_mist", "saltpan_haze", "sea_spray",
+        "snow_haze", "soul_mist", "thermal_steam", "void_frost");
+
+    @Test void everyMaterialHasOneWoolRuleOrIsListedWithoutAColor() throws Exception {
         var graph = colors();
-        for (var color : graph.colors()) {
-            var rule = json(ATMOSPHERE + "atmosphere_to_wool/" + color + "_essence.json");
-            assertEquals(graph.essence(color), rule.get("material").getAsString());
-            assertEquals(color, rule.get("toward").getAsString());
+        var toward = new HashMap<String, String>();
+        for (var name : names("atmosphere_to_wool")) {
+            var rule = json(ATMOSPHERE + "atmosphere_to_wool/" + name + ".json");
+            var material = rule.get("material").getAsString().replace("dynamicatmosphere:", "");
+            assertNull(toward.put(material, rule.get("toward").getAsString()), material + " has two rules");
+            assertTrue(rule.get("cost_on_success").getAsInt() > 0, name);
         }
-        var others = Map.of("smoke_darkens", "black", "slime_greens", "green", "glow_gas_yellows", "yellow", "vapor_restores", "original");
-        for (var entry : others.entrySet())
-            assertEquals(entry.getValue(), json(ATMOSPHERE + "atmosphere_to_wool/" + entry.getKey() + ".json").get("toward").getAsString());
-        var folder = java.nio.file.Path.of(WoolColorsTest.class.getResource(ATMOSPHERE + "atmosphere_to_wool").toURI());
-        try (var files = java.nio.file.Files.list(folder)) {
-            var names = files.map(file -> file.getFileName().toString()).toList();
-            assertEquals(20, names.size());
-            for (var name : names) assertTrue(json(ATMOSPHERE + "atmosphere_to_wool/" + name).get("cost_on_success").getAsInt() > 0, name);
+        for (var color : graph.colors()) assertEquals(color, toward.get(graph.essence(color).replace("dynamicatmosphere:", "")));
+        assertEquals("original", toward.get("vapor"));
+        toward.forEach((material, color) -> assertTrue(material.equals("vapor") || graph.colors().contains(color), material + " to " + color));
+
+        var expected = new HashSet<>(toward.keySet());
+        for (var material : NO_COLOR) assertTrue(expected.add(material), material + " is listed without a color but has a rule");
+        assertEquals(expected, new HashSet<>(names("materials")));
+        var docs = java.nio.file.Files.readString(DOCS);
+        for (var material : expected) if (!material.endsWith("_essence")) assertTrue(docs.contains(material.replace('_', ' ')), material + " in the docs");
+    }
+
+    private static List<String> names(String folder) throws Exception {
+        try (var files = java.nio.file.Files.list(java.nio.file.Path.of(WoolColorsTest.class.getResource(ATMOSPHERE + folder).toURI()))) {
+            return files.map(file -> file.getFileName().toString().replace(".json", "")).toList();
         }
     }
 }

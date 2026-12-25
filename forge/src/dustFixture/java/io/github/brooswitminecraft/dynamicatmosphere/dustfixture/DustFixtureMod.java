@@ -26,10 +26,12 @@ public final class DustFixtureMod {
         BLOCKS.register(modBus);
         NeoForge.EVENT_BUS.addListener(DustFixtureMod::onRegisterCommands);
         NeoForge.EVENT_BUS.addListener(FlowerFixture::onNotify);
+        NeoForge.EVENT_BUS.addListener(WoolFixture::onNotify);
     }
 
     private static void onRegisterCommands(RegisterCommandsEvent event) {
         DustFixtureCommands.register(event.getDispatcher());
         FlowerFixture.register(event.getDispatcher());
+        WoolFixture.register(event.getDispatcher());
     }
 }
