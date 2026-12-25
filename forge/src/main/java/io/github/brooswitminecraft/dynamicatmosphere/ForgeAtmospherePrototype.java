@@ -466,7 +466,7 @@ final class ForgeAtmospherePrototype {
 
     /** One layer of the block at {@code pos} for exactly {@code amount} units: both happen, or neither. */
     boolean emitLayer(ServerLevel level, BlockPos pos, BlockState state, BlockPos destination, String material, int amount) {
-        if (!hasExactHeadroom(packCell(level,destination,material).amount(),amount)) return false;
+        if (!hasExactHeadroom(packCell(level,destination,material).amount(),amount) || !LayerExchange.canTake(level,pos,state)) return false;
         // The gas first, as in evaporate: neighbours that react to the layer already find it paid out.
         if (!emitPack(level,destination,material,amount)) return false;
         if (LayerExchange.take(level,pos,state)) return true;

@@ -1,11 +1,13 @@
 package io.github.brooswitminecraft.dynamicatmosphere;
 
 import io.github.brooswitminecraft.dynamicatmosphere.DirtLayerDeposition.Placement;
+import io.github.brooswitminecraft.layeredslopes.LayerMath;
 import io.github.brooswitminecraft.layeredslopes.LayeredBlock;
 import io.github.brooswitminecraft.layeredslopes.LayeredCells;
 import io.github.brooswitminecraft.layeredslopes.LayeredMaterials;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -30,15 +32,30 @@ final class LayerExchange {
     }
 
     /**
-     * Takes one layer off {@code state}, a layered block or a full block with a layered form, or
-     * changes nothing and answers false. A full block with air both above and below stays whole:
-     * as layers it would drop out of the air.
+     * Whether one layer can come off {@code state}, a layered block or a full block with a layered form.
+     * A full cell needs open air beside it for its gas to leave into. A full block with air both above
+     * and below stays whole: as layers it would drop out of the air.
      */
-    static boolean take(ServerLevel level, BlockPos pos, BlockState state) {
-        if (level.getBlockState(pos) != state) return false;
+    static boolean canTake(ServerLevel level, BlockPos pos, BlockState state) {
+        var form = LayeredMaterials.formOf(state).orElse(null);
+        if (form == null || form.layers() >= LayerMath.MAX_LAYERS && !openToAir(level, pos)) return false;
         if (!(state.getBlock() instanceof LayeredBlock)
             && level.getBlockState(pos.below()).isAir() && level.getBlockState(pos.above()).isAir()) return false;
-        return LayeredMaterials.formOf(state).filter(form -> LayeredCells.takeLayer(level, pos, form.block())).isPresent();
+        return LayeredCells.canTakeLayer(level, pos, form.block());
+    }
+
+    /** Takes one layer off {@code state}, or changes nothing and answers false. */
+    static boolean take(ServerLevel level, BlockPos pos, BlockState state) {
+        return level.getBlockState(pos) == state && canTake(level, pos, state)
+            && LayeredCells.takeLayer(level, pos, LayeredMaterials.formOf(state).orElseThrow().block());
+    }
+
+    private static boolean openToAir(ServerLevel level, BlockPos pos) {
+        for (var side : Direction.values()) {
+            var next = pos.relative(side);
+            if (level.isLoaded(next) && level.getBlockState(next).isAir()) return true;
+        }
+        return false;
     }
 
     private LayerExchange() { }
