@@ -29,13 +29,14 @@ import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
  * Test-only cells for the shipped rules that trade layers for gas and gas for layers or an effect, plus
  * the same rules for a layered block only this fixture knows. Each cell is sealed in bedrock with a known
  * amount of gas. Prices and limits come from the rules, the expected end is worked out from them alone,
- * and the mod's own passes do all the work, so the same check works after a restart.
+ * and the mod's own passes do all the work, so the same check works after a restart. Some cells also hold
+ * the free gas that looks the same, from slimes or shroomlights, which may never pay for a layer.
  */
 final class LayerExchangeFixture {
     private static final int QUIET = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
     private static final BlockPos ORIGIN = new BlockPos(160, 0, 64);
     private static final int SIDE = 10, STEP = 8;
-    private static final String GLOWS = "dynamicatmosphere_fixture_glows";
+    private static final String GLOWS = "dynamicatmosphere_fixture_glows", GLOW_GAS = "dynamicatmosphere:glow_gas", SLIME = "dynamicatmosphere:slime";
     private static final BlockState AIR = Blocks.AIR.defaultBlockState(), WEB = Blocks.COBWEB.defaultBlockState(),
         BEDROCK = Blocks.BEDROCK.defaultBlockState();
     private static final int TARGET = index(1, 1, 1);
@@ -46,7 +47,7 @@ final class LayerExchangeFixture {
     record Glow(double threshold, int cost) { }
 
     /** {@code after} is what must be at {@link #TARGET}; every other block must be as it was. */
-    record Cell(String name, String material, BlockPos origin, BlockState[] before, int start, BlockState after, int left, int pigs, Trade trade, Glow glow) {
+    record Cell(String name, String material, BlockPos origin, BlockState[] before, int start, BlockState after, int left, int pigs, Trade trade, Glow glow, String free, int freeStart) {
         BlockPos pos(int i) { return origin.offset(i % 4, i / 16, i / 4 % 4); }
 
         BlockPos pos() { return pos(TARGET); }
@@ -57,7 +58,7 @@ final class LayerExchangeFixture {
         var slime = trade(level, "dynamicatmosphere", "slime_emits_layers", "slime_settles", Blocks.SLIME_BLOCK);
         var unknown = trade(level, DustFixtureMod.MOD_ID, "test_layer_emits", "test_layer_settles", DustFixtureMod.TEST_BLOCK.get());
         var refusing = trade(level, DustFixtureMod.MOD_ID, "refusing_layer_emits", "refusing_layer_settles", null);
-        var outline = json(level, "dynamicatmosphere", "atmosphere_to_effect_entity", "glow_outline");
+        var outline = json(level, "dynamicatmosphere", "atmosphere_to_effect_entity", "glowstone_gas_outline");
         var glow = new Glow(outline.get("min_fullness").getAsDouble(), outline.get("cost_on_success").getAsInt());
         var cells = new ArrayList<Cell>();
         for (var trade : List.of(glowstone, slime, unknown)) {
@@ -70,7 +71,24 @@ final class LayerExchangeFixture {
         same(cells, "refused taking", refusing, room(BEDROCK, stubborn, AIR), 0);
         same(cells, "refused adding", refusing, room(BEDROCK, stubborn, AIR), thick(refusing, room(BEDROCK, stubborn, AIR)));
         glowing(cells, glowstone, glow);
+        free(cells, glowstone, GLOW_GAS);
+        free(cells, slime, SLIME);
+        var pen = pen(WEB);
+        add(cells, "pigs among free and paid gas", glowstone, pen, thick(glowstone, pen), WEB, -1, 2, glow, GLOW_GAS, thick(glowstone, pen));
         return cells;
+    }
+
+    /** However thick the free gas is, only the paid gas beside it settles, and only by what it holds itself. */
+    private static void free(List<Cell> cells, Trade trade, String free) {
+        for (var anchor : Anchor.values()) {
+            var room = anchor == Anchor.FLOOR ? room(BEDROCK, AIR, AIR) : room(AIR, AIR, BEDROCK);
+            int start = thick(trade, room), poor = (int) Math.ceil(trade.settleFrom() * capacity(room)) - 1;
+            add(cells, "free gas alone, " + anchor, trade, room, 0, AIR, 0, 0, null, free, start);
+            add(cells, "free gas and too little paid, " + anchor, trade, room, poor, AIR, poor, 0, null, free, start);
+            add(cells, "free and paid gas, " + anchor, trade, room, start, layers(trade, anchor, 1), start - trade.cost(), 0, null, free, start);
+        }
+        var layered = room(BEDROCK, layers(trade, Anchor.FLOOR, 1), AIR);
+        add(cells, "a layer giving off among free gas", trade, layered, 0, AIR, trade.units(), 0, null, free, thick(trade, layered));
     }
 
     private static void emitting(List<Cell> cells, Trade trade) {
@@ -240,8 +258,13 @@ final class LayerExchangeFixture {
     }
 
     private static void add(List<Cell> cells, String name, Trade trade, BlockState[] before, int start, BlockState after, int left, int pigs, Glow glow) {
+        add(cells, name, trade, before, start, after, left, pigs, glow, null, 0);
+    }
+
+    private static void add(List<Cell> cells, String name, Trade trade, BlockState[] before, int start, BlockState after, int left, int pigs, Glow glow,
+                            String free, int freeStart) {
         int n = cells.size();
-        cells.add(new Cell(name, trade.material(), ORIGIN.offset(n % SIDE * STEP, 0, n / SIDE * STEP), before, start, after, left, pigs, trade, glow));
+        cells.add(new Cell(name, trade.material(), ORIGIN.offset(n % SIDE * STEP, 0, n / SIDE * STEP), before, start, after, left, pigs, trade, glow, free, freeStart));
     }
 
     private static Trade trade(ServerLevel level, String namespace, String emits, String settles, Block full) throws IOException {
@@ -281,6 +304,8 @@ final class LayerExchangeFixture {
                 throw new IllegalStateException("The shortage cell holds " + capacity);
             if (cell.start() > 0 && !(boolean) WeatheringFixture.call("emitPack", level, cell.pos(), cell.material(), cell.start()))
                 throw new IllegalStateException("No gas accepted at " + cell.pos());
+            if (cell.freeStart() > 0 && !(boolean) WeatheringFixture.call("emitPack", level, cell.pos(), cell.free(), cell.freeStart()))
+                throw new IllegalStateException("No free gas accepted at " + cell.pos());
             for (int i = 0; i < cell.pigs(); i++) {
                 var pig = new Pig(EntityType.PIG, level);
                 pig.setNoAi(true);
@@ -293,9 +318,10 @@ final class LayerExchangeFixture {
         }
     }
 
-    /** Counts what each pig was given, on the pig itself, so the count survives a restart. */
+    /** Counts what each pig was given, on the pig itself, so the count survives a restart. An effect no longer than the one it has gives nothing. */
     static void onEffect(MobEffectEvent.Added event) {
-        if (event.getEntity() instanceof Pig pig && event.getEffectInstance().is(MobEffects.GLOWING))
+        if (event.getEntity() instanceof Pig pig && event.getEffectInstance().is(MobEffects.GLOWING)
+            && (event.getOldEffectInstance() == null || event.getOldEffectInstance().getDuration() < event.getEffectInstance().getDuration()))
             pig.getPersistentData().putInt(GLOWS, pig.getPersistentData().getInt(GLOWS) + 1);
     }
 
@@ -312,21 +338,27 @@ final class LayerExchangeFixture {
             int gas = WeatheringFixture.amountAndCapacity(level, cell.pos(), cell.material())[0];
             if (cell.pigs() == 0) { if (gas != cell.left()) wrong.add(gas + " gas instead of " + cell.left()); }
             else pigs(level, cell, now, gas, wrong);
+            int free = free(level, cell);
+            if (cell.pigs() == 0 && free != cell.freeStart()) wrong.add(free + " free gas instead of " + cell.freeStart());
             if (!wrong.isEmpty()) problems.add(cell.material() + ", " + cell.name() + " from " + cell.start() + ": " + String.join("; ", wrong));
         }
         return problems;
+    }
+
+    private static int free(ServerLevel level, Cell cell) {
+        return cell.free() == null ? 0 : WeatheringFixture.amountAndCapacity(level, cell.pos(), cell.free())[0];
     }
 
     /** Layers, gas and paid effects always add up, and the pigs glow until the gas is too thin. */
     private static void pigs(ServerLevel level, Cell cell, BlockState now, int gas, List<String> wrong) {
         var pigs = level.getEntitiesOfClass(Pig.class, new net.minecraft.world.phys.AABB(cell.origin()).expandTowards(3, 3, 3));
         int glows = pigs.stream().mapToInt(pig -> pig.getPersistentData().getInt(GLOWS)).sum();
-        int before = cell.start() + worth(cell, cell.before()[TARGET]), after = gas + worth(cell, now) + glows * cell.glow().cost();
+        int free = free(level, cell), before = cell.start() + cell.freeStart() + worth(cell, cell.before()[TARGET]), after = gas + free + worth(cell, now) + glows * cell.glow().cost();
         if (pigs.size() != cell.pigs()) wrong.add(pigs.size() + " pigs instead of " + cell.pigs());
-        if (before != after) wrong.add("began with " + before + ", now " + gas + " gas, " + now + " and " + glows + " paid effects");
+        if (before != after) wrong.add("began with " + before + ", now " + gas + " gas, " + free + " free, " + now + " and " + glows + " paid effects");
         var room = cell.before().clone();
         room[TARGET] = now;
-        if (gas >= cell.glow().threshold() * capacity(room)) wrong.add(gas + " gas still to use");
+        if (Math.max(gas, free) >= cell.glow().threshold() * capacity(room)) wrong.add(gas + " gas and " + free + " free gas still to use");
         boolean least = glows >= cell.pigs() * 2, open = cell.after() == null;
         if (cell.start() < cell.glow().threshold() * capacity(room) && cell.after() == WEB ? glows != 0 : !least && !(open && !now.isAir()))
             wrong.add(glows + " effects");

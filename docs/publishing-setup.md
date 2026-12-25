@@ -102,7 +102,7 @@ One reviewed pull request per site, changing only `distribution.properties`:
   behind the "Advanced" option on the mod page's Files tab, not a number from the page's links. A wrong ID stops
   the run, because it has to belong to that page.
 
-A site can't be enabled while any of its lines is blank, the required mods' lines included:
+A site can't be enabled while any of its lines is blank, the other mods' lines included:
 
 - **Layered Blocks on CurseForge:** `curseforge_layered_blocks_project_id` and
   `curseforge_layered_blocks_project_slug`, blank until its project is approved.
@@ -111,6 +111,9 @@ A site can't be enabled while any of its lines is blank, the required mods' line
 - **Flowing Fluids on CurseForge:** filled in, and checked against its live page on December 23, 2026. It isn't
   on Nexus, and Nexus's API can't name a mod that isn't, so the page's owner adds it there by hand as an
   off-site requirement.
+- **Dynamic Despawn on CurseForge:** `curseforge_dynamic_despawn_project_id` and
+  `curseforge_dynamic_despawn_project_slug`, blank until it has a project there. It is optional, but CurseForge
+  lists optional mods too. It has no Nexus page either.
 
 Merging that pull request sends nothing: it has no changelog fragment, so it makes no release. The next release
 is the first one offered. To send an existing version, run the workflow by hand on `main` with `send` on.

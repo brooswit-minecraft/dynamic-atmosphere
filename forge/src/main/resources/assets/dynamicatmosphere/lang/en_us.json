@@ -1,6 +1,5 @@
 {
   "block.dynamicatmosphere.end_sand": "End Sand",
   "block.dynamicatmosphere.ash_layer": "Ash Layer",
-  "entity.dynamicatmosphere.falling_condensation": "Falling Condensation",
-  "entity.dynamicatmosphere.vanishing_item": "Vanishing Item"
+  "entity.dynamicatmosphere.falling_condensation": "Falling Condensation"
 }

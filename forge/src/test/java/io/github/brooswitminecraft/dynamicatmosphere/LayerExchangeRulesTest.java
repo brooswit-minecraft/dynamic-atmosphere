@@ -24,6 +24,9 @@ class LayerExchangeRulesTest {
             var settles = json("atmosphere_to_block/" + name + "_settles");
             assertTrue(emits.get("takes_layer").getAsBoolean());
             assertEquals(emits.get("material"), settles.get("material"));
+            String gas = settles.get("material").getAsString();
+            assertFalse(java.util.Set.of("dynamicatmosphere:glow_gas", "dynamicatmosphere:slime").contains(gas), "free gas may not settle");
+            assertTrue(json("materials/" + gas.substring(gas.indexOf(':') + 1)).get("paid_only").getAsBoolean(), gas);
             assertEquals(emits.get("amount").getAsInt(), settles.get("cost_on_success").getAsInt(), name);
             // Through an optional tag, so the pack still loads where the layer is missing, as in these tests.
             String tag = (name.equals("glow") ? "glowstone" : name) + "_layers";
@@ -49,7 +52,10 @@ class LayerExchangeRulesTest {
     }
 
     @Test void theGlowingEffectIsPaidForEachCreature() throws Exception {
-        var json = json("atmosphere_to_effect_entity/glow_outline");
+        var json = json("atmosphere_to_effect_entity/glowstone_gas_outline");
+        var ambient = json("atmosphere_to_effect_entity/glow_outline");
+        ambient.add("material", json.get("material"));
+        assertEquals(json, ambient, "the same effect for the same price");
         assertTrue(AtmosphereExposure.parse(json).costPerEntity());
         json.remove("cost_on_success");
         assertThrows(IllegalArgumentException.class, () -> AtmosphereExposure.parse(json), "free");

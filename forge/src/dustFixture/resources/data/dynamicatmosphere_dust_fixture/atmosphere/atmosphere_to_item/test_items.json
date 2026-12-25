@@ -1,5 +1,5 @@
 {
-  "material": "dynamicatmosphere:chalk_dust",
+  "material": "dynamicatmosphere_dust_fixture:item_gas",
   "item": "minecraft:slime_block",
   "count": 2,
   "lifetime_ticks": 200,
@@ -7,6 +7,6 @@
   "nearby_radius": 1,
   "min_fullness": 0.5,
   "chance_per_check": 1,
-  "cost_on_success": 32,
+  "cost_per_item": 16,
   "check_interval_ticks": 40
 }

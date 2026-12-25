@@ -57,8 +57,8 @@ A cold avalanche cloud can build up a snow layer that is already on the ground. 
 | dust | grass_block, dirt, coarse_dirt and their layers → mud | 0.5 | 5% | 41 | 1200 | moisture=wet, copy_properties=true |
 | dust | stone, sandstone, red_sandstone, with their slabs and stairs, and stone layers → smooth | 0.72 | 5% | 41 | 1200 | exposed_to=air, copy_properties=true |
 | dust | air → layered dirt, up to 4 layers | 0.6 | 5% | 32 | 1200 | moisture=dry, settle_layers=4 |
-| glow_gas | air → layered glowstone, up to a full block | 0.6 | 5% | 64 | 1200 | settle_layers=16 |
-| slime | air → layered slime, up to 4 layers | 0.6 | 5% | 20 | 1200 | settle_layers=4 |
+| glowstone_gas | air → layered glowstone, up to a full block | 0.6 | 5% | 64 | 1200 | settle_layers=16 |
+| slime_block_gas | air → layered slime, up to 4 layers | 0.6 | 5% | 20 | 1200 | settle_layers=4 |
 | red_ochre | sand → red_sand | 0.45 | 4.5% | 48 | 220 | exposed_to=air |
 | red_ochre | terracotta → orange_terracotta | 0.62 | 2% | 64 | 300 | exposed_to=air |
 | gypsum_dust | terracotta → white_terracotta | 0.6 | 2.5% | 64 | 300 | exposed_to=air |
@@ -121,9 +121,9 @@ Like the vapor and smoke rules these reach player builds and spend material only
 
 The older overfull deposit, set by `dust.gravelChance`, still works beside them and is not a datapack rule. It acts only on a cell holding more Dust than it has room for, ignores moisture, can build a stack up to a full block, and costs a quarter of the cell's current Dust. It needs the same firm, dry side as `dust_settles.json`.
 
-### Glow Gas and Slime settling
+### Glowstone and Slime settling
 
-`glow_settles.json` and `slime_settles.json` turn thick gas back into thin layers on floors, ledges, roofs and walls, on the same firm sides as Dust. They are the other half of [glowstone and slime giving off gas](block-sources.md#glowstone-and-slime): one layer costs exactly the gas that one layer gives, 64 Glow Gas or 20 Slime, so going back and forth never makes more of either. Glowstone can build up to a whole block again; slime stays a thin coat of at most four layers.
+`glow_settles.json` and `slime_settles.json` turn thick Glowstone Gas and Slime Block Gas back into thin layers on floors, ledges, roofs and walls, on the same firm sides as Dust. They are the other half of [glowstone and slime giving off gas](block-sources.md#glowstone-and-slime): one layer costs exactly the gas that one layer gives, 64 or 20 units, so going back and forth never makes more of either. Glow Gas and Slime from shroomlights, slimes and other natural sources never settle. Glowstone can build up to a whole block again; slime stays a thin coat of at most four layers.
 
 ## Vapor condensation
 
