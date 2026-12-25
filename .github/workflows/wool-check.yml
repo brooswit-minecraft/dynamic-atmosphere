@@ -51,7 +51,7 @@ jobs:
       - run: python3 check/run.py . "$RUNNER_TEMP/server" jars/da.jar
   tick-cost:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with:
@@ -79,7 +79,7 @@ jobs:
           set -euo pipefail
           nproc; lscpu | grep 'Model name'
           mapfile -t jars < jars.txt
-          python3 tools/bench/run.py src-before "$RUNNER_TEMP/bench" out no "${jars[@]}"
+          python3 tools/bench/run.py src-ores "$RUNNER_TEMP/bench" out no "${jars[@]}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
