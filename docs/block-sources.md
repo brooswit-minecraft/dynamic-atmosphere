@@ -80,6 +80,8 @@ Edit or override the JSON files in `atmosphere/block_to_atmosphere/`, then use `
 
 Flowers give off essence through `ongoing` rules too: see [flower essences](flower-essences.md). `ongoing` rules never match the upper half of a two-block plant, so a tall flower counts once.
 
+Ore blocks do as well, as a slow trace source that never uses up the ore: see [ore essences](ore-essences.md).
+
 ### Ambient Nether sources
 
 Natural Nether ground and organic blocks emit a gentle, color-matched atmosphere through shared `ongoing` rules grouped by color family. Every rule uses `biome: "#minecraft:is_nether"`, so it works in the Nether dimension and in any other dimension that places Nether biomes, such as the Nether Depths overlay below Y=0, while Overworld builds made of the same blocks stay quiet. Floors emit only from an exposed top face into the air above. All rules run on the shared 300-tick recurring pass and stop at a low `max_fullness`.

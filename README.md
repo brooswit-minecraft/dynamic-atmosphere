@@ -13,6 +13,7 @@ Put one JSON file per material or interaction in `data/<namespace>/atmosphere/<d
 | --- | --- | --- |
 | `materials` | `color` as #RRGGBB | Configure optical density, preferred height, propagation interval and fading |
 | `color_graph` | essences, links | Order and link the dye colors ([flower essences](docs/flower-essences.md)) |
+| `atmosphere_to_essence` | material, essence | Turn a colored powder into an essence ([ore and powder essences](docs/ore-essences.md)) |
 | `block_to_atmosphere` | material, block | Emit on surface sampling, volume sampling, placement or removal |
 | `atmosphere_to_block` | material, block | Change a matching block in the cell, defaulting to air |
 | `essence_to_flower` | material, action, species, cost_on_success | Spread wildflowers or grow them from grass ([flower essences](docs/flower-essences.md#how-meadow-flowers-spread)) |

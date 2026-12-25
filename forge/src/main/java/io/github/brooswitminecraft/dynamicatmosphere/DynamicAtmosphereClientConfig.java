@@ -22,6 +22,8 @@ public final class DynamicAtmosphereClientConfig {
     private static final IntOption TRANSITION_TICKS;
     private static final IntOption CACHE_SAVE_INTERVAL;
     private static final BooleanOption MOMENTUM_PARTICLES;
+    private static final BooleanOption ORE_GLINTS;
+    public static boolean oreGlints() { return ENABLED.get() && ORE_GLINTS.get(); }
     public static boolean momentumParticles() { return ENABLED.get() && MOMENTUM_PARTICLES.get(); }
     public static int cacheSaveIntervalTicks() { return CACHE_SAVE_INTERVAL.get(); }
     private static final IntOption SELECTION_WORK;
@@ -116,6 +118,8 @@ public final class DynamicAtmosphereClientConfig {
         builder.push("rendering");
         ENABLED = bool(builder, "enabled", true);
         MOMENTUM_PARTICLES = bool(builder, "momentumParticles", true);
+        builder.comment("Small glowing specks in an ore's essence color on its open faces. They change no light level.");
+        ORE_GLINTS = bool(builder, "oreGlints", true);
         SLICES_PER_BASE_CELL = integer(builder, "slicesPerBaseCell", 4, 1, 64);
         CACHE_SAVE_INTERVAL = integer(builder, "cacheSaveIntervalTicks", 200, 1, Integer.MAX_VALUE);
         TRANSITION_TICKS = integer(builder, "transitionTicks", 10, 0, 1200);
