@@ -240,9 +240,9 @@ These uses stay as they were:
 
 Dispensers throw when the block in front is open and dry. Otherwise they fill it as before.
 
-A thrown drop lands like a condensed one, but never merges and asks spawn protection and other mods' block placement rules about every block, as the player who threw it. Where it can't land it waits and tries again once a second:
+A thrown drop lands like a condensed one, but never merges and asks spawn protection and every mod that listens to block placing about every block, as the player who threw it. The question names the liquid that would be there, before it is. Where it can't land it waits and tries again once a second:
 
-- **No room, or not allowed:** after `fallingLiquid.timeoutTicks` it becomes gas, 1 Vapor for a level of water. Lava becomes the Nether Fog that would rain the same amount, rounded down to whole units. If the air takes none, it keeps waiting.
+- **No room, or not allowed:** after `fallingLiquid.timeoutTicks` it becomes gas, 1 Vapor for a level of water. Lava becomes the Nether Fog that would rain the same amount. A leftover fraction of a fog unit is saved for the dimension and paid with the next lava that returns there, so none is lost. If the air takes none, it keeps waiting.
 - **Out of the world:** the same, at the lowest block.
 - **Next chunk not running:** it stops at the edge and goes on later. It never loads a chunk.
 

@@ -321,7 +321,7 @@ final class WeatheringFixture {
         return new Report(converted, settled, unchanged, refused, RefusingBlock.refusals, problems);
     }
 
-    private static int[] amountAndCapacity(ServerLevel level, BlockPos pos, String material) {
+    static int[] amountAndCapacity(ServerLevel level, BlockPos pos, String material) {
         Object cell = call("packCell", level, pos, material);
         try {
             var type = cell.getClass();

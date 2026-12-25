@@ -6,15 +6,39 @@ import org.junit.jupiter.api.Test;
 
 class BucketThrowTest {
     @Test
-    void lavaNeverBecomesMoreFogThanItWouldRainBackAs() {
-        for (int cost = 1; cost <= 512; cost++) for (int units = 1; units <= LiquidLoad.MAX_UNITS; units++) {
-            assertTrue(BucketThrow.fogFor(units, cost, true) * NetherLavaRain.DROP_AMOUNT <= units * cost);
-            assertTrue(BucketThrow.fogFor(units, cost, false) * LiquidLoad.MAX_UNITS <= units * cost);
+    void returnedLavaAddsUpToExactlyTheFogItRainsFrom() {
+        for (boolean showers : new boolean[]{true, false}) {
+            int levels = showers ? NetherLavaRain.DROP_AMOUNT : LiquidLoad.MAX_UNITS;
+            for (int cost = 1; cost <= 64; cost++) {
+                var share = new FogShare();
+                long units = 0, fog = 0;
+                for (int drop = 0; drop < 48; drop++) {
+                    int carried = 1 + drop * 5 % LiquidLoad.MAX_UNITS;
+                    long parts = FogShare.parts(carried, cost, showers);
+                    fog += share.whole(parts);
+                    share.settle(parts);
+                    units += carried;
+                    assertEquals(units * cost * FogShare.WHOLE, (fog * FogShare.WHOLE + share.left()) * levels);
+                }
+                assertEquals(0, share.left(), "48 drops of every size carry a multiple of 24 levels");
+            }
         }
-        assertEquals(4, BucketThrow.fogFor(3, 4, true));
-        assertEquals(10, BucketThrow.fogFor(8, 4, true));
-        assertEquals(4, BucketThrow.fogFor(8, 4, false));
-        assertEquals(0, BucketThrow.fogFor(1, 4, false));
+    }
+
+    @Test
+    void aFogFractionWaitsUntilItsLavaHasReallyReturned() {
+        var share = new FogShare();
+        long one = FogShare.parts(1, 4, true); // one level is worth a third of four fog units
+        assertEquals(1, share.whole(one));
+        assertEquals(1, share.whole(one), "asking changes nothing");
+        assertFalse(share.isDirty());
+        share.settle(one);
+        assertTrue(share.isDirty());
+        assertEquals(1, share.whole(one));
+        share.settle(one);
+        assertEquals(2, share.whole(one), "the third level brings the missing unit");
+        share.settle(one);
+        assertEquals(0, share.left());
     }
 
     @Test

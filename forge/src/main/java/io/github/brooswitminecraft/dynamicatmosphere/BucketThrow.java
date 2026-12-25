@@ -6,7 +6,6 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.List;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.dispenser.BlockSource;
 import net.minecraft.core.dispenser.DefaultDispenseItemBehavior;
 import net.minecraft.core.dispenser.DispenseItemBehavior;
@@ -17,6 +16,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.stats.Stats;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemUtils;
@@ -27,14 +27,16 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.LiquidBlockContainer;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.BlockSnapshot;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
-import net.neoforged.neoforge.event.EventHooks;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.level.BlockEvent;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 
@@ -47,7 +49,6 @@ final class BucketThrow {
     /** Marks thrown drops. They never merge, and are counted and limited apart from condensed ones. */
     static final String RULE = DynamicAtmosphereMod.MODID + ":bucket_throw";
     private static final Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
-    private static boolean asking;
 
     private BucketThrow() { }
 
@@ -134,22 +135,30 @@ final class BucketThrow {
     }
 
     /**
-     * Asks spawn protection and every protection mod whether the thrower may put liquid at {@code pos},
-     * before anything is there. Nothing has to be undone after a no.
+     * Asks spawn protection and every listener to block placing whether the thrower may turn the block
+     * at {@code pos} into {@code liquid}, before that happens. Nothing has to be undone after a no.
      */
-    static boolean mayPlace(ServerLevel level, BlockPos pos, @Nullable GameProfile owner) {
+    static boolean mayPlace(ServerLevel level, BlockPos pos, BlockState liquid, @Nullable GameProfile owner) {
         var actor = actor(level, owner);
-        if (!level.mayInteract(actor, pos)) return false;
-        asking = true;
-        try {
-            return !EventHooks.onBlockPlace(actor, BlockSnapshot.create(level.dimension(), level, pos), Direction.UP);
-        } finally {
-            asking = false;
-        }
+        return level.mayInteract(actor, pos) && !NeoForge.EVENT_BUS.post(new Asked(
+            BlockSnapshot.create(level.dimension(), level, pos), level.getBlockState(pos.below()), actor, liquid)).isCanceled();
     }
 
-    /** True while {@link #mayPlace} asks about liquid that is not there yet; server thread only. */
-    static boolean asking() { return asking; }
+    /**
+     * The usual place event for liquid that is not in the world yet. A player's event reads the placed
+     * block from the world, which would show listeners the old block, so this one says what is to come.
+     */
+    static final class Asked extends BlockEvent.EntityPlaceEvent {
+        private final BlockState liquid;
+
+        private Asked(BlockSnapshot old, BlockState against, Entity actor, BlockState liquid) {
+            super(old, against, actor);
+            this.liquid = liquid;
+        }
+
+        @Override public BlockState getPlacedBlock() { return liquid; }
+        @Override public BlockState getState() { return liquid; }
+    }
 
     /** The thrower where present, else a stand-in with the same identity; dispensers act as the game itself. */
     private static ServerPlayer actor(ServerLevel level, @Nullable GameProfile owner) {
@@ -178,14 +187,10 @@ final class BucketThrow {
         return liquid == Blocks.LAVA ? AtmosphereMaterial.NETHER_FOG.key() : "dynamicatmosphere:vapor";
     }
 
-    static int gasAmount(LiquidBlock liquid, int units) {
+    /** What {@code units} of thrown lava are worth as Nether Fog, in {@link FogShare} parts. */
+    static long fogParts(int units) {
         var fog = DynamicAtmosphereServerConfig.snapshot().netherFog();
-        return liquid == Blocks.LAVA ? fogFor(units, fog.lavaRainCost(), fog.lavaRain()) : units;
-    }
-
-    /** Nether Fog for {@code units} of lava, rounded down so that it can never rain back as more lava. */
-    static int fogFor(int units, int rainCost, boolean showers) {
-        return (int) ((long) units * rainCost / (showers ? NetherLavaRain.DROP_AMOUNT : LiquidLoad.MAX_UNITS));
+        return FogShare.parts(units, fog.lavaRainCost(), fog.lavaRain());
     }
 
     /** Flowing Fluids' public API, reached without a compile-time dependency. */

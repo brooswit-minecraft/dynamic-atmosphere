@@ -212,7 +212,8 @@ public final class FallingCondensation extends Entity {
             return;
         }
         if (isThrown()) {
-            int placed = LiquidPlacement.place(level, rest, liquid, load.units(), false, pos -> BucketThrow.mayPlace(level, pos, owner));
+            int placed = LiquidPlacement.place(level, rest, liquid, load.units(), false,
+                (pos, after) -> BucketThrow.mayPlace(level, pos, after, owner));
             if (placed > 0) level.gameEvent(this, GameEvent.FLUID_PLACE, rest);
             settle(placed);
             return;
@@ -230,11 +231,10 @@ public final class FallingCondensation extends Entity {
 
     /** Returns the unplaced share to the air here or just above. An unreadable cell is tried again later. */
     private void giveBack(ServerLevel level) {
-        int owed = isThrown() ? BucketThrow.gasAmount(liquid(), load.units()) : load.paid();
-        if (isThrown() && owed <= 0) { // worth less than one unit of gas: keep waiting for room
-            resting = 1;
-            return;
-        }
+        // Thrown water is worth its own units of Vapor. Lava's fog has fractions, which the dimension carries on.
+        var share = isThrown() && liquid() == Blocks.LAVA ? FogShare.of(level) : null;
+        long parts = share == null ? 0 : BucketThrow.fogParts(load.units());
+        int owed = share != null ? share.whole(parts) : isThrown() ? load.units() : load.paid();
         if (owed > 0) {
             boolean back = false;
             var pos = blockPosition().atY(Math.min(level.getMaxBuildHeight() - 1, Math.max(level.getMinBuildHeight(), getBlockY())));
@@ -251,6 +251,7 @@ public final class FallingCondensation extends Entity {
                 return;
             }
         }
+        if (share != null) share.settle(parts);
         returned++;
         load = LiquidLoad.EMPTY;
         discard();

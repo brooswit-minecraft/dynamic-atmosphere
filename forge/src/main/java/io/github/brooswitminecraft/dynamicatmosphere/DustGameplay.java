@@ -164,7 +164,7 @@ public final class DustGameplay {
 
     public void onBlockPlace(BlockEvent.EntityPlaceEvent event) {
         // Landing liquid asks for leave through this event before it is there, and raises no dust.
-        if (!event.isCanceled() && !BucketThrow.asking() && event.getLevel() instanceof ServerLevel level) {
+        if (!event.isCanceled() && !(event instanceof BucketThrow.Asked) && event.getLevel() instanceof ServerLevel level) {
             DynamicAtmosphereMod.emitMaterial(level, AtmosphereMaterial.DUST, event.getPos(),
                 DynamicAtmosphereServerConfig.snapshot().dust().blockPlaceEmission());
         }

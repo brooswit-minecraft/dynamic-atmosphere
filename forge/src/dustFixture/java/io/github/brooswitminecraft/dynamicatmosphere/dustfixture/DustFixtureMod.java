@@ -23,6 +23,7 @@ public final class DustFixtureMod {
     public DustFixtureMod(IEventBus modBus) {
         BLOCKS.register(modBus);
         NeoForge.EVENT_BUS.addListener(DustFixtureMod::onRegisterCommands);
+        BucketFixture.listen(NeoForge.EVENT_BUS);
     }
 
     private static void onRegisterCommands(RegisterCommandsEvent event) {

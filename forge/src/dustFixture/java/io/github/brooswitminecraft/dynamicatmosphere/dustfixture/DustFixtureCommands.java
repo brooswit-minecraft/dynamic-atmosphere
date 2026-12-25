@@ -17,6 +17,7 @@ import net.minecraft.server.level.ServerLevel;
  * simulation then processes the cell exactly as it would after any other emission.
  *
  * <p>{@code weathering} places, checks and clears the cells of {@link WeatheringFixture}.
+ * {@code bucket} makes and checks the throws of {@link BucketFixture}.
  */
 public final class DustFixtureCommands {
     public static final String ROOT = "dustfixture";
@@ -38,7 +39,12 @@ public final class DustFixtureCommands {
                             IntegerArgumentType.getInteger(context, "amount"))))))
             .then(Commands.literal("weathering")
                 .then(Commands.literal("place").executes(context -> weathering(context.getSource(), "place")))
-                .then(Commands.literal("check").executes(context -> weathering(context.getSource(), "check")))));
+                .then(Commands.literal("check").executes(context -> weathering(context.getSource(), "check"))))
+            .then(Commands.literal("bucket")
+                .then(Commands.literal("place").executes(context -> bucket(context.getSource(), "place")))
+                .then(Commands.literal("check").executes(context -> bucket(context.getSource(), "check")))
+                .then(Commands.literal("launch").executes(context -> bucket(context.getSource(), "launch")))
+                .then(Commands.literal("finish").executes(context -> bucket(context.getSource(), "finish")))));
     }
 
     private static int weathering(CommandSourceStack source, String action) {
@@ -65,6 +71,31 @@ public final class DustFixtureCommands {
             return 1;
         } catch (java.io.IOException | RuntimeException e) {
             source.sendFailure(Component.literal("Weathering " + action + " failed: " + e));
+            return 0;
+        }
+    }
+
+    private static int bucket(CommandSourceStack source, String action) {
+        ServerLevel level = source.getLevel();
+        try {
+            if (!BucketFixture.ready(level)) {
+                source.sendFailure(Component.literal("Bucket shafts are not ready"));
+                return 0;
+            }
+            var problems = new java.util.ArrayList<String>();
+            String line = switch (action) {
+                case "place", "launch" -> {
+                    problems.addAll(action.equals("place") ? BucketFixture.place(level) : BucketFixture.launch(level));
+                    yield "Bucket throws made: " + action + ", problems=" + problems.size();
+                }
+                default -> BucketFixture.check(level, action.equals("finish"), problems);
+            };
+            problems.stream().limit(20).forEach(problem ->
+                source.sendSuccess(() -> Component.literal("Bucket problem: " + problem), false));
+            source.sendSuccess(() -> Component.literal(line), false);
+            return 1;
+        } catch (RuntimeException e) {
+            source.sendFailure(Component.literal("Bucket " + action + " failed: " + e));
             return 0;
         }
     }
