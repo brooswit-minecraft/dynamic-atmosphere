@@ -13,6 +13,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [ba8e4f2637181aabbe20e2e9432405ba4c268bc8, 5109d6aad980e371b4801a7f79da39be1422ed93, 9a7da7f814fe4110196230f27f6bfd40c98fe6b9, 7f246b2956a88fc287e3a49648c87926154fc7df]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - run: ./gradlew test --no-daemon
   tick-cost:
     runs-on: ubuntu-latest
     timeout-minutes: 170

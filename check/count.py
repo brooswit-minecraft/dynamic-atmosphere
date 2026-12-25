@@ -15,21 +15,36 @@ def edit(name, pairs):
     path.write_text(text)
 
 
+runner = (pkg / "AtmosphereRuleRunner.java").read_text()
+lists = "List.of(scheduled,colorRules)" if "colorRules" in runner else "List.of(scheduled)"
 edit("AtmosphereRuleRunner.java", [
-    ("                Object key = s.waiting.pollFirstEntry().getKey();\n", "                Object key = s.waiting.pollFirstEntry().getKey();\n                BenchTimer.check(s.rule.id());\n")
-    if "serveInTurn" not in (pkg / "AtmosphereRuleRunner.java").read_text() else
-    ("            Object key = s.waiting.pollFirstEntry().getKey();\n", "            Object key = s.waiting.pollFirstEntry().getKey();\n            BenchTimer.check(s.rule.id());\n"),
-    ("    int benchSeeding() {", """    String benchWaiting() {
+    ("Object key = s.waiting.pollFirstEntry().getKey();\n", "Object key = s.waiting.pollFirstEntry().getKey();\n                BenchTimer.check(s.rule.id());\n"),
+    ("    int benchSeeding() {", """    /** Every scheduled rule: how many cells or chunks it has, and its interval in ticks. */
+    String benchWaiting() {
         var out = new StringBuilder();
-        for (var s : scheduled) if (s.rule.material().equals("dynamicatmosphere:vapor") || s.rule.material().equals("dynamicatmosphere:smoke"))
-            out.append(out.isEmpty() ? "" : ",").append('"').append(s.rule.id()).append("\\":").append(s.waiting.size());
+        for (var rules : LISTS) for (var s : rules)
+            out.append(out.isEmpty() ? "" : ",").append('"').append(s.rule.id()).append("\\":[").append(s.waiting.size())
+                .append(',').append(s.interval()).append(']');
         return "{" + out + "}";
     }
 
-    int benchSeeding() {"""),
+    int benchSeeding() {""".replace("LISTS", lists)),
 ])
+proto = (pkg / "ForgeAtmospherePrototype.java").read_text()
+kind = '(pass.essence ? "essence" : "older")' if "pass.essence" in proto else '"shared"'
 edit("ForgeAtmospherePrototype.java", [
     (',\\"seeding\\":" + packRules.benchSeeding()', ',\\"waiting\\":" + packRules.benchWaiting() + ",\\"checks\\":" + BenchTimer.checks() + ",\\"seeding\\":" + packRules.benchSeeding()'),
+    ("            for (var key : pass.schedule.poll(1, candidate -> true)) {\n",
+     "            for (var key : pass.schedule.poll(1, candidate -> true)) {\n"
+     f'                BenchTimer.check("visit/" + {kind} + "/" + pass.interval);\n'),
+    ("if (next == 0) advanceSimulation(server, limit);",
+     'BenchTimer.check("slice/" + (next == 0 ? "vapor" : next == 1 ? "smoke" : materials[next - 2].key()));\n'
+     "                if (next == 0) advanceSimulation(server, limit);"),
+    ("        var pendingRecurring = new StringBuilder();\n",
+     '        if (grid.hasDueWork(serverTicks)) BenchTimer.check("late/vapor");\n'
+     '        if (smokeGrid.hasDueWork(serverTicks)) BenchTimer.check("late/smoke");\n'
+     '        materialGrids.forEach((m, g) -> { if (g.hasDueWork(serverTicks)) BenchTimer.check("late/" + m.key()); });\n'
+     "        var pendingRecurring = new StringBuilder();\n"),
 ])
 edit("BenchTimer.java", [
     ("    static long sectionsChecked, sectionsWalked;\n", """    static long sectionsChecked, sectionsWalked;

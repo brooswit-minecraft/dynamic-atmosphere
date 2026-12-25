@@ -110,6 +110,37 @@ else:
 server.send("tick sprint stop")
 server.stop()
 
+# How often every rule, source and gas is served, on the same saved land under four loads. Ticks run at
+# full speed: the counts are per game tick, so only the timing below needs the real pace.
+LOADS = {
+    "small_overworld": {"overworld": [(0, 0, 0, 0)]},
+    "small_nether": {"the_nether": [(0, 0, 0, 0)]},
+    "one_player": {"overworld": [(-edge, -edge, -1, edge), (0, -edge, edge, edge)]},
+    "busy": {d: [(-edge, -edge, -1, edge), (0, -edge, edge, edge)] for d in ("overworld", "the_nether")},
+}
+for load, areas in LOADS.items():
+    for name, jar in jars:
+        root = work / f"rate-{load}-{name}"
+        shutil.copytree(base, root)
+        use(root, jar)
+        server = Server(root)
+        if load != "busy":
+            for d in ("overworld", "the_nether"):
+                server.send(f"execute in minecraft:{d} run forceload remove all")
+            for d, boxes in areas.items():
+                for x0, z0, x1, z1 in boxes:
+                    server.send(f"execute in minecraft:{d} run forceload add {x0} {z0} {x1} {z1}")
+        server.send("tick sprint 60000")
+        for i in range(40):  # one Minecraft day; the first half lets flowers and ores give off essence
+            w = server.window()
+            w.update(jar=name, load=load, window=i)
+            if i >= 20:
+                print("RATE", json.dumps(w), flush=True)
+        server.send("tick sprint stop")
+        server.stop()
+        shutil.rmtree(root)
+
+jars = [j for j in jars if j[0] in ("main", "spreading", "wool")]
 results = []
 for round_number in range(ROUNDS):
     order = jars if round_number % 2 == 0 else jars[::-1]
