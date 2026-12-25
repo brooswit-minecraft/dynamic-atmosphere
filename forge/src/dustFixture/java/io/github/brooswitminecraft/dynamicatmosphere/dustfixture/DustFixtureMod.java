@@ -1,5 +1,7 @@
 package io.github.brooswitminecraft.dynamicatmosphere.dustfixture;
 
+import io.github.brooswitminecraft.layeredslopes.GravityLayeredBlock;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
@@ -19,10 +21,18 @@ public final class DustFixtureMod {
     private static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(MOD_ID);
     static final DeferredBlock<RefusingBlock> REFUSING =
         BLOCKS.registerBlock("refusing_block", RefusingBlock::new, BlockBehaviour.Properties.of());
+    /** A layered material that neither Dynamic Atmosphere nor Layered Blocks knows, with its full block. */
+    static final DeferredBlock<GravityLayeredBlock> TEST_LAYER =
+        BLOCKS.registerBlock("test_layer", GravityLayeredBlock::new, BlockBehaviour.Properties.of());
+    static final DeferredBlock<Block> TEST_BLOCK =
+        BLOCKS.registerBlock("test_block", Block::new, BlockBehaviour.Properties.of());
+    static final DeferredBlock<RefusingLayer> REFUSING_LAYER =
+        BLOCKS.registerBlock("refusing_layer", RefusingLayer::new, BlockBehaviour.Properties.of());
 
     public DustFixtureMod(IEventBus modBus) {
         BLOCKS.register(modBus);
         NeoForge.EVENT_BUS.addListener(DustFixtureMod::onRegisterCommands);
+        NeoForge.EVENT_BUS.addListener(LayerExchangeFixture::onEffect);
     }
 
     private static void onRegisterCommands(RegisterCommandsEvent event) {

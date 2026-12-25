@@ -18,6 +18,10 @@ and its required mods, then:
    a plant, a partial block or water as the only support, or a block that refuses the change must
    stay as they are, all 64 blocks of them, and keep all their material and vapor.
    Restarts and requires the same blocks and amounts again. This runs in a world of its own.
+   Then, in another world of its own, the shipped layer rules for Glowstone and Slime, and the fixture's
+   for a layered block only it knows, must trade one layer for exactly its gas and back, on floors and
+   under ceilings. Nothing may move where there is no room, support or gas, or a block refuses the
+   change, and pigs that share a cell must pay for Glowing from what the layer gave. Restarts again.
 3. Turns on a test-only server config (deposit chance 1, no Dust dissipation, short simulation
    and gameplay intervals), boots again, makes one sealed
    Dust cell overfull through the public Dust producer boundary, and lets the real simulation
@@ -140,6 +144,17 @@ WEATHERING_REPORT = re.compile(
 WEATHERING_ANSWER = r"Weathering (check: .*|cells .*|\w+ failed: .*)"
 
 
+LAYERS_AREA = "forceload add 144 48 256 176"
+# The shipped rules that trade a layer for gas, and gas for a layer or for Glowing.
+LAYER_RULES = ("glowstone_emits_layers", "slime_emits_layers", "glow_settles", "slime_settles")
+GLOW_RULE = "glow_outline"
+# Nothing else may add or use the gases whose exact amounts are measured. Smoke's chance is also Slime's.
+LAYERS_CONFIG = {"smoke": {"dissipationChance": "0.0"}, "slime": {"undergroundEmission": "0"},
+                 "slimePrecipitation": {"rainChance": "0.0"}}
+LAYERS_REPORT = re.compile(r"Layer check: right=(\d+) after (\d+) attempts, problems=(\d+)")
+LAYERS_ANSWER = r"Layer (check: .*|cells .*)"
+
+
 def shipped_rules(jar):
     """Every atmosphere rule in the jar as (file name, family, rule name, content)."""
     with zipfile.ZipFile(jar) as archive:
@@ -170,6 +185,20 @@ def overfull_pack(jar):
     return {name: {"enabled": False} for name, family, _, content in shipped_rules(jar)
             if family.endswith("_to_atmosphere")
             or family == "atmosphere_to_block" and content.get("material") == "dynamicatmosphere:dust"}
+
+
+def layers_pack(jar):
+    """The test datapack: the shipped layer rules made quick, Glowing as shipped, and every other rule off."""
+    files = {}
+    for name, family, rule, content in shipped_rules(jar):
+        if rule in LAYER_RULES:
+            files[name] = {**content, "chance_per_check": 1, "check_interval_ticks": 40}
+        elif rule != GLOW_RULE and (family.endswith("_to_atmosphere") or family.startswith("atmosphere_to_")):
+            files[name] = {"enabled": False}
+    missing = [rule for rule in LAYER_RULES if not any(name.endswith(f"/{rule}.json") for name in files)]
+    if missing:
+        raise RuntimeError(f"The jar has no {missing} rule")
+    return files
 
 
 @contextlib.contextmanager
@@ -381,18 +410,22 @@ def boot_with_layered_blocks(root):
     print("Booted with Layered Blocks and confirmed the layered-dirt states Dust writes", flush=True)
 
 
-def weathering(server, action):
+def fixture(server, command, pattern):
     """Runs one fixture command, waiting for the test chunks to be simulated first."""
     deadline = time.monotonic() + 120
     while True:
-        answer = server.run(f"dustfixture weathering {action}", WEATHERING_ANSWER).group(0)
+        answer = server.run(f"dustfixture {command}", pattern).group(0)
         if "failed" in answer:
             raise RuntimeError(answer)
         if "not ready" not in answer:
             return answer
         if time.monotonic() > deadline:
-            raise RuntimeError("The weathering cells' chunks were not simulated within 120 seconds")
+            raise RuntimeError("The test cells' chunks were not simulated within 120 seconds")
         time.sleep(1)
+
+
+def weathering(server, action):
+    return fixture(server, f"weathering {action}", WEATHERING_ANSWER)
 
 
 def weathering_counts(server):
@@ -435,6 +468,48 @@ def boot_weathers_blocks(root):
         print(f"Weathering {'after a restart' if restarted else 'conversions'}: {counts[0]} blocks converted and "
               f"{counts[1]} dirt layers laid for exactly their cost, {counts[2]} controls and {counts[3]} refused "
               f"blocks kept all their material ({counts[4]} changes refused)", flush=True)
+
+
+def boot_trades_layers(root):
+    """Layers for gas, and gas for layers or Glowing, by the shipped rules, then the same world again."""
+    override_server_config(root, LAYERS_CONFIG)
+    placed = 0
+
+    def report(server):
+        return tuple(int(value) for value in LAYERS_REPORT.search(fixture(server, "layers check", LAYERS_ANSWER)).groups())
+
+    def require(counts, least_attempts):
+        right, attempts, problems = counts
+        if problems or right != placed:
+            raise RuntimeError(f"Layer check failed: {counts} of {placed}")
+        if attempts < least_attempts:
+            raise RuntimeError(f"Only {attempts} layer changes were refused, expected at least {least_attempts}")
+
+    for restarted in (False, True):
+        server = Server(root)
+        try:
+            server.wait_ready("for the layer check")
+            if not restarted:
+                server.send("gamerule doMobSpawning false")
+                server.send(LAYERS_AREA)
+                placed = int(re.search(r"placed: (\d+)", fixture(server, "layers place", LAYERS_ANSWER)).group(1))
+                deadline = time.monotonic() + 150
+                while (counts := report(server))[-1] and time.monotonic() < deadline:
+                    time.sleep(2)
+                require(counts, 0)
+            else:
+                # The first look after loading: nothing may be lost, traded twice or paid for again.
+                require(report(server), 0)
+            time.sleep(15)  # about seven more checks of every cell
+            counts = report(server)
+            require(counts, 5)
+            server.shutdown()
+        except queue.Empty:
+            raise RuntimeError("Timed out during the layer check") from None
+        finally:
+            server.stop()
+        print(f"Layers {'after a restart' if restarted else 'traded'}: all {counts[0]} cells hold exactly the layers and gas "
+              f"their rules' prices leave them ({counts[1]} changes refused)", flush=True)
 
 
 def dust_status(server, cell=CELL):
@@ -649,6 +724,9 @@ def main():
         shutil.copy2(fixture, mods / fixture.name)
         with own_world(root, weathering_pack(jar)):
             boot_weathers_blocks(root)
+        print("Booting again to trade layers for gas and gas for layers", flush=True)
+        with own_world(root, layers_pack(jar)):
+            boot_trades_layers(root)
         print("Booting again to run one real Dust deposition", flush=True)
         with own_world(root, overfull_pack(jar)):
             boot_deposits_dirt_layer(root)

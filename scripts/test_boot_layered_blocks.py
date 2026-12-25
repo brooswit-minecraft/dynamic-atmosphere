@@ -69,6 +69,16 @@ class BootLayeredBlocksTest(unittest.TestCase):
         self.assertEqual(boot.WEATHERING_CONVERTED, states(old) + states(dry) + states(mud) + 2 + len(mud))
         self.assertEqual(boot.WEATHERING_UNCHANGED, len(old) * 5 + len(dry + mud) * 4 + 2 + 11 + 1 + 18)
 
+    def test_the_layers_pack_only_quickens_the_shipped_layer_rules(self):
+        files, shipped = self.packed(boot.layers_pack)
+        quick = {Path(name).stem: name for name, content in files.items() if content != {"enabled": False}}
+        self.assertEqual(set(quick), set(boot.LAYER_RULES))
+        for name in quick.values():
+            original = json.loads((shipped / name).read_text())
+            self.assertEqual(files[name], {**original, "chance_per_check": 1, "check_interval_ticks": 40})
+        self.assertNotIn(boot.GLOW_RULE, {Path(name).stem for name in files})
+        self.assertIn("data/dynamicatmosphere/atmosphere/living_entity_to_atmosphere/slime_slime.json", files)
+
     def test_the_overfull_pack_switches_off_only_sources_and_dust_rules(self):
         files, shipped = self.packed(boot.overfull_pack)
         self.assertTrue(all(content == {"enabled": False} for content in files.values()))
