@@ -16,11 +16,22 @@ final class RecurringSourcePass {
     final Map<ForgeAtmospherePrototype.ChunkKey,Integer> cursors = new HashMap<>();
     final List<RecurringBlockSource> burning = new ArrayList<>(), kinetic = new ArrayList<>();
     private final Map<BlockState,List<RecurringBlockSource>> matches = new IdentityHashMap<>();
+    private BlockState lastState;
+    private List<RecurringBlockSource> lastMatches = List.of();
 
     RecurringSourcePass(int interval) { this.interval = interval; }
 
-    private List<RecurringBlockSource> matches(BlockState state) {
-        return matches.computeIfAbsent(state, s -> burning.stream().filter(r -> r.matches(s)).toList());
+    /** A section walk asks this for every block, and neighbouring blocks are mostly the same state. */
+    List<RecurringBlockSource> matches(BlockState state) {
+        if (state == lastState) return lastMatches;
+        var found = matches.get(state);
+        if (found == null) {
+            found = burning.stream().filter(r -> r.matches(state)).toList();
+            matches.put(state, found);
+        }
+        lastState = state;
+        lastMatches = found;
+        return found;
     }
 
     void visit(ForgeAtmospherePrototype runtime, ServerLevel level, LevelChunk chunk,
@@ -46,17 +57,15 @@ final class RecurringSourcePass {
      * with a biome tag count only when the section's biome palette may contain that tag, so a
      * Nether-only rule for a common block such as gravel never walks Overworld sections.
      */
-    private boolean mayEmit(LevelChunkSection section) {
-        Set<TagKey<Biome>> present = null;
-        for (var rule : burning) {
-            if (rule.biome() == null) continue;
-            if (present == null) present = new HashSet<>();
-            var tag = rule.biome();
-            if (!present.contains(tag) && section.getBiomes().maybeHas(holder -> holder.is(tag))) present.add(tag);
-        }
-        Set<TagKey<Biome>> biomes = present == null ? Set.of() : present;
-        return section.maybeHas(state -> matches(state).stream()
-            .anyMatch(rule -> rule.biome() == null || biomes.contains(rule.biome())));
+    boolean mayEmit(LevelChunkSection section) {
+        return section.maybeHas(state -> {
+            for (var rule : matches(state)) if (rule.biome() == null || mayHave(section, rule.biome())) return true;
+            return false;
+        });
+    }
+
+    private static boolean mayHave(LevelChunkSection section, TagKey<Biome> biome) {
+        return section.getBiomes().maybeHas(holder -> holder.is(biome));
     }
 
     static void emit(ForgeAtmospherePrototype runtime, ServerLevel level, BlockPos pos, BlockState state,
@@ -83,5 +92,7 @@ final class RecurringSourcePass {
         schedule.clear();
         cursors.clear();
         matches.clear();
+        lastState = null;
+        lastMatches = List.of();
     }
 }
