@@ -32,6 +32,14 @@ public final class DynamicAtmosphereRegistry {
     public static final DeferredItem<BlockItem> ASH_LAYER_ITEM =
         ITEMS.registerSimpleBlockItem("ash_layer", ASH_LAYER, new Item.Properties());
 
+    private static final DeferredRegister<net.minecraft.world.entity.EntityType<?>> ENTITY_TYPES =
+        DeferredRegister.create(net.minecraft.core.registries.Registries.ENTITY_TYPE, DynamicAtmosphereMod.MODID);
+    /** Condensed water or lava on its way down; see {@link FallingCondensation}. */
+    public static final net.neoforged.neoforge.registries.DeferredHolder<net.minecraft.world.entity.EntityType<?>,
+        net.minecraft.world.entity.EntityType<FallingCondensation>> FALLING_CONDENSATION = ENTITY_TYPES.register("falling_condensation",
+        id -> net.minecraft.world.entity.EntityType.Builder.<FallingCondensation>of(FallingCondensation::new, net.minecraft.world.entity.MobCategory.MISC)
+            .sized(0.25F, 0.25F).fireImmune().noSummon().clientTrackingRange(4).updateInterval(20).build(id.toString()));
+
     static boolean declaresBlock(net.minecraft.resources.ResourceLocation id) {
         return BLOCKS.getEntries().stream().anyMatch(entry -> entry.getId().equals(id));
     }
@@ -47,6 +55,7 @@ public final class DynamicAtmosphereRegistry {
     public static void register(IEventBus modEventBus) {
         BLOCKS.register(modEventBus);
         ITEMS.register(modEventBus);
+        ENTITY_TYPES.register(modEventBus);
         modEventBus.addListener(DynamicAtmosphereRegistry::addCreativeItems);
     }
 }

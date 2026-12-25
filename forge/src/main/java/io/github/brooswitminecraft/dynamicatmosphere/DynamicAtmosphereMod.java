@@ -173,6 +173,17 @@ public class DynamicAtmosphereMod {
         return current != null && current.emitVapor(level, source, amount);
     }
 
+    /** Hands material of an unfinished exchange back to the loaded cell at {@code pos}; how much of it the cell took. */
+    static int returnMaterial(ServerLevel level, BlockPos pos, String material, int amount) {
+        ForgeAtmospherePrototype current = prototype;
+        return current != null && level.isInWorldBounds(pos) ? current.returnPack(level, pos, material, amount) : 0;
+    }
+
+    static boolean mayDepositLava(ServerLevel level, BlockPos landing) {
+        ForgeAtmospherePrototype current = prototype;
+        return current != null && current.mayDepositLava(level, landing);
+    }
+
     static double vaporFullness(ServerLevel level, BlockPos pos) {
         ForgeAtmospherePrototype current = prototype;
         return current == null ? 0 : current.fullness(level, pos, "dynamicatmosphere:vapor");

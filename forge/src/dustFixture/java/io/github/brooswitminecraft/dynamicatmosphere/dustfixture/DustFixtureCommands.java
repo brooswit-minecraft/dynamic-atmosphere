@@ -16,7 +16,7 @@ import net.minecraft.server.level.ServerLevel;
  * public loaded-only producer boundary every Dust source uses. It keeps no state of its own; the
  * simulation then processes the cell exactly as it would after any other emission.
  *
- * <p>{@code weathering} places, checks and clears the cells of {@link WeatheringFixture}.
+ * <p>{@code drops} runs the steps of {@link FallingLiquidFixture}. {@code weathering} places, checks and clears the cells of {@link WeatheringFixture}.
  */
 public final class DustFixtureCommands {
     public static final String ROOT = "dustfixture";
@@ -38,7 +38,47 @@ public final class DustFixtureCommands {
                             IntegerArgumentType.getInteger(context, "amount"))))))
             .then(Commands.literal("weathering")
                 .then(Commands.literal("place").executes(context -> weathering(context.getSource(), "place")))
-                .then(Commands.literal("check").executes(context -> weathering(context.getSource(), "check")))));
+                .then(Commands.literal("check").executes(context -> weathering(context.getSource(), "check"))))
+            .then(drops()));
+    }
+
+    /** Each step of {@link FallingLiquidFixture}, in the order the boot check runs them. */
+    private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> drops() {
+        var drops = Commands.literal("drops");
+        for (String step : new String[] {"place", "landed", "nether", "nether-landed", "edge", "hang", "restarted", "release", "released"})
+            drops.then(Commands.literal(step).executes(context -> drops(context.getSource(), step)));
+        return drops;
+    }
+
+    private static int drops(CommandSourceStack source, String step) {
+        ServerLevel level = source.getServer().overworld();
+        try {
+            if (!FallingLiquidFixture.ready(level) || step.equals("nether") && !FallingLiquidFixture.hasTurns(level)) {
+                source.sendFailure(Component.literal("Drop shafts are not ready"));
+                return 0;
+            }
+            int moved = 0;
+            var problems = java.util.List.<String>of();
+            switch (step) {
+                case "place" -> problems = FallingLiquidFixture.place(level);
+                case "nether" -> problems = FallingLiquidFixture.nether(level, false);
+                case "nether-landed" -> problems = FallingLiquidFixture.nether(level, true);
+                case "edge" -> problems = FallingLiquidFixture.edge(level);
+                case "hang" -> moved = FallingLiquidFixture.hang(level);
+                case "release" -> moved = FallingLiquidFixture.release(level);
+                default -> problems = FallingLiquidFixture.check(level, !step.equals("landed"), step.equals("released"));
+            }
+            var found = problems;
+            int count = moved;
+            found.stream().limit(20).forEach(problem ->
+                source.sendSuccess(() -> Component.literal("Drop problem: " + problem), false));
+            source.sendSuccess(() -> Component.literal("Drop step " + step + ": moved=" + count
+                + ", loaded=" + FallingLiquidFixture.loaded + ", problems=" + found.size()), false);
+            return 1;
+        } catch (RuntimeException e) {
+            source.sendFailure(Component.literal("Drop step " + step + " failed: " + e));
+            return 0;
+        }
     }
 
     private static int weathering(CommandSourceStack source, String action) {

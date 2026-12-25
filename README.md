@@ -211,7 +211,7 @@ Install Flowing Fluids 1.0.6 or newer for Minecraft 1.21.1 on both sides. The sh
 
 | Rule | Temperature | Vapor fullness | Result |
 | --- | --- | --- | --- |
-| `atmosphere_to_block/cold_water` | Cooler increases probability | Denser increases probability | Spend one Vapor to top up partial water, or form one level in air |
+| `atmosphere_to_block/cold_water` | Cooler increases probability | Denser increases probability | Spend one Vapor to top up partial water, or send one level down as a falling drop |
 | `block_to_atmosphere/warm_water` | At least 0.65 | At most 0.40 | Remove one level from sampled surface water and credit one Vapor, including in a previously empty cell |
 
 Cave fog is this same Vapor. `block_to_atmosphere/cave_water_vapor` adds 48 Vapor to a cave cell under 25% fullness when a sampled underground position is water, without draining it, and new chunks seed it from cave water (see [Cave visibility](docs/worldgen-atmosphere.md#cave-visibility)). Dry caves stay clear, and Vapor at least eight blocks under the surface never starts local rain or lightning.
@@ -221,6 +221,12 @@ The bundled evaporation rule now samples one surface column per loaded chunk eve
 Ordinary ocean biomes have a 0.50 base; their daytime peak of 0.75 permits evaporation. The baseline is the local biome's climate temperature in Minecraft units. `daily_temperature_variation` defaults to 0.25. At noon (tick 6000) it adds 0.25, at midnight (18000) it subtracts 0.25, and at dawn and dusk the offset is zero. Fixed-time dimensions use their fixed clock. Set the variation to zero for biome temperature alone.
 
 In either rule family, `fluid_units` selects an exact transfer of 1–8 liquid levels of the named liquid block. Set `min_temperature`, `max_temperature`, `min_fullness`, `max_fullness` and `check_interval_ticks` independently. Omitted tick intervals inherit the server gameplay or producer interval. The bundled vapor rule instead uses a continuous condensation probability based on fullness, local temperature, height above sea level, and biome downfall. Its weights live in the `condensation_chance` object in `cold_water.json`. Waterlogged hosts are preserved. Water condensation skips ultrawarm dimensions.
+
+### Falling drops
+
+Condensed liquid does not appear as blocks in midair. Unless it tops up liquid already in the cell or forms right on something that holds it, it falls as one small drop with ordinary falling-block gravity and collision, and becomes liquid only where it lands. A drop carries an exact number of levels and the material paid for them. It can't be swum in, pushed, picked up or blown by wind, and it is saved with its chunk.
+
+A drop places its levels through Flowing Fluids' own amount setter, into the block it came to rest in, then the one above, then the open blocks beside it. It only ever enters air or the same liquid with room. Levels that don't fit stay in the drop, which tries again once a second. After `fallingLiquid.timeoutTicks` (200), or when it falls out of the world, the unplaced share of the material goes back into the air. What the air there has no room for stays with the drop, which keeps trying; nothing it was paid is ever lost. A drop never loads a chunk: at the edge of the loaded ones it waits, whole, until the chunk beside it is there too. Drops of the same liquid, material and rule that form together merge while one can hold all 8 levels. Each dimension holds at most `fallingLiquid.maxPerDimension` (512) drops; at that limit nothing condenses and nothing is spent. Set `fallingLiquid.enabled` to `false` to place condensed liquid in the air at once, as before. `/dynamicatmosphere status` counts drops formed, merged, landed and returned.
 
 ## Ten Materials
 
@@ -306,8 +312,12 @@ Only a sturdy, non-fluid floor 2 to `lavaRainMaxFall` blocks down catches it;
 walls, ledges and fluid stop it. Each shower spends `lavaRainCost` fog and shows
 falling lava particles to nearby players. With `lavaDepositChance`, and at most
 `maxLavaDepositsPerMinute` per dimension, a shower also condenses into a finite
-lava deposit: one flowing lava block of 3 levels (never a source) written into
-the air on that floor. A deposit goes only where the floor is walled or floored
+lava deposit of 3 levels (never a source). It comes down as one falling drop
+(see [Falling drops](#falling-drops)) carrying the fog the shower paid, and is
+written into the air on that floor when it lands. The rules below are checked
+when the drop starts and again where it lands; if they no longer hold, nothing
+is placed and the fog goes back into the air. A shower whose deposit can't form
+(the dimension is at its limit of drops, say) spends no fog and keeps its turn. A deposit goes only where the floor is walled or floored
 for 4 blocks around and no lava of any origin is within 5 blocks; anything not
 known to be safe means no deposit. Vanilla dries a deposit on its next fluid
 tick. Flowing Fluids keeps it as a small finite puddle that persists and follows
@@ -315,7 +325,7 @@ its normal fluid rules; the mod never removes it or any other lava, and a puddle
 nearby stops further deposits there. Set `lavaDepositChance` or
 `maxLavaDepositsPerMinute` to 0 to keep the rain visual only. No other block is
 ever replaced. Turning `lavaRain` off
-restores the previous cycle exactly. Nether Fog's resting height is unchanged.
+restores the previous cycle, whose lava sources now fall the same way. Nether Fog's resting height is unchanged.
 
 Ender Gas (Obsidian Powder) gains a third, End-only production path
 (MINECRAFT-1 B4): near the dimension's build-height ceiling, a 10%-by-default

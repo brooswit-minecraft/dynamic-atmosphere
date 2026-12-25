@@ -14,6 +14,7 @@ Files belong in `data/<namespace>/atmosphere/atmosphere_to_block/`. Override by 
 * `settle_layers` puts down one Layered Blocks layer per success instead of a whole block. `replace` must be air and `block` must be a layered block. A new layer needs a sturdy face below it, or above it when there is none below, and an existing stack of the same block takes one more until it holds `settle_layers` layers (1 to 16). Fluids and other blocks are never replaced.
 * `required: false` skips the whole rule while its `block` or `replace` is missing. Otherwise an unknown block fails the pack.
 * `increment_property` advances one integer property on the same block by one step, retaining all other state. A full snow layer or mature crop cannot consume material for another increment.
+* `fluid_units` rules never leave liquid in midair: what does not top up liquid in the cell falls as one drop and is placed, level for level, where it lands (see [Falling drops](../README.md#falling-drops)). A drop spends the rule's cost once; whatever it cannot place goes back into the air.
 * Fluid-unit rules retain their separate transfer behavior. Site and state-editing options apply to ordinary block rules.
 
 ## Examples
