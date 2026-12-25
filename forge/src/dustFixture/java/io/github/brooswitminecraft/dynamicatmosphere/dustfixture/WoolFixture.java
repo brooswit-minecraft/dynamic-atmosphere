@@ -38,7 +38,7 @@ final class WoolFixture {
     /** Two cells high in the air: one is left recolored over the restart, the other is for everything else. */
     private static final BlockPos LEFT = new BlockPos(100, 200, 100), OTHER = LEFT.offset(0, 8, 0);
     private static final BlockPos LIME = LEFT, PURPLE = LEFT.offset(1, 0, 0), SHEEP = LEFT.offset(2, 0, 2);
-    private static final String RED = "dynamicatmosphere:red_essence", VAPOR = "dynamicatmosphere:vapor", DUST = "dynamicatmosphere:dust";
+    private static final String RED = "dynamicatmosphere:red_essence", VAPOR = "dynamicatmosphere:vapor", GRIT = "dynamicatmosphere:canyon_grit";
 
     /** Runs once, as soon as the level reports a changed block at {@link #OTHER}. */
     private static Runnable onChange;
@@ -117,11 +117,11 @@ final class WoolFixture {
         refused();
         sameCoordinates();
         unticked(sheep);
-        thinDust();
+        thinGrit();
         level.setBlock(OTHER, Blocks.AIR.defaultBlockState(), QUIET);
         empty(LEFT, RED);
         empty(OTHER, RED);
-        empty(OTHER, DUST);
+        empty(OTHER, GRIT);
     }
 
     /** After the restart. */
@@ -210,22 +210,22 @@ final class WoolFixture {
         });
     }
 
-    /** A powder leaves wool alone while it is thin. */
-    private void thinDust() throws IOException {
-        var json = FlowerFixture.shipped(level, "atmosphere_to_wool/dust");
+    /** A powder leaves wool alone while it is thin. Canyon grit, because the boot check turns the Dust rules off. */
+    private void thinGrit() throws IOException {
+        var json = FlowerFixture.shipped(level, "atmosphere_to_wool/canyon_grit");
         json.addProperty("chance_per_check", 1);
         var rule = rule(json);
         int cost = json.get("cost_on_success").getAsInt();
-        check("dust colors wool only when it is dense", () -> {
+        check("a powder colors wool only when it is dense", () -> {
             level.setBlock(OTHER, Blocks.ORANGE_WOOL.defaultBlockState(), QUIET);
-            empty(OTHER, DUST);
-            int least = (int) Math.ceil(json.get("min_fullness").getAsDouble() * WeatheringFixture.amountAndCapacity(level, OTHER, DUST)[1]);
-            emit(OTHER, DUST, least - 1);
-            cell(OTHER, DUST, rule);
-            if (!level.getBlockState(OTHER).is(Blocks.ORANGE_WOOL) || amount(OTHER, DUST) != least - 1) return false;
-            emit(OTHER, DUST, 1);
-            cell(OTHER, DUST, rule);
-            return level.getBlockState(OTHER).is(Blocks.BROWN_WOOL) && amount(OTHER, DUST) == least - cost;
+            empty(OTHER, GRIT);
+            int least = (int) Math.ceil(json.get("min_fullness").getAsDouble() * WeatheringFixture.amountAndCapacity(level, OTHER, GRIT)[1]);
+            emit(OTHER, GRIT, least - 1);
+            cell(OTHER, GRIT, rule);
+            if (!level.getBlockState(OTHER).is(Blocks.ORANGE_WOOL) || amount(OTHER, GRIT) != least - 1) return false;
+            emit(OTHER, GRIT, 1);
+            cell(OTHER, GRIT, rule);
+            return level.getBlockState(OTHER).is(Blocks.BROWN_WOOL) && amount(OTHER, GRIT) == least - cost;
         });
     }
 
