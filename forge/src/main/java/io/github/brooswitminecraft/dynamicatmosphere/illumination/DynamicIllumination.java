@@ -79,34 +79,34 @@ public final class DynamicIllumination {
         }
         return colors.getOrDefault(BuiltInRegistries.ITEM.getKey(stack.getItem()),DynamicLightColor.WHITE);
     }
-    private static void update(Entity entity) {
-        if(!(entity instanceof LivingEntity) && !(entity instanceof ItemEntity))return;
-        Level level=entity.level();
-        LightSourceIndex index=LEVELS.get(level);
-        if(!DynamicAtmosphereServerConfig.dynamicLightsEnabled() || entity.isRemoved() || !entity.isAlive()) {
-            if(index!=null)index.update(entity.getId(),null);return;
-        }
-        boolean item=entity instanceof ItemEntity;
-        if(item?!DynamicAtmosphereServerConfig.dynamicDroppedLights():!DynamicAtmosphereServerConfig.dynamicHeldLights()) {
-            if(index!=null)index.update(entity.getId(),null);return;
-        }
-        // Avoid probing the world for the overwhelmingly common empty/non-light item case.
+    /** Resolve live equipment/location/water using only resident chunks. Spawn queries can
+     * validate a changed or removed source even before its next EntityTickEvent callback. */
+    static LightSourceIndex.Source currentSource(Entity entity) {
+        if(entity==null || (!(entity instanceof LivingEntity)&&!(entity instanceof ItemEntity)) ||
+            !DynamicAtmosphereServerConfig.dynamicLightsEnabled() || entity.isRemoved() || !entity.isAlive())return null;
+        Level level=entity.level();boolean item=entity instanceof ItemEntity;
+        if(item?!DynamicAtmosphereServerConfig.dynamicDroppedLights():!DynamicAtmosphereServerConfig.dynamicHeldLights())return null;
+        // Avoid any world reads for the overwhelmingly common empty/non-light item case.
         ItemStack main=item?((ItemEntity)entity).getItem():((LivingEntity)entity).getMainHandItem();
         ItemStack off=item?ItemStack.EMPTY:((LivingEntity)entity).getOffhandItem();
-        int mainLight=emission(main,false), offLight=emission(off,false);
-        int brightness=Math.max(mainLight,offLight);
-        LightSourceIndex.Source source=null;
-        if(brightness>0) {
-            BlockPos pos=BlockPos.containing(entity.getX(),item?entity.getY()+.15:entity.getEyeY()-.25,entity.getZ());
-            var chunk=LoadedLightView.chunkNow(level,pos);
-            if(chunk!=null) {
-                if(chunk.getBlockState(pos).getFluidState().is(FluidTags.WATER)) {mainLight=emission(main,true);offLight=emission(off,true);brightness=Math.max(mainLight,offLight);}
-                int tint=level.isClientSide?DynamicLightColor.combinedTint(tint(main),mainLight,tint(off),offLight):DynamicLightColor.WHITE;
-                if(brightness>0) source=new LightSourceIndex.Source(pos.asLong(),brightness,tint);
-            }
+        int mainLight=emission(main,false),offLight=emission(off,false),brightness=Math.max(mainLight,offLight);
+        if(brightness<=0)return null;
+        BlockPos pos=BlockPos.containing(entity.getX(),item?entity.getY()+.15:entity.getEyeY()-.25,entity.getZ());
+        var chunk=LoadedLightView.chunkNow(level,pos);
+        if(chunk==null)return null;
+        if(chunk.getBlockState(pos).getFluidState().is(FluidTags.WATER)) {
+            mainLight=emission(main,true);offLight=emission(off,true);brightness=Math.max(mainLight,offLight);
         }
+        if(brightness<=0)return null;
+        int tint=level.isClientSide?DynamicLightColor.combinedTint(tint(main),mainLight,tint(off),offLight):DynamicLightColor.WHITE;
+        return new LightSourceIndex.Source(pos.asLong(),brightness,tint);
+    }
+    private static void update(Entity entity) {
+        if(!(entity instanceof LivingEntity)&&!(entity instanceof ItemEntity))return;
+        Level level=entity.level();var existing=LEVELS.get(level);
+        var source=currentSource(entity);
         if(source!=null)index(level).update(entity.getId(),source);
-        else if(index!=null)index.update(entity.getId(),null);
+        else if(existing!=null)existing.update(entity.getId(),null);
     }
     @SubscribeEvent public static void entityTick(EntityTickEvent.Post event) { update(event.getEntity()); }
     @SubscribeEvent public static void join(EntityJoinLevelEvent event) { update(event.getEntity()); }

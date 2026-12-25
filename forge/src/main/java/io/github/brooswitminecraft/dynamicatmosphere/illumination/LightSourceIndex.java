@@ -117,27 +117,45 @@ public final class LightSourceIndex {
         if(!after.equals(before))fieldRevision++;
         return true;
     }
-    /** A source queued for removal must not protect spawning even before the leave event arrives.
-     * Inspect only the bounded nearby source owners; no world/chunk/entity scan. Same-cell sources
-     * survive until the last real owner has gone. Called while the level thread owns this index. */
-    synchronized boolean active(Source source,java.util.function.IntPredicate live) {
-        Set<Integer> ids=counts.get(source);
-        if(ids==null)return false;
-        ArrayList<Integer> expired=null;
+    record Validation(boolean valid,boolean changed) {}
+    private record OwnerUpdate(int id,Source next) {}
+    /** Validate only owners of an indexed nearby candidate. A changed-held-item, moved,
+     * submerged or discarded owner cannot provide stale protection pending its tick callback.
+     * Apply owner changes after iteration, retaining any unchanged coincident owner. */
+    synchronized Validation validate(Source expected,java.util.function.IntFunction<Source> current) {
+        Set<Integer> ids=counts.get(expected);
+        if(ids==null)return new Validation(false,false);
+        ArrayList<OwnerUpdate> changes=null;
         boolean any=false;
         for(int id:ids) {
-            if(live.test(id)) {any=true;break;}
-            if(expired==null)expired=new ArrayList<>();expired.add(id);
+            Source actual=current.apply(id);
+            if(expected.equals(actual)) {any=true;break;}
+            if(changes==null)changes=new ArrayList<>();changes.add(new OwnerUpdate(id,actual));
         }
-        if(expired!=null)for(int id:expired)update(id,null);
-        return any;
+        if(changes!=null)for(var change:changes)update(change.id,change.next);
+        return new Validation(any,changes!=null);
+    }
+    synchronized boolean active(Source source,java.util.function.IntPredicate live) {
+        return validate(source,id->live.test(id)?source:null).valid;
     }
     public synchronized int light(Level level,BlockPos pos) {
         int maximum=0;
+        boolean revised=false;
+        java.util.function.IntFunction<Source> current=id->DynamicIllumination.currentSource(level.getEntity(id));
         for(Source s:nearest(pos,14,16)) {
-            if(!active(s,id->{var e=level.getEntity(id);return e!=null&&!e.isRemoved()&&e.isAlive();}))continue;
+            Validation v=validate(s,current);revised|=v.changed;
+            if(!v.valid)continue;
             int ceiling=s.brightness()-distance(s,pos);
             if(ceiling<=maximum)continue;
+            var field=field(level,s);
+            if(field!=null)maximum=Math.max(maximum,field.get(pos.asLong()));
+            if(maximum==15)return maximum;
+        }
+        // Newly positioned/re-equipped owners are reconsidered once in the same query,
+        // with the same nearest-source and field-build budgets. No unbounded global refresh.
+        if(revised&&maximum<15)for(Source s:nearest(pos,14,16)) {
+            int ceiling=s.brightness()-distance(s,pos);
+            if(ceiling<=maximum||!validate(s,current).valid)continue;
             var field=field(level,s);
             if(field!=null)maximum=Math.max(maximum,field.get(pos.asLong()));
             if(maximum==15)break;

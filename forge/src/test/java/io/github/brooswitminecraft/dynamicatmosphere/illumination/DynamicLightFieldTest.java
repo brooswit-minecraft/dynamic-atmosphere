@@ -62,6 +62,17 @@ class DynamicLightFieldTest {
         index.update(2,null); // late leave after synchronous query pruning is harmless
         index.update(3,source);assertTrue(index.active(source,id->id==3));
     }
+    @Test void liveOwnerCanChangeEquipmentOrMoveBeforeEntityTickWithoutStaleProtection() {
+        var index=new LightSourceIndex();var old=new LightSourceIndex.Source(BlockPos.ZERO.asLong(),14);
+        var moved=new LightSourceIndex.Source(new BlockPos(3,0,0).asLong(),10);
+        index.update(1,old);
+        var changed=index.validate(old,id->moved);
+        assertFalse(changed.valid());assertTrue(changed.changed());
+        assertEquals(java.util.List.of(moved),index.nearest(BlockPos.ZERO,10,2));
+        assertTrue(index.validate(moved,id->moved).valid());
+        assertFalse(index.validate(moved,id->null).valid());
+        assertTrue(index.nearest(BlockPos.ZERO,10,2).isEmpty());
+    }
     @Test void sourcesInSameCellDeduplicateAndNearestOrderIsStable() {
         var index=new LightSourceIndex();var first=new LightSourceIndex.Source(BlockPos.ZERO.asLong(),14);
         var second=new LightSourceIndex.Source(new BlockPos(8,0,0).asLong(),15);
