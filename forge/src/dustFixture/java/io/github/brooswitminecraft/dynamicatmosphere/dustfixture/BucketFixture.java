@@ -51,6 +51,12 @@ final class BucketFixture {
     static final int LIMIT = 64;
     private static final int QUIET = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE, SIDE = 8, STEP = 8, TOP = 16;
     private static final BlockPos ORIGIN = new BlockPos(65, -1, 65);
+    /**
+     * A dispenser three blocks from the end of a far forced chunk, facing a closed hall that goes on into the next
+     * chunk. That one is loaded but does not run until it is forced too, and the chunk three further is not loaded.
+     */
+    private static final BlockPos EDGE = new BlockPos((80 << 4) + 12, 100, (80 << 4) + 8);
+    private static final int EDGE_UNITS = 5, HALL = 8, HALL_HEIGHT = 4;
     private static final String VAPOR = "dynamicatmosphere:vapor", FOG = "dynamicatmosphere:nether_fog", DUST = "dynamicatmosphere:dust";
     private static final LiquidBlock WATER = (LiquidBlock) Blocks.WATER, LAVA = (LiquidBlock) Blocks.LAVA;
     private static final GameProfile THROWER = new GameProfile(UUID.fromString("00000000-0000-4000-8000-000000000007"), "Thrower");
@@ -121,7 +127,7 @@ final class BucketFixture {
         add(all, Kind.CLOSED_IN, LAVA, 1, 0, false);
         add(all, Kind.THEIR_LAND, LAVA, 1, 0, true);
         int others = (int) all.stream().filter(shaft -> !shaft.late() && shaft.kind().starts()).count();
-        add(all, Kind.LIMIT, WATER, LIMIT - others, 0, false);
+        add(all, Kind.LIMIT, WATER, LIMIT - others - 1, 0, false); // the one at the edge counts too
         return List.copyOf(all);
     }
 
@@ -192,13 +198,14 @@ final class BucketFixture {
         for (var shaft : SHAFTS) if (!level.isPositionEntityTicking(shaft.at(1))
             || level.getChunkSource().getChunkNow(shaft.base().getX() >> 4, shaft.base().getZ() >> 4) == null
             || WeatheringFixture.amountAndCapacity(level, shaft.at(TOP + 16), VAPOR)[1] <= 0) return false;
-        return true;
+        return level.isPositionEntityTicking(EDGE) && level.hasChunk((EDGE.getX() >> 4) + 1, EDGE.getZ() >> 4);
     }
 
     /** Builds every shaft and makes every throw that is not {@code late}, all within one tick. */
     static List<String> place(ServerLevel level) {
         for (var shaft : SHAFTS) build(level, shaft);
         var problems = new ArrayList<String>();
+        throwOverEdge(level, problems);
         for (var shaft : SHAFTS) if (!shaft.late()) throwInto(level, shaft, problems);
         return problems;
     }
@@ -263,11 +270,37 @@ final class BucketFixture {
         return who.gameMode.useItem(who, who.serverLevel(), stack, InteractionHand.MAIN_HAND);
     }
 
+    private static AABB hall() { return new AABB(EDGE.east()).expandTowards(HALL - 1, 1 - HALL_HEIGHT, 0); }
+
+    private static Iterable<BlockPos> hallBlocks() { return BlockPos.betweenClosed(EDGE.offset(1, 1 - HALL_HEIGHT, 0), EDGE.east(HALL)); }
+
+    private static void throwOverEdge(ServerLevel level, List<String> problems) {
+        for (var pos : BlockPos.betweenClosed(EDGE.offset(-1, -HALL_HEIGHT, -1), EDGE.offset(HALL + 1, 1, 1)))
+            level.setBlock(pos, Blocks.BEDROCK.defaultBlockState(), QUIET);
+        for (var pos : hallBlocks()) level.setBlock(pos, Blocks.AIR.defaultBlockState(), QUIET);
+        dispense(level, EDGE, Direction.EAST, bucket(WATER, EDGE_UNITS), problems);
+    }
+
+    /** The drop waits whole at the end of the running chunk, over the restart too, and lands once the next one runs. */
+    private static void checkEdge(ServerLevel level, boolean ended, List<String> problems) {
+        var drops = level.getEntitiesOfClass(FallingCondensation.class, hall().inflate(1), Entity::isAlive);
+        int placed = 0;
+        for (var pos : hallBlocks()) if (level.getBlockState(pos).is(WATER)) placed += level.getFluidState(pos).getAmount();
+        boolean waits = drops.size() == 1 && units(drops.getFirst()) == EDGE_UNITS && drops.getFirst().getBlockX() >> 4 == EDGE.getX() >> 4
+            && drops.getFirst().getX() > EDGE.getX() + 2;
+        if (ended ? !drops.isEmpty() || placed != EDGE_UNITS : !waits || placed != 0)
+            problems.add("At the edge: " + placed + " levels placed, drops " + drops);
+        if (level.hasChunk((EDGE.getX() >> 4) + (ended ? 4 : 3), EDGE.getZ() >> 4)) problems.add("The drop at the edge loaded a chunk");
+    }
+
     private static void dispense(ServerLevel level, Shaft shaft, List<String> wrong) {
-        var pos = shaft.at(10);
-        level.setBlock(pos, Blocks.DISPENSER.defaultBlockState().setValue(DispenserBlock.FACING, Direction.DOWN), QUIET);
+        dispense(level, shaft.at(10), Direction.DOWN, bucket(shaft.liquid(), shaft.units()), wrong);
+    }
+
+    private static void dispense(ServerLevel level, BlockPos pos, Direction facing, ItemStack bucket, List<String> wrong) {
+        level.setBlock(pos, Blocks.DISPENSER.defaultBlockState().setValue(DispenserBlock.FACING, facing), QUIET);
         var dispenser = (DispenserBlockEntity) level.getBlockEntity(pos);
-        dispenser.setItem(0, bucket(shaft.liquid(), shaft.units()));
+        dispenser.setItem(0, bucket);
         level.getBlockState(pos).tick(level, pos, level.random); // what a redstone pulse schedules
         int items = 0;
         for (int i = 0; i < dispenser.getContainerSize(); i++) items += dispenser.getItem(i).getCount();
@@ -278,10 +311,11 @@ final class BucketFixture {
     static String check(ServerLevel level, boolean restarted, List<String> problems) {
         if (restarted && !opened) {
             opened = true;
+            level.setChunkForced((EDGE.getX() >> 4) + 1, EDGE.getZ() >> 4, true);
             for (var shaft : SHAFTS) if (shaft.kind() == Kind.CLOSED_IN)
                 for (int up = 5; up <= TOP; up++) level.setBlock(shaft.at(up), Blocks.AIR.defaultBlockState(), QUIET);
         }
-        int landed = 0, returned = 0, kept = 0, waiting = 0, vapor = 0, fog = 0, lavaBack = 0, lateDrops = 0, lateUnits = 0;
+        int landed = 0, returned = 0, kept = 0, waiting = 0, vapor = 0, fog = 0, lavaBack = 0, lateDrops = 1, lateUnits = EDGE_UNITS;
         for (var shaft : SHAFTS) {
             var wrong = new ArrayList<String>();
             boolean ended = restarted || !shaft.late() && shaft.kind() != Kind.CLOSED_IN;
@@ -320,6 +354,7 @@ final class BucketFixture {
             problems.add(lavaBack + " levels of lava became " + fog + " fog with " + owed + "/24 owed instead of " + lavaBack * 4 / 3 + " with " + lavaBack * 32 % 24 + "/24");
         if (restarted && (loadedDrops != lateDrops || loadedUnits != lateUnits))
             problems.add(loadedDrops + " drops with " + loadedUnits + " levels were loaded instead of " + lateDrops + " with " + lateUnits);
+        checkEdge(level, restarted, problems);
         problems.addAll(blind);
         problems.addAll(drifted);
         return "Bucket check: landed=" + landed + ", returned=" + returned + ", kept=" + kept + ", vapor=" + vapor + ", fog=" + fog
