@@ -866,6 +866,8 @@ def main():
             try:
                 boot_keeps_natural_glowstone(root)
             except RuntimeError as error:
+                if "does not add up" not in str(error):
+                    raise
                 print(f"With the free rule back the check fails, as it should: {error}", flush=True)
             else:
                 raise RuntimeError("The free rule was not noticed")

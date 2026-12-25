@@ -30,6 +30,14 @@ final class NaturalGlowstoneFixture {
     private static final Map<Long, Integer> LOADED = new HashMap<>();
 
     static void onLoad(ChunkEvent.Load event) {
+        if (event.getLevel() instanceof ServerLevel nether && nether.dimension() == Level.NETHER) {
+            var at = event.getChunk().getPos();
+            if (Math.min(at.x, at.z) < FIRST || Math.max(at.x, at.z) > LAST) {
+                var trace = new StringBuilder("BEYOND " + at + " tick " + nether.getGameTime());
+                for (var frame : Thread.currentThread().getStackTrace()) trace.append(" < ").append(frame.getClassName().replaceAll(".*[.]", "")).append('.').append(frame.getMethodName()).append(':').append(frame.getLineNumber());
+                System.out.println(trace);
+            }
+        }
         if (event.getLevel() instanceof ServerLevel level && level.dimension() == Level.NETHER && event.getChunk() instanceof LevelChunk chunk
             && Math.min(chunk.getPos().x, chunk.getPos().z) >= FIRST && Math.max(chunk.getPos().x, chunk.getPos().z) <= LAST)
             LOADED.put(chunk.getPos().toLong(), layers(chunk));
