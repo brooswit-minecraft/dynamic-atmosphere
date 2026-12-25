@@ -157,7 +157,8 @@ final class VanishingItemFixture {
 
     static void onLeave(EntityLeaveLevelEvent event) {
         if (!(event.getEntity() instanceof ItemEntity item) || event.getLevel().isClientSide() || !shortLived(item)) return;
-        if (item.getRemovalReason() == Entity.RemovalReason.UNLOADED_TO_CHUNK) unloaded++;
+        // A chunk hides its items first, still without a reason, and unloads them after that.
+        if (item.getRemovalReason() == null || item.getRemovalReason() == Entity.RemovalReason.UNLOADED_TO_CHUNK) unloaded++;
         if (item.getRemovalReason() != Entity.RemovalReason.DISCARDED || item.getItem().isEmpty()) return;
         vanished++;
         int ticks = item.getPersistentData().getInt(TICKS);
