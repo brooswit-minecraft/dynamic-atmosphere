@@ -85,6 +85,22 @@ Glowstone and slime slowly turn into their own gas, one layer at a time. `glowst
 
 Thick gas [settles back as layers](atmosphere-to-block.md#glow-gas-and-slime-settling) at the same price. Player builds are included. To keep them unchanged, override the two files with `{"enabled":false}`.
 
+New worlds follow the same rule: glowstone that the Nether generates gets no free gas with it. A few natural sources still add gas that no block pays for, and that gas can settle too:
+
+| Gas | Source | Units | Chance |
+|---|---|---:|---:|
+| Glow Gas | a generated shroomlight, once | 28 | 28% |
+| Glow Gas | a shroomlight in a Nether biome, while its cell is under 30% full | 2 | 5% every 300 ticks |
+| Glow Gas | a broken shroomlight | 11 | 75% |
+| Glow Gas | a generated sea lantern in water, in the Overworld, once | 18 | 8% |
+| Glow Gas | a swimming glow squid | 2 | 35% every 180 ticks |
+| Glow Gas | a glow squid that dies in water | 13 | 90% |
+| Glow Gas | a charged creeper | 2 | 45% every 140 ticks |
+| Glow Gas | lightning at a lightning rod | 16 | always, once per 40 ticks |
+| Slime | a moving slime | 2 | 40% every 80 ticks |
+| Slime | a slime that dies | 6 | 75% |
+| Slime | the underground of slime chunks (`slime.undergroundEmission`) | 33 | 1 in `slime.undergroundChanceDenominator` per check |
+
 ### Ambient Nether sources
 
 Natural Nether ground and organic blocks emit a gentle, color-matched atmosphere through shared `ongoing` rules grouped by color family. Every rule uses `biome: "#minecraft:is_nether"`, so it works in the Nether dimension and in any other dimension that places Nether biomes, such as the Nether Depths overlay below Y=0, while Overworld builds made of the same blocks stay quiet. Floors emit only from an exposed top face into the air above. All rules run on the shared 300-tick recurring pass and stop at a low `max_fullness`.

@@ -47,7 +47,19 @@ public final class DustFixtureCommands {
             .then(Commands.literal("items")
                 .then(Commands.literal("place").executes(context -> items(context.getSource(), true)))
                 .then(Commands.literal("check").executes(context -> items(context.getSource(), false))))
+            .then(Commands.literal("glowstone").executes(context -> glowstone(context.getSource())))
             .then(drops()));
+    }
+
+    private static int glowstone(CommandSourceStack source) {
+        try {
+            String line = NaturalGlowstoneFixture.check(source.getServer().getLevel(net.minecraft.world.level.Level.NETHER));
+            source.sendSuccess(() -> Component.literal("Natural glowstone: " + line), false);
+            return 1;
+        } catch (RuntimeException e) {
+            source.sendFailure(Component.literal("Natural glowstone failed: " + e));
+            return 0;
+        }
     }
 
     /** Each step of {@link FallingLiquidFixture}, in the order the boot check runs them. */
