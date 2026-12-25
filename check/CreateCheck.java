@@ -49,7 +49,7 @@ final class CreateCheck {
     static final List<Lane> LANES = new ArrayList<>();
     static {
         for (boolean moving : new boolean[] {false, true}) for (boolean water : new boolean[] {true, false}) for (int units : new int[] {8, 5, 3})
-            LANES.add(new Lane(moving, water, units, moving && units == 5 ? 4 : 0, LANES.size()));
+            LANES.add(new Lane(moving, water, units, moving && units == 5 ? 8 : 0, LANES.size()));
     }
     static final Lane CONTROL = new Lane(false, true, 5, 0, 12);
     static int time = -1, joined;
@@ -87,7 +87,7 @@ final class CreateCheck {
             if (held.size() != 1) lane.wrong += " [buckets " + held + "]";
             if (!lane.started.equals("1")) lane.wrong += " [the bucket never got in]";
             // A moving lane must have been seen with its liquid out of the bucket, in the world, and have arrived at the far end.
-            if (lane.moving ? !lane.travelled || !lane.poured || !level.getBlockState(lane.at(5, 5, 0)).is(block(level, "create:deployer").getBlock())
+            if (lane.moving ? !lane.travelled || !lane.poured || lane.before > 0 && level.getFluidState(lane.at(5, 5, 2)).getAmount() != lane.before || !level.getBlockState(lane.at(5, 5, 0)).is(block(level, "create:deployer").getBlock())
                 : lane.seen.size() < 3) lane.wrong += " [it did not work: " + state + "]";
             if (!lane.wrong.isEmpty()) bad++;
             out.add((lane.wrong.isEmpty() ? "good " : "BAD ") + lane.name() + ": " + (lane.moving ? String.join(" > ", lane.seen) : String.join(" > ", lane.seen.subList(0, Math.min(4, lane.seen.size())))) + lane.wrong);
