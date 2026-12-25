@@ -59,6 +59,8 @@ final class FallingLiquidFixture {
     private static final List<Shaft> SHAFTS = shafts();
     static final int WAITING = (int) SHAFTS.stream().filter(shaft -> shaft.kind() == Kind.WAITS || shaft.kind() == Kind.FULL_AIR).count(),
         HANGING = (int) SHAFTS.stream().filter(shaft -> shaft.kind() == Kind.HANGS).count();
+    /** The server tick on which {@link #place} ran. */
+    private static int placedAt;
     /** Drops read back from disk since the server started. */
     static int loaded;
 
@@ -149,6 +151,7 @@ final class FallingLiquidFixture {
             boolean open = at.getX() >= 0 && at.getX() < 4 && at.getZ() >= 0 && at.getZ() < 4 && at.getY() >= 0 && at.getY() < ROOM_HEIGHT;
             nether.setBlock(pos, open ? AIR : BEDROCK, QUIET);
         }
+        placedAt = level.getServer().getTickCount();
         // The very first shower of a dimension never has a deposit's turn yet; it starts the count.
         fog(nether, 40);
         rain(nether, 100_000, 1200);
@@ -235,6 +238,9 @@ final class FallingLiquidFixture {
     }
 
     // ---- the rain of Nether Fog
+
+    /** {@link #place} leaves no turn, one comes back a tick, and {@link #nether} needs two. */
+    static boolean hasTurns(ServerLevel level) { return level.getServer().getTickCount() - placedAt >= 2; }
 
     /**
      * The real shower code, with every chance at one. No room for a drop: the fog and the deposit's turn stay.

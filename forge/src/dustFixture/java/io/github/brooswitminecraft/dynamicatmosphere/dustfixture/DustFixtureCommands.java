@@ -61,7 +61,7 @@ public final class DustFixtureCommands {
     private static int drops(CommandSourceStack source, String step) {
         ServerLevel level = source.getServer().overworld();
         try {
-            if (!FallingLiquidFixture.ready(level)) {
+            if (!FallingLiquidFixture.ready(level) || step.equals("nether") && !FallingLiquidFixture.hasTurns(level)) {
                 source.sendFailure(Component.literal("Drop shafts are not ready"));
                 return 0;
             }
