@@ -26,7 +26,7 @@ class AtmospherePackTest {
             for (var color : snapshot.colors().colors()) {
                 var essence = snapshot.colors().essence(color);
                 assertEquals(0.1, snapshot.materials().get(essence).dissipation(), essence);
-                assertEquals(1, snapshot.recurring().stream().filter(r -> r.material().equals(essence)).count(), essence);
+                assertEquals(2, snapshot.recurring().stream().filter(r -> r.material().equals(essence)).count(), essence);
             }
             assertEquals(0, snapshot.materials().get("dynamicatmosphere:pollen").dissipation());
             assertEquals(130, snapshot.worldgen().size());

@@ -1,0 +1,8 @@
+{
+  "material": "dynamicatmosphere:warped_spores",
+  "essence": "dynamicatmosphere:cyan_essence",
+  "min_fullness": 0.1,
+  "chance_per_check": 0.05,
+  "cost_on_success": 8,
+  "check_interval_ticks": 800
+}
