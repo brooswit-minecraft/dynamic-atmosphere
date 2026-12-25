@@ -64,7 +64,7 @@ public final class WorldIlluminationClient {
     private static boolean coverageDirty=true;
     private static volatile boolean fogDemand;
     public static void setFogDemand(boolean enabled) { fogDemand=enabled; }
-    private static boolean selectionDirty;
+    private static boolean selectionDirty, tracking;
     private static int scanCursor, day=-1;
     public static Sample sample(BlockAndTintGetter view,BlockPos pos) {
         Snapshot s=snapshot;
@@ -78,13 +78,19 @@ public final class WorldIlluminationClient {
         if(next!=level) { clear(); level=next; }
         if(next==null || mc.player==null || mc.levelRenderer==null) return;
         Settings current=WorldIlluminationConfig.settings();
-        if(!current.equals(settings)) {
-            snapshot.covered.forEach(WorldIlluminationClient::markNeighborMeshes); field.keySet().forEach(WorldIlluminationClient::markNeighborMeshes); skyField.keySet().forEach(WorldIlluminationClient::markNeighborMeshes);
-            discovered.clear(); overflow.clear(); active.clear(); desired=Set.of(); field.clear();clearFlicker(); changed.clear();
-            skyField.clear(); skyPending.clear(); coverageDirty=true;
-            settings=current; center=null; selectionDirty=true; day=-1; snapshot=Snapshot.EMPTY;
+        boolean demanded=current.mode()!=Mode.VANILLA||fogDemand;
+        boolean settingsChanged=!current.equals(settings);
+        if(settingsChanged||demanded!=tracking) {
+            // A mode change may leave compiled RGB vertices; retain their dirty queue.
+            if(settingsChanged) {
+                snapshot.covered.forEach(WorldIlluminationClient::markNeighborMeshes);field.keySet().forEach(WorldIlluminationClient::markNeighborMeshes);skyField.keySet().forEach(WorldIlluminationClient::markNeighborMeshes);
+            }
+            // No discovery survives a dormant interval. Re-enabling fog at the same
+            // camera section must discover the current geometry, not an old torch/sky field.
+            resetDiscovery();settings=current;tracking=demanded;
         }
         Section newCenter=Section.at(mc.getCameraEntity()==null?mc.player.blockPosition():mc.getCameraEntity().blockPosition());
+        if(!tracking) {center=newCenter;flushDirty(mc,current.work());return;}
         if(!newCenter.equals(center)) {
             center=newCenter; scanCursor=0; selectionDirty=true; coverageDirty=true;
             order=nearest(center,current.radius(),next.getMinSection(),next.getMaxSection()-1);
@@ -94,7 +100,6 @@ public final class WorldIlluminationClient {
             for(Iterator<Section> it=skyField.keySet().iterator();it.hasNext();) { Section s=it.next(); if(!wanted.contains(s)) {markDirty(s);it.remove();} }
             skyPending.retainAll(wanted);
         }
-        if(current.mode()==Mode.VANILLA&&!fogDemand) { flushDirty(mc,current.work()); return; }
         int currentFlicker=DynamicAtmosphereClientConfig.lightFlicker().ordinal();
         boolean flickerChanged=currentFlicker!=flickerMode;
         if(flickerChanged) {animated.keySet().forEach(WorldIlluminationClient::markDirty);animated.clear();flickerPending.clear();lastFlickerTick=-1;flickerMode=currentFlicker;}
@@ -143,9 +148,12 @@ public final class WorldIlluminationClient {
         // Each mesh's corner samples can depend on face/edge/corner-adjacent sections.
         for(int dx=-1;dx<=1;dx++)for(int dy=-1;dy<=1;dy++)for(int dz=-1;dz<=1;dz++)dirty.add(s.offset(dx,dy,dz));
     }
+    private static void resetDiscovery() {
+        snapshot=Snapshot.EMPTY;center=null;order=List.of();wanted=Set.of();desired=Set.of();
+        discovered.clear();overflow.clear();active.clear();field.clear();clearFlicker();skyField.clear();skyPending.clear();changed.clear();day=-1;scanCursor=0;coverageDirty=true;selectionDirty=true;
+    }
     private static void clear() {
-        snapshot=Snapshot.EMPTY; settings=null; center=null; order=List.of(); wanted=Set.of(); desired=Set.of();
-        discovered.clear(); overflow.clear(); active.clear(); field.clear();clearFlicker(); skyField.clear(); skyPending.clear(); changed.clear(); dirty.clear(); day=-1; scanCursor=0; coverageDirty=true;
+        resetDiscovery();settings=null;tracking=false;dirty.clear();
     }
     private static LevelChunk chunk(Section s) { return level.getChunkSource().getChunkNow(s.x(),s.z()); }
     private static void scan(int work,long deadline) {
@@ -266,10 +274,15 @@ public final class WorldIlluminationClient {
         List<Section> ranked=new ArrayList<>(dirty); ranked.sort(Comparator.comparingLong(s->s.distance(center)));
         for(Section s:ranked) { if(limit--<=0) break; mc.levelRenderer.setSectionDirty(s.x(),s.y(),s.z()); dirty.remove(s); }
     }
+    static boolean emitterIdentityChanged(int previousEmission,int nextEmission,boolean sameBlock) {return !sameBlock&&(previousEmission>0||nextEmission>0);}
     /** Client block packets invalidate both emitter discovery and all nearby source propagation. */
     public static void blockChanged(ClientLevel changedLevel,BlockPos p,BlockState oldState,BlockState newState) {
-        if(changedLevel!=level || settings==null || (settings.mode()==Mode.VANILLA&&!fogDemand)) return;
-        if(!LightEngine.hasDifferentLightProperties(new LoadedLightView(level),p,oldState,newState)) return;
+        if(changedLevel!=level||settings==null||!tracking) return;
+        var view=new LoadedLightView(level);
+        // Vanilla considers equal-brightness emitters interchangeable. RGB and flame
+        // identity are additional properties: e.g. all froglights emit 15, but differ in hue.
+        if(!LightEngine.hasDifferentLightProperties(view,p,oldState,newState)&&
+            !emitterIdentityChanged(oldState.getLightEmission(view,p),newState.getLightEmission(view,p),oldState.getBlock()==newState.getBlock()))return;
         Section s=Section.at(p);
         if(wanted.contains(s)) { discovered.remove(s); overflow.remove(s); selectionDirty=true; coverageDirty=true; scanCursor=0; }
         invalidateSky(s.x(),s.z());
@@ -280,7 +293,7 @@ public final class WorldIlluminationClient {
     @SubscribeEvent public static void chunkLoaded(ChunkEvent.Load event) { chunkChanged(event); }
     @SubscribeEvent public static void chunkUnloaded(ChunkEvent.Unload event) { chunkChanged(event); }
     private static void chunkChanged(ChunkEvent event) {
-        if(event.getLevel()!=level || settings==null) return;
+        if(event.getLevel()!=level||settings==null||!tracking)return;
         int x=event.getChunk().getPos().x,z=event.getChunk().getPos().z;
         discovered.keySet().removeIf(s->s.x()==x&&s.z()==z); overflow.removeIf(s->s.x()==x&&s.z()==z);
         for(var it=active.entrySet().iterator();it.hasNext();) {
