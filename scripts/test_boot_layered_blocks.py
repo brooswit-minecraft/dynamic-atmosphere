@@ -38,33 +38,97 @@ class BootLayeredBlocksTest(unittest.TestCase):
         self.assertIn("\tgravelChance = 1.0\n\tdissipationChance = 0.0\n", result)
         self.assertIn("\tsimulationIntervalTicks = 20\n\tgameplayIntervalTicks = 20\n", result)
 
-    def test_the_weathering_pack_only_quickens_the_two_shipped_rules(self):
+    def packed(self, pack):
         shipped = Path(__file__).resolve().parent.parent / "forge/src/main/resources"
         with tempfile.TemporaryDirectory() as directory:
             jar = Path(directory) / "mod.jar"
             with zipfile.ZipFile(jar, "w") as archive:
                 for path in shipped.glob("data/*/atmosphere/**/*.json"):
                     archive.write(path, path.relative_to(shipped).as_posix())
-            files = boot.weathering_pack(jar)
+            return pack(jar), shipped
+
+    def test_the_weathering_pack_only_quickens_the_shipped_rules(self):
+        files, shipped = self.packed(boot.weathering_pack)
         folder = "data/dynamicatmosphere/atmosphere/atmosphere_to_block/"
-        pairs = []
+        pairs = {}
         for rule in boot.WEATHERING_RULES:
             quick = files.pop(f"{folder}{rule}.json")
             original = json.loads((shipped / f"{folder}{rule}.json").read_text())
-            pairs += [original, *original["also_convert"]]
+            pairs[rule] = [pair["replace"] for pair in (original, *original.get("also_convert", []))]
             self.assertEqual({**quick, "chance_per_check": 0.05, "check_interval_ticks": 1200}, original)
         self.assertTrue(files)
         self.assertTrue(all(content == {"enabled": False} for content in files.values()))
         self.assertIn(f"{folder}cold_water.json", files)
-        self.assertNotIn("data/dynamicatmosphere/atmosphere/atmosphere_to_block/dust_covers_grass.json", files)
-        layered = sum(pair["replace"].startswith("dynamicterrain:") for pair in pairs)
-        self.assertEqual(boot.WEATHERING_CONVERTED, len(pairs) - layered + layered * 32)
-        self.assertEqual(boot.WEATHERING_UNCHANGED, len(pairs) * 5)
+
+        def states(blocks):
+            layered = sum(block.startswith("dynamicterrain:") for block in blocks)
+            return len(blocks) - layered + layered * 32
+        old = pairs["vapor_moss"] + pairs["smoke_cracks"]
+        dry = pairs["dust_covers_grass"] + pairs["dust_smooths_stone"]
+        mud = pairs["dust_mud"]
+        self.assertEqual(boot.WEATHERING_CONVERTED, states(old) + states(dry) + states(mud) + 2 + len(mud))
+        self.assertEqual(boot.WEATHERING_UNCHANGED, len(old) * 5 + len(dry + mud) * 4 + 2 + 11 + 1 + 18)
+
+    def test_the_layers_pack_only_quickens_the_shipped_layer_rules(self):
+        files, shipped = self.packed(boot.layers_pack)
+        quick = {Path(name).stem: name for name, content in files.items() if content != {"enabled": False}}
+        self.assertEqual(set(quick), set(boot.LAYER_RULES))
+        for name in quick.values():
+            original = json.loads((shipped / name).read_text())
+            self.assertEqual(files[name], {**original, "chance_per_check": 1, "check_interval_ticks": 40})
+        self.assertTrue(set(boot.GLOW_RULES).isdisjoint(Path(name).stem for name in files))
+        self.assertIn("data/dynamicatmosphere/atmosphere/living_entity_to_atmosphere/slime_slime.json", files)
+
+    def test_the_natural_pack_keeps_every_source_of_either_glowing_gas(self):
+        files, shipped = self.packed(boot.natural_pack)
+        quick = [name for name, content in files.items() if content != {"enabled": False}]
+        self.assertEqual([Path(name).stem for name in quick], ["glowstone_emits_layers"])
+        for path in shipped.glob("data/*/atmosphere/*/*.json"):
+            if path.parent.name.endswith("_to_atmosphere") and "glowstone" in path.read_text():
+                self.assertIs(json.loads(path.read_text()).get("takes_layer"), True, path.name)
+        off = {Path(name).stem for name in files} - {Path(name).stem for name in quick}
+        self.assertTrue(off.isdisjoint({"shroomlights", "nether_glow_growth", "lightning_strike_glow_gas", "glow_settles"}))
+        self.assertLessEqual({*boot.GLOW_RULES, "nether_gases"} & {path.stem for path in shipped.glob("data/*/atmosphere/*/*.json")}, off)
+
+    def test_natural_glowstone_must_add_up_exactly(self):
+        made = boot.NATURAL_LEAST
+        good = (256, 0, made, 640, made, 28, 0)
+        boot.require_natural(good, made)
+        for state in ((255, *good[1:]), (256, 1, *good[2:]), (256, 0, made, 0, *good[4:]), (*good[:4], made + 37, 28, 0), (*good[:4], made - 1, 28, 0),
+                      (*good[:5], 0, 0), (*good[:6], 1)):
+            with self.subTest(state=state), self.assertRaises(RuntimeError):
+                boot.require_natural(state, made)
+        with self.assertRaises(RuntimeError):
+            boot.require_natural((256, 0, made - 1, 640, made - 1, 28, 0), made - 1)
+
+    def test_the_overfull_pack_switches_off_only_sources_and_dust_rules(self):
+        files, shipped = self.packed(boot.overfull_pack)
+        self.assertTrue(all(content == {"enabled": False} for content in files.values()))
+        self.assertLessEqual(set(boot.DUST_RULES), {Path(name).stem for name in files})
+        for name in files:
+            self.assertTrue(name.split("/")[-2].endswith("_to_atmosphere")
+                            or json.loads((shipped / name).read_text())["material"] == "dynamicatmosphere:dust")
+
+    def test_the_drops_pack_leaves_no_source_or_use_of_gas(self):
+        files, shipped = self.packed(boot.drops_pack)
+        self.assertTrue(all(content == {"enabled": False} for content in files.values()))
+        self.assertIn("data/dynamicatmosphere/atmosphere/atmosphere_to_block/cold_water.json", files)
+        self.assertGreater(len({name.split("/")[-2] for name in files}), 2)
+
+    def test_drop_results_must_be_complete(self):
+        report = boot.DROPS_REPORT.search("[Server thread/INFO]: Drop step nether-landed: moved=0, loaded=12, problems=0")
+        self.assertEqual(report.groups(), ("0", "12", "0"))
+        boot.require_drops("hang", (8, 0, 0), 8)
+        boot.require_drops("restarted", (0, 12, 0), 0, 12)
+        for counts, moved, loaded in (((0, 0, 1), 0, None), ((7, 0, 0), 8, None), ((0, 11, 0), 0, 12)):
+            with self.subTest(counts=counts), self.assertRaises(RuntimeError):
+                boot.require_drops("step", counts, moved, loaded)
 
     def test_weathering_results_must_be_complete(self):
-        good = (boot.WEATHERING_CONVERTED, boot.WEATHERING_UNCHANGED, boot.WEATHERING_REFUSED, 24, 0)
+        good = (boot.WEATHERING_CONVERTED, boot.WEATHERING_SETTLED, boot.WEATHERING_UNCHANGED,
+                boot.WEATHERING_REFUSED, 24, 0)
         boot.require_weathered(good, 10)
-        for index, value in enumerate((0, 0, 0, 9, 1)):
+        for index, value in enumerate((0, 0, 0, 0, 9, 1)):
             with self.subTest(index=index), self.assertRaises(RuntimeError):
                 boot.require_weathered(good[:index] + (value,) + good[index + 1:], 10)
 

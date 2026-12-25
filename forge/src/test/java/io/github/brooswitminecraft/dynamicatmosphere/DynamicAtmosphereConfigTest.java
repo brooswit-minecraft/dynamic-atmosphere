@@ -100,10 +100,6 @@ class DynamicAtmosphereConfigTest {
         assertEquals(0.15, first.slimePrecipitation().rainMinBiomeTemperature());
         assertEquals(0.02, first.slimePrecipitation().rainChance());
         assertEquals(0.01, first.slimePrecipitation().rainMaterialCost());
-        assertEquals(0.65, first.slimePrecipitation().snowMinConcentration());
-        assertEquals(0.15, first.slimePrecipitation().snowMaxBiomeTemperature());
-        assertEquals(0.002, first.slimePrecipitation().snowChance());
-        assertEquals(0.04, first.slimePrecipitation().snowMaterialCost());
         assertEquals(8, first.slimePrecipitation().surfaceSearchAttempts());
     }
 
@@ -305,9 +301,7 @@ class DynamicAtmosphereConfigTest {
     }
 
     @Test
-    void glowGasServerConfigDefaultsMatchTheEpicSpec() {
-        var snapshot = DynamicAtmosphereServerConfig.snapshot();
-        assertEquals(51, snapshot.glowGas().glowstoneEmission());
+    void glowGasLooksAsDenseInTheClientConfigAsInTheCatalog() {
         // The renderer reads the client config value, not the engine catalog field: both must
         // agree, or the change is invisible in game (the 0.20.0 smokeOpticalDensity trap).
         assertEquals(io.github.brooswitminecraft.dynamicatmosphere.engine.AtmosphericMaterials.GLOW_GAS

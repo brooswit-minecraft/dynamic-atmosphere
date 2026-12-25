@@ -1,0 +1,10 @@
+{
+  "on": "ongoing",
+  "blocks": ["dynamicatmosphere_dust_fixture:test_block", "dynamicatmosphere_dust_fixture:test_layer"],
+  "material": "dynamicatmosphere:exhaust",
+  "placement": "at_block",
+  "takes_layer": true,
+  "amount": 32,
+  "max_fullness": 0.5,
+  "check_interval_ticks": 40
+}

@@ -160,5 +160,6 @@ class PitchDarknessTest {
         }
         var dataDriven = new AtmosphereRenderMaterial("example:spore_cloud", 2, 0x55AA55, 1);
         assertFalse(dataDriven.selfLit(), "data-driven materials are non-emissive");
+        assertTrue(new AtmosphereRenderMaterial("dynamicatmosphere:glowstone_gas", 2, 0xFFC83C, 2).selfLit(), "looks like Glow Gas");
     }
 }
