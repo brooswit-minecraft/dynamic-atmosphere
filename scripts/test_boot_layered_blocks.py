@@ -2,6 +2,7 @@
 import importlib.util
 import json
 from pathlib import Path
+import re
 import tempfile
 import unittest
 import zipfile
@@ -68,6 +69,15 @@ class BootLayeredBlocksTest(unittest.TestCase):
         mud = pairs["dust_mud"]
         self.assertEqual(boot.WEATHERING_CONVERTED, states(old) + states(dry) + states(mud) + 2 + len(mud))
         self.assertEqual(boot.WEATHERING_UNCHANGED, len(old) * 5 + len(dry + mud) * 4 + 2 + 11 + 1 + 18 + 4)
+
+    def test_the_weathering_pack_leaves_on_the_rules_the_flower_and_wool_checks_read(self):
+        files, shipped = self.packed(boot.weathering_pack)
+        fixtures = shipped.parent.parent / "dustFixture/java"
+        rules = {rule for name in ("FlowerFixture", "WoolFixture") for path in fixtures.rglob(f"{name}.java")
+                 for rule in re.findall(r'shipped\(level, "([\w/]+)"\)', path.read_text())}
+        self.assertEqual(len(rules), 4)
+        for rule in rules:
+            self.assertNotIn(f"data/dynamicatmosphere/atmosphere/{rule}.json", files)
 
     def test_the_layers_pack_only_quickens_the_shipped_layer_rules(self):
         files, shipped = self.packed(boot.layers_pack)
