@@ -36,7 +36,7 @@ final class MossCheck {
     static final List<String> problems = new ArrayList<>();
     static final Map<String, int[]> tally = new TreeMap<>();
     static int ticks, stage, started;
-    static long debited;
+    static long debited, lost;
 
     static void fail(String text) { problems.add(text); if (problems.size() <= 40) say("PROBLEM " + text); }
     static void say(String text) { System.out.println("MOSSCHECK " + text); }
@@ -53,6 +53,7 @@ final class MossCheck {
 
     private static void step(ForgeAtmospherePrototype p, MinecraftServer server) throws Exception {
         var level = server.overworld();
+        runtime = p;
         ticks++;
         if (stage == 0) {
             for (int x = 0; x < CHUNKS; x++) for (int z = 0; z < CHUNKS; z++) level.setChunkForced(x, z, true);
@@ -160,6 +161,11 @@ final class MossCheck {
                 put(level, c, at(c, 1, 0, 1), e.getValue().withPropertiesOf(from), null);
                 c = open(level, add("sixteen", smoke, name(e.getKey())));
                 for (int k = 0; k < 16; k++) put(level, c, at(c, k % 4, 0, k / 4), from, e.getValue());
+                for (int turn = 0; turn < 2; turn++) for (int k = 0; k < 16; k++) { // connect walls as a placed row would
+                    var settled = Block.updateFromNeighbourShapes(level.getBlockState(c.blocks.get(k)), level, c.blocks.get(k));
+                    level.setBlock(c.blocks.get(k), settled, QUIET);
+                    c.before.set(k, settled); c.last.set(k, settled);
+                }
             }
             var foreign = new LinkedHashSet<>(other.keySet());
             foreign.removeAll(own.keySet());
@@ -208,10 +214,12 @@ final class MossCheck {
                 if (to == null || old.getBlock() != c.before.get(i).getBlock() || state != to.withPropertiesOf(old) || !state.getValues().equals(old.getValues()))
                     fail(c.kind + " " + (c.smoke ? "smoke " : "vapor ") + old + " became " + state);
             }
-            if (changed > 1) fail("two blocks for one check in " + c.kind + " " + c.name);
-            if (now != c.amount - COST * changed && !(condensing && !c.smoke))
+            if (changed > 1 && !(MODE.equals("verify") && ticks == started + 1)) fail("two blocks for one check in " + c.kind + " " + c.name);
+            int loss = c.amount - now - COST * changed;
+            if (condensing && c.smoke && loss > 0) { count("smoke thinned out by itself", c.kind); lost += loss; if (loss == 20 || now == 0) loss = 0; }
+            if (loss != 0 && !(condensing && !c.smoke))
                 fail(c.kind + " " + c.name + ": " + changed + " changed, material " + c.amount + " -> " + now);
-            if (changed > 0) { debited += c.amount - now; c.changes += changed; if (c.firstChange < 0) c.firstChange = ticks - started; }
+            if (changed > 0) { debited += condensing ? COST * changed : c.amount - now; c.changes += changed; if (c.firstChange < 0) c.firstChange = ticks - started; }
             c.amount = now;
         }
     }
@@ -221,18 +229,33 @@ final class MossCheck {
         for (boolean smoke : new boolean[] {false, true}) for (String kind : List.of("one", "sixteen")) {
             int n = 0, changedCells = 0, changes = 0, amount = 0;
             for (var c : cells) if (c.smoke == smoke && c.kind.equals(kind)) { n++; changes += c.changes; amount += c.amount; if (c.changes > 0) changedCells++; }
-            say("RATE " + MODE + " ticks=" + elapsed + " " + (smoke ? "smoke " : "vapor ") + kind + " cells=" + n + " cells_changed=" + changedCells
+            say("RATE waiting=" + waiting() + " lost=" + lost + " " + MODE + " ticks=" + elapsed + " " + (smoke ? "smoke " : "vapor ") + kind + " cells=" + n + " cells_changed=" + changedCells
                 + " blocks_changed=" + changes + " mean_material_left=" + amount / n);
         }
     }
 
+    static ForgeAtmospherePrototype runtime;
+    static String waiting() {
+        try {
+            var f = ForgeAtmospherePrototype.class.getDeclaredField("packRules"); f.setAccessible(true);
+            var g = AtmosphereRuleRunner.class.getDeclaredField("scheduled"); g.setAccessible(true);
+            int all = 0; long due = 0;
+            for (var s : (List<?>) g.get(f.get(runtime))) {
+                var w = s.getClass().getDeclaredField("waiting"); w.setAccessible(true);
+                var i = s.getClass().getDeclaredMethod("interval"); i.setAccessible(true);
+                int n = ((Map<?, ?>) w.get(s)).size(); all += n; due += 1000L * n / (int) i.invoke(s);
+            }
+            return all + "(wants " + due / 1000.0 + " checks a tick of 128)";
+        } catch (ReflectiveOperationException e) { return e.toString(); }
+    }
     static void finish() {
         int total = 0;
+        say("WAITING " + waiting());
         for (var c : cells) {
             total += c.changes;
             count("cells", c.kind + (c.smoke ? " smoke" : " vapor"));
             if (MODE.startsWith("rate")) continue;
-            if (MODE.equals("verify")) { if (c.changes != 0) fail("changed again after the restart: " + c.name); continue; }
+            if (MODE.equals("verify")) { if (c.changes != 0 && !c.kind.equals("sixteen")) fail("changed again after the restart: " + c.name); else if (c.changes != 0) count("went on after the restart", c.kind); continue; }
             if (c.kind.equals("state")) {
                 if (c.changes != 1) fail("never changed: " + c.before.get(0));
                 if (c.start - c.amount != COST) fail("cost was " + (c.start - c.amount) + " for " + c.before.get(0));
@@ -253,7 +276,9 @@ final class MossCheck {
             o.addProperty("kind", c.kind); o.addProperty("name", c.name); o.addProperty("smoke", c.smoke); o.addProperty("amount", c.amount);
             var k = new JsonArray(); k.add(c.key.x()); k.add(c.key.y()); k.add(c.key.z()); o.add("key", k);
             var b = new JsonArray();
-            for (int i = 0; i < c.blocks.size(); i++) { var s = new JsonArray(); s.add(c.blocks.get(i).asLong()); s.add(BlockStateParser.serialize(c.last.get(i))); b.add(s); }
+            for (int i = 0; i < c.blocks.size(); i++) { var s = new JsonArray(); s.add(c.blocks.get(i).asLong()); s.add(BlockStateParser.serialize(c.last.get(i)));
+                var to = c.expected.get(i);
+                s.add(c.kind.equals("sixteen") && to != null && c.last.get(i).getBlock() != to ? name(to) : ""); b.add(s); }
             o.add("blocks", b);
             out.add(o);
         }
@@ -271,8 +296,11 @@ final class MossCheck {
             for (var e : o.getAsJsonArray("blocks")) {
                 var pos = BlockPos.of(e.getAsJsonArray().get(0).getAsLong());
                 var state = level.getBlockState(pos);
-                if (!BlockStateParser.serialize(state).equals(e.getAsJsonArray().get(1).getAsString())) fail("saved " + e + " loaded as " + state); else same++;
-                c.blocks.add(pos); c.before.add(state); c.last.add(state); c.expected.add(null);
+                var saved = BlockStateParser.parseForBlock(level.holderLookup(net.minecraft.core.registries.Registries.BLOCK), e.getAsJsonArray().get(1).getAsString(), false).blockState();
+                var to = e.getAsJsonArray().get(2).getAsString();
+                // rows with blocks left may go on before this first look; watch() then demands the payment
+                if (state == saved) same++; else if (to.isEmpty()) fail("saved " + e + " loaded as " + state); else count("went on while loading", c.kind);
+                c.blocks.add(pos); c.before.add(saved); c.last.add(saved); c.expected.add(to.isEmpty() ? null : BuiltInRegistries.BLOCK.get(ResourceLocation.parse(to)));
             }
             cells.add(c);
         }

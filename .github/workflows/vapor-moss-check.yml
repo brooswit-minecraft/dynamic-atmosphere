@@ -3,50 +3,21 @@ name: Moss and crack server check
 # Throwaway check. This branch is never merged and nothing here releases anything.
 on:
   push:
-    branches: [claude/vapor-moss-server-check]
+    branches: [claude/vapor-moss-server-check-2]
 
 permissions:
   contents: read
 
 concurrency:
-  group: vapor-moss-check
+  group: vapor-moss-check-2
   cancel-in-progress: true
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: "21"
-      - name: Unit tests and the shipped jar
-        run: ./gradlew build --no-daemon
-      - name: Script tests
-        run: python3 -m unittest discover -s scripts -p 'test_*.py'
-      - if: failure()
-        run: |
-          python3 - <<'P'
-          import glob, xml.etree.ElementTree as E
-          for f in glob.glob('**/build/test-results/test/*.xml', recursive=True):
-              for c in E.parse(f).getroot().iter('testcase'):
-                  for x in c.findall('failure'):
-                      print(c.get('classname'), c.get('name'), (x.text or '')[:1500])
-          P
   jars:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          repository: brooswit-minecraft/layered-blocks
-          ref: 53db8db7b61a941f92edb440f071a2656d61356e
-          path: layered
           persist-credentials: false
       - uses: actions/setup-java@v5
         with:
@@ -55,8 +26,6 @@ jobs:
       - run: |
           set -euo pipefail
           mkdir out
-          (cd layered && ./gradlew assemble --no-daemon -q)
-          cp "$(ls layered/build/libs/layeredslopes-*.jar | grep -v sources | head -n1)" out/layered.jar
           python3 check/instrument.py .
           ./gradlew :forge:assemble --no-daemon -q
           cp "$(ls forge/build/libs/dynamicatmosphere-*.jar | grep -v sources | head -n1)" out/da.jar
@@ -73,10 +42,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {plan: matrix, layered: jars/layered.jar}
-          - {plan: matrix, layered: pinned}
-          - {plan: rate, layered: jars/layered.jar}
-          - {plan: rate-shipped, layered: jars/layered.jar}
+          - {plan: matrix, layered: "0.10.0"}
+          - {plan: matrix, layered: "0.7.0"}
+          - {plan: rate, layered: "0.10.0"}
+          - {plan: rate-shipped, layered: "0.10.0"}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -90,40 +59,3 @@ jobs:
           name: jars
           path: jars
       - run: python3 check/run.py . "$RUNNER_TEMP/server" jars/da.jar ${{ matrix.layered }} ${{ matrix.plan }}
-  tick-cost:
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          path: tools
-          persist-credentials: false
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: "21"
-      - name: Build the timed jars
-        run: |
-          set -euo pipefail
-          : > jars.txt
-          while read -r name ref; do
-            git -C tools fetch -q --depth 1 origin "$ref"
-            git -C tools worktree add -q --detach "$PWD/src-$name" "$ref"
-            python3 tools/bench/instrument.py "src-$name"
-            python3 tools/check/count.py "src-$name"
-            (cd "src-$name" && ./gradlew :forge:assemble --no-daemon -q)
-            jar=$(ls "src-$name"/forge/build/libs/dynamicatmosphere-*.jar | grep -v -- '-sources' | head -n1)
-            sha256sum "$jar"
-            echo "$name=$PWD/$jar" >> jars.txt
-          done < tools/bench/refs.txt
-      - name: Measure
-        run: |
-          set -euo pipefail
-          nproc; lscpu | grep 'Model name'
-          mapfile -t jars < jars.txt
-          python3 tools/bench/run.py src-before "$RUNNER_TEMP/bench" out no "${jars[@]}"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: tick-cost
-          path: out

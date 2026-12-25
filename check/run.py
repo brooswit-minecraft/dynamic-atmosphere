@@ -31,10 +31,14 @@ subprocess.run(["java", "-jar", str(installer), "--installServer"], cwd=work, ch
 (work / "mods").mkdir()
 shutil.copy2(jar, work / "mods/dynamicatmosphere.jar")
 (work / "mods/flowing_fluids.jar").write_bytes(smoke.pinned(smoke.FLOWING_FLUIDS_URL, smoke.FLOWING_FLUIDS_SHA512))
-if layered == "pinned":
-    version, sha512 = smoke.layered_blocks_pin(repo)
+if layered == "0.7.0":
+    version, sha512 = "0.7.0", "57bb9901a9e06410321625acdff573cebe36ad439fcbb30f90e249d579ffdb8bf8bd8ea78e0b6137e2812f1c6c87335483c2a9565b4e39c65e21ce98665147e4"
     (work / "mods" / f"layeredslopes-{version}.jar").write_bytes(smoke.pinned(
         f"https://github.com/brooswit-minecraft/layered-blocks/releases/download/v{version}/layeredslopes-{version}.jar", sha512))
+elif layered == "0.10.0":
+    (work / "mods/layeredslopes-0.10.0.jar").write_bytes(smoke.pinned(
+        "https://github.com/brooswit-minecraft/layered-blocks/releases/download/v0.10.0/layeredslopes-0.10.0.jar",
+        "ceab40005ef71db1876511985b574164a681f6c28d94a22ae61b17f3dee17495097082552f8da002415d4c5506eed6719bd6de68df8d90991cfe0eaea1d6940d"))
 else:
     shutil.copy2(layered, work / "mods/layeredslopes.jar")
 
@@ -51,6 +55,15 @@ if plan == "matrix":
 pack = work / "world/datapacks/mosscheck"
 target = pack / "data/dynamicatmosphere/atmosphere/atmosphere_to_block"
 target.mkdir(parents=True)
+if plan != "rate-shipped":  # only the test cells hold material, and smoke does not thin out by itself
+    source = repo / rules / ".."
+    for path in sorted(source.resolve().glob("*/*.json")):
+        if "_to_atmosphere" in path.parent.name or "_to_cloud_atmosphere" in path.parent.name:
+            off = pack / "data/dynamicatmosphere/atmosphere" / path.parent.name / path.name
+            off.parent.mkdir(exist_ok=True)
+            off.write_text(json.dumps({"enabled": False}))
+    (work / "world/serverconfig").mkdir()
+    (work / "world/serverconfig/dynamicatmosphere-server.toml").write_text("[smoke]\ndissipationChance = 0.0\n")
 (pack / "pack.mcmeta").write_text(json.dumps({"pack": {"pack_format": 48, "description": "throwaway check"}}))
 for name, rule in override.items():
     (target / f"{name}.json").write_text(json.dumps(rule))
