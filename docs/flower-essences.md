@@ -72,7 +72,7 @@ A child only grows in air, and a flower from grass only replaces that grass plan
 
 Once a parent, a species and a free spot are found, a spread attempt spends 2 units and has an even chance to grow the child or come to nothing. With no parent, species or spot, nothing is spent.
 
-A plant changes completely or not at all. If either half of a tall flower is refused, or something else rewrites it at once, both blocks are put back and no essence is spent. The same holds when a flower turns into grass: it then stays a flower and gives off nothing that time.
+If either half of a tall flower is refused, or another mod rewrites it at once, both blocks are put back and no essence is spent. The same holds when a flower turns into grass: it then stays a flower and gives off nothing that time. Should another mod refuse even that, its block stays and the attempt counts as done: the essence stays spent, or stays given off.
 
 No wildflower is light blue, gray or black, so a step to one of those colors grows nothing and spends nothing. A pack can add one to the wildflower tag and to its color's tag.
 
@@ -87,9 +87,9 @@ No wildflower is light blue, gray or black, so a step to one of those colors gro
 | `cost_on_success` | 2 | 2 | Units spent by an attempt, at least 1 |
 | `grow_chance` | 0.5 | 1 | Chance that a paid attempt grows something |
 | `reach` | 3 | | How far from its parent a child grows, 1 to 8 |
-| `replace` | | short grass | The one-block plant that becomes a flower |
+| `replace` | | short grass | The one-block grass plant that becomes a flower: short grass, fern or a similar plant of another mod, never another block |
 | `tries` | 8 | 8 | Spots looked at, 1 to 32 |
 | `nearby_radius`, `max_nearby` | 4, 4 | 4, 4 | No growth where this many wildflowers are this close |
 | `min_light` | 8 | 8 | Lowest light level to grow in |
 
-`source_becomes` in a `<color>_flowers.json` rule sets what an emitting block turns into: `block`, `chance`, and `only`, the tag of blocks it applies to. It works for any ongoing block source except vapor, smoke and kinetic ones. Such a rule always counts a two-block plant once, so the whole plant changes together.
+`source_becomes` in a `<color>_flowers.json` rule sets what an emitting block turns into: `block`, a one-block grass plant as above, `chance`, and `only`, the tag of blocks it applies to. It works for any ongoing block source except vapor, smoke and kinetic ones. Such a rule always counts a two-block plant once, so the whole plant changes together.
