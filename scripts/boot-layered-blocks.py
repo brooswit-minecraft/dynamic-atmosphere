@@ -22,6 +22,8 @@ and its required mods, then:
    for a layered block only it knows, must trade one layer for exactly its gas and back, on floors and
    under ceilings. Nothing may move where there is no room, support or gas, or a block refuses the
    change, and pigs that share a cell must pay for Glowing from what the layer gave. Restarts again.
+   In a third world the Nether generates its own glowstone under every shipped rule that names glowstone.
+   Its layers and all Glow Gas must keep adding up to what was generated, also after a restart.
 3. Turns on a test-only server config (deposit chance 1, no Dust dissipation, short simulation
    and gameplay intervals), boots again, makes one sealed
    Dust cell overfull through the public Dust producer boundary, and lets the real simulation
@@ -176,6 +178,13 @@ ITEMS_DROPPED = 12
 ITEMS_REPORT = re.compile(r"Item check: dropped=(\d+) vanished=(\d+) taken=(\d+) loaded=(\d+) problems=(\d+)")
 ITEMS_ANSWER = r"Item (check: .*|cells .*)"
 
+# Twelve by twelve chunks of newly generated Nether, and the ones around them that load too.
+NATURAL_AREA = "execute in minecraft:the_nether run forceload add 1600 1600 1791 1791"
+NATURAL_CHUNKS = 16 * 16  # these, and the two rows around them
+NATURAL_LEAST = 200 * 16 * 64  # Glow Gas in 200 glowstone blocks
+NATURAL_REPORT = re.compile(r"Natural glowstone: chunks=(\d+), waiting=(\d+), generated=(\d+), gas=(\d+), now=(\d+)")
+NATURAL_ANSWER = r"Natural glowstone(: .*| failed: .*)"
+
 
 def shipped_rules(jar):
     """Every atmosphere rule in the jar as (file name, family, rule name, content)."""
@@ -220,6 +229,19 @@ def layers_pack(jar):
     missing = [rule for rule in LAYER_RULES if not any(name.endswith(f"/{rule}.json") for name in files)]
     if missing:
         raise RuntimeError(f"The jar has no {missing} rule")
+    return files
+
+
+def natural_pack(jar):
+    """The test datapack: every shipped rule that names glowstone, its paid source made quick, and every other rule off."""
+    files = {}
+    for name, family, rule, content in shipped_rules(jar):
+        if not family.endswith("_to_atmosphere") and not family.startswith("atmosphere_to_"):
+            continue
+        if "glowstone" not in json.dumps(content):
+            files[name] = {"enabled": False}
+        elif content.get("takes_layer"):
+            files[name] = {**content, "chance_per_check": 1, "check_interval_ticks": 40}
     return files
 
 
@@ -568,11 +590,11 @@ def boot_drops_items(root, despawn=False):
                 if despawn:
                     # The control: an ordinary drop that runs out here does become a block.
                     for command in ("fill 200 -20 160 204 -20 164 bedrock", "fill 200 -19 160 204 -16 164 air",
-                                    'summon item 202.5 -19 162.5 {Age:5980s,Item:{id:"minecraft:slime_block",count:1}}'):
+                                    'summon item 202.5 -19 162.5 {Age:5980s,Item:{id:"minecraft:gold_block",count:1}}'):
                         server.send(command)
                     time.sleep(4)
-                    state = server.run("execute if block 202 -19 162 minecraft:slime_block", r"Test (passed|failed).*").group(0)
-                    print(f"Ordinary slime block that ran out: placed? {state}", flush=True)
+                    state = server.run("execute if block 202 -19 162 minecraft:gold_block", r"Test (passed|failed).*").group(0)
+                    print(f"Ordinary gold block that ran out: placed? {state}", flush=True)
                     if "passed" not in state:
                         raise RuntimeError("The control was not placed")
                 fixture(server, "items place", ITEMS_ANSWER)
@@ -591,6 +613,50 @@ def boot_drops_items(root, despawn=False):
             raise RuntimeError("Timed out during the item check") from None
         finally:
             server.stop()
+
+
+def natural_state(server):
+    """Chunks, chunks still waiting for their first gas, and the Glow Gas generated, in the air and in all."""
+    return tuple(int(value) for value in NATURAL_REPORT.search(fixture(server, "glowstone", NATURAL_ANSWER)).groups())
+
+
+def require_natural(state, made):
+    """All glowstone and Glow Gas together, after some was given off, is still exactly what was generated."""
+    chunks, waiting, _, gas, now = state
+    if chunks != NATURAL_CHUNKS or waiting or made < NATURAL_LEAST or gas < 64 or now != made:
+        raise RuntimeError(f"Natural glowstone does not add up to {made}: chunks, waiting, generated, gas, now = {state}")
+
+
+def boot_keeps_natural_glowstone(root):
+    """New Nether glowstone gives off only gas it pays for, from its first moment and over a restart."""
+    override_server_config(root, LAYERS_CONFIG)
+    made = 0
+    for restarted in (False, True):
+        server = Server(root)
+        try:
+            server.wait_ready("for the natural glowstone check")
+            if not restarted:
+                server.send("gamerule doMobSpawning false")
+                server.send(NATURAL_AREA)
+            deadline = time.monotonic() + 180
+            while time.monotonic() < deadline:
+                state = natural_state(server)
+                if state[0] == NATURAL_CHUNKS and not state[1] and state[3] >= 64 and (not restarted or state[4] == made):
+                    break
+                time.sleep(2)
+            made = made or state[2]
+            for _ in range(5):
+                require_natural(state, made)
+                time.sleep(3)
+                state = natural_state(server)
+            require_natural(state, made)
+            server.shutdown()
+        except queue.Empty:
+            raise RuntimeError("Timed out during the natural glowstone check") from None
+        finally:
+            server.stop()
+        print(f"Natural glowstone{' after a restart' if restarted else ''}: {made // 1024} blocks generated in {state[0]} new "
+              f"Nether chunks, {state[3]} Glow Gas in the air, all of it paid for in layers", flush=True)
 
 
 def drops(server, step, patience=0, moved=0, loaded=None):
@@ -855,12 +921,19 @@ def main():
             boot_trades_layers(root)
             print("Booting again to drop items that vanish", flush=True)
             boot_drops_items(root)
+<<<<<<< HEAD
             import os
             despawn = mods / "dynamic-despawn.jar"
             shutil.copy2(os.environ["DESPAWN_JAR"], despawn)
             print("The same again beside Dynamic Despawn", flush=True)
             boot_drops_items(root, True)
             despawn.unlink()
+        return
+=======
+        print("Booting again to generate natural glowstone", flush=True)
+        with own_world(root, natural_pack(jar)):
+            boot_keeps_natural_glowstone(root)
+>>>>>>> claude/vanishing-items
         print("Booting again to run one real Dust deposition", flush=True)
         with own_world(root, overfull_pack(jar)):
             boot_deposits_dirt_layer(root)

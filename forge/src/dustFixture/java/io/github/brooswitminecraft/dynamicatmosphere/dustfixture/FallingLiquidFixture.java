@@ -59,6 +59,8 @@ final class FallingLiquidFixture {
     private static final List<Shaft> SHAFTS = shafts();
     static final int WAITING = (int) SHAFTS.stream().filter(shaft -> shaft.kind() == Kind.WAITS || shaft.kind() == Kind.FULL_AIR).count(),
         HANGING = (int) SHAFTS.stream().filter(shaft -> shaft.kind() == Kind.HANGS).count();
+    /** The server tick on which {@link #place} ran. */
+    private static int placedAt;
     /** Drops read back from disk since the server started. */
     static int loaded;
 
@@ -105,7 +107,7 @@ final class FallingLiquidFixture {
     static boolean ready(ServerLevel level) {
         for (int i = 0; i < SHAFTS.size(); i++) if (!simulated(level, bottom(i), bottom(i).above(200), MATERIAL)) return false;
         // The chunks beside the room must be loaded too, or no lava may be deposited in it.
-        return simulated(nether(level), ROOM, ROOM.atY(125), FOG)
+        return simulated(nether(level), ROOM, ROOM.atY(140), FOG)
             && nether(level).hasChunksAt(ROOM.getX() - 24, ROOM.getZ() - 24, ROOM.getX() + 24, ROOM.getZ() + 24)
             && level.getChunkSource().getChunkNow(FAR.x + 1, FAR.z) != null;
     }
@@ -115,9 +117,9 @@ final class FallingLiquidFixture {
             && readable(level, inWorld, material);
     }
 
-    /** A cell of a chunk that is not simulated yet reads as -1, a closed one as 0. */
+    /** A cell reads as 0 until its chunk is simulated, so this must be asked of open air: above the ground, or the Nether's roof. */
     private static boolean readable(ServerLevel level, BlockPos pos, String material) {
-        return WeatheringFixture.amountAndCapacity(level, pos, material)[1] >= 0;
+        return WeatheringFixture.amountAndCapacity(level, pos, material)[1] > 0;
     }
 
     static List<String> place(ServerLevel level) {
@@ -149,6 +151,7 @@ final class FallingLiquidFixture {
             boolean open = at.getX() >= 0 && at.getX() < 4 && at.getZ() >= 0 && at.getZ() < 4 && at.getY() >= 0 && at.getY() < ROOM_HEIGHT;
             nether.setBlock(pos, open ? AIR : BEDROCK, QUIET);
         }
+        placedAt = level.getServer().getTickCount();
         // The very first shower of a dimension never has a deposit's turn yet; it starts the count.
         fog(nether, 40);
         rain(nether, 100_000, 1200);
@@ -235,6 +238,9 @@ final class FallingLiquidFixture {
     }
 
     // ---- the rain of Nether Fog
+
+    /** {@link #place} leaves no turn, one comes back a tick, and {@link #nether} needs two. */
+    static boolean hasTurns(ServerLevel level) { return level.getServer().getTickCount() - placedAt >= 2; }
 
     /**
      * The real shower code, with every chance at one. No room for a drop: the fog and the deposit's turn stay.
@@ -348,7 +354,7 @@ final class FallingLiquidFixture {
         } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
     }
 
-    private static Object invoke(String type, String name, Object... arguments) {
+    static Object invoke(String type, String name, Object... arguments) {
         try {
             for (Method method : Class.forName("io.github.brooswitminecraft.dynamicatmosphere." + type).getDeclaredMethods())
                 if (method.getName().equals(name) && method.getParameterCount() == arguments.length) {
