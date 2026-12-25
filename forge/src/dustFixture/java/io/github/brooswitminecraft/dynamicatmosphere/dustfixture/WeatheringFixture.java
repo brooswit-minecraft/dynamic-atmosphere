@@ -196,7 +196,7 @@ final class WeatheringFixture {
             var stack = layer.setValue(LayeredBlock.ANCHOR, anchor);
             for (var kind : List.of(Kind.SETTLE, Kind.NO_MATERIAL, Kind.TOO_THIN)) settle(cells, kind, rule, floor ? 0 : 3,
                 stack.setValue(LayeredBlock.LAYERS, 1), 0, floor ? AIR : WEB, AIR, AIR, floor ? WEB : AIR);
-            settle(cells, Kind.WET, rule, 0, null, 100, floor ? AIR : WEB, AIR, AIR, floor ? WEB : AIR);
+            settle(cells, Kind.WET, rule, floor ? 0 : 3, null, 100, floor ? AIR : WEB, AIR, AIR, floor ? WEB : AIR);
             for (int layers = 1; layers <= 4; layers++) {
                 var now = stack.setValue(LayeredBlock.LAYERS, layers);
                 settle(cells, layers < 4 ? Kind.SETTLE : Kind.FULL_STACK, rule, floor ? 0 : 3,
@@ -306,8 +306,11 @@ final class WeatheringFixture {
         for (var pos : BlockPos.betweenClosed(ORIGIN.offset(-4, -4, -4), ORIGIN.offset(SIDE * STEP, LEVELS * STEP, SIDE * STEP)))
             level.setBlock(pos, BEDROCK, QUIET);
         for (var cell : cells) {
-            // Cobweb around the room, so only what the room itself holds can carry a layer.
+            // Cobweb around the room, so nothing outside the room can carry a layer.
             for (var pos : BlockPos.betweenClosed(cell.origin().offset(-1, -1, -1), cell.origin().offset(4, 4, 4))) level.setBlock(pos, WEB, QUIET);
+            // Except under the bottom or over the top of the room, where that is the place to settle.
+            if (cell.at() == index(1, 0, 1)) level.setBlock(cell.pos().below(), BEDROCK, QUIET);
+            if (cell.at() == index(1, 3, 1)) level.setBlock(cell.pos().above(), BEDROCK, QUIET);
             for (int i = 0; i < 64; i++) level.setBlock(cell.pos(i), cell.before()[i], QUIET);
             int capacity = amountAndCapacity(level, cell.pos(), cell.rule().material())[1], start = cell.start();
             if (capacity != cell.capacity()) throw new IllegalStateException(cell.kind() + " cell holds " + capacity + ", not " + cell.capacity());

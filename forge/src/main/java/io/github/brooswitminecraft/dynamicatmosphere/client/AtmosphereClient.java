@@ -89,6 +89,8 @@ public final class AtmosphereClient {
         public static void registerRenderers(net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterRenderers event) {
             event.registerEntityRenderer(io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereRegistry.FALLING_CONDENSATION.get(),
                 FallingCondensationRenderer::new);
+            event.registerEntityRenderer(io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereRegistry.VANISHING_ITEM.get(),
+                net.minecraft.client.renderer.entity.ItemEntityRenderer::new);
         }
 
         @SubscribeEvent
