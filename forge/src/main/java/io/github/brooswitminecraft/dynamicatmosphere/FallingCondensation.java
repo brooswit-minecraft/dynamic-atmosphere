@@ -1,5 +1,6 @@
 package io.github.brooswitminecraft.dynamicatmosphere;
 
+import com.mojang.authlib.GameProfile;
 import java.util.Map;
 import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
@@ -13,20 +14,25 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MoverType;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Condensed liquid on its way down: water from Vapor, lava from Nether Fog. It carries an exact
- * amount, falls like a falling block, and becomes liquid blocks only where it lands. Nothing else
- * uses it. What cannot be placed in the end goes back into the air it came from,
- * and what the air has no room for yet stays with the drop: it never drops anything it was paid.
+ * amount, falls like a falling block, and becomes liquid blocks only where it lands. What cannot be
+ * placed in the end goes back into the air it came from, and what the air has no room for yet stays
+ * with the drop: it never drops anything it was paid. A filled bucket throws the same drop, see
+ * {@link BucketThrow}: that one starts with a speed and has an owner.
  */
 public final class FallingCondensation extends Entity {
     private static final EntityDataAccessor<BlockState> LIQUID =
@@ -34,9 +40,9 @@ public final class FallingCondensation extends Entity {
     /** Falling block motion. */
     private static final double GRAVITY = 0.04, DRAG = 0.98;
     private static final int RETRY_TICKS = 20;
-    /** Drops now in each loaded level; server thread only. */
+    /** Drops now in each loaded level, formed ones first and thrown ones second; server thread only. */
     private static final Map<ServerLevel, int[]> LIVE = new WeakHashMap<>();
-    private static long formed, merged, landed, returned;
+    private static long formed, merged, thrown, landed, returned;
 
     private LiquidLoad load = LiquidLoad.EMPTY;
     private String material = "";
@@ -45,6 +51,8 @@ public final class FallingCondensation extends Entity {
     private int age;
     private int resting;
     private boolean counted;
+    /** Who threw it; null for a dispenser and for condensed liquid. */
+    private @Nullable GameProfile owner;
 
     public FallingCondensation(EntityType<? extends FallingCondensation> type, Level level) {
         super(type, level);
@@ -71,21 +79,30 @@ public final class FallingCondensation extends Entity {
         return launch(level, new Vec3(pos.getX() + 0.5, pos.getY() + 0.375, pos.getZ() + 0.5), Vec3.ZERO, liquid, load, material, rule);
     }
 
-    /**
-     * One drop of its own from {@code at}, moving at {@code velocity} blocks per tick. False, with
-     * nothing changed, for an empty load or when the dimension already holds its full number of drops.
-     */
     static boolean launch(ServerLevel level, Vec3 at, Vec3 velocity, LiquidBlock liquid, LiquidLoad load, String material, String rule) {
-        if (load.units() == 0 || live(level) >= DynamicAtmosphereServerConfig.snapshot().fallingLiquid().maxPerDimension()) return false;
+        return launch(level, at, velocity, liquid, load, material, rule, null);
+    }
+
+    /**
+     * One drop of its own from {@code at}, moving at {@code velocity} blocks per tick. Thrown drops
+     * have {@code BucketThrow.RULE} and maybe an {@code owner}, and are limited apart from condensed ones.
+     * False, with nothing changed, for an empty load, when the dimension already holds its full number
+     * of drops, when a thrown one has no free space, or when something refused the new entity.
+     */
+    static boolean launch(ServerLevel level, Vec3 at, Vec3 velocity, LiquidBlock liquid, LiquidLoad load, String material, String rule, @Nullable GameProfile owner) {
+        var config = DynamicAtmosphereServerConfig.snapshot();
         var drop = new FallingCondensation(DynamicAtmosphereRegistry.FALLING_CONDENSATION.get(), level);
         drop.entityData.set(LIQUID, liquid.defaultBlockState());
         drop.load = load;
         drop.material = material;
         drop.rule = rule;
+        drop.owner = owner;
         drop.setPos(at);
         drop.setDeltaMovement(velocity);
-        if (!level.addFreshEntity(drop)) return false;
-        formed++;
+        if (load.units() == 0 || (drop.isThrown() ? liveThrown(level) >= config.bucketThrow().maxPerDimension() || !level.noCollision(drop)
+            : live(level) >= config.fallingLiquid().maxPerDimension()) || !level.addFreshEntity(drop)) return false;
+        if (drop.isThrown()) thrown++;
+        else formed++;
         return true;
     }
 
@@ -94,19 +111,26 @@ public final class FallingCondensation extends Entity {
         return count == null ? 0 : count[0];
     }
 
+    static int liveThrown(ServerLevel level) {
+        var count = LIVE.get(level);
+        return count == null ? 0 : count[1];
+    }
+
     static String status() {
-        return "fallingLiquid=" + LIVE.values().stream().mapToInt(count -> count[0]).sum() + ", dropsFormed=" + formed
-            + ", dropsMerged=" + merged + ", dropsLanded=" + landed + ", dropsReturned=" + returned;
+        return "fallingLiquid=" + LIVE.values().stream().mapToInt(count -> count[0] + count[1]).sum() + ", dropsFormed=" + formed
+            + ", dropsMerged=" + merged + ", dropsThrown=" + thrown + ", dropsLanded=" + landed + ", dropsReturned=" + returned;
     }
 
     static void resetCounters() {
-        formed = merged = landed = returned = 0;
+        formed = merged = thrown = landed = returned = 0;
     }
 
     LiquidLoad load() { return load; }
 
     /** The liquid block drawn and placed. */
     public BlockState liquidState() { return entityData.get(LIQUID); }
+
+    private boolean isThrown() { return rule.equals(BucketThrow.RULE); }
 
     private LiquidBlock liquid() {
         return liquidState().getBlock() instanceof LiquidBlock liquid ? liquid : (LiquidBlock) Blocks.WATER;
@@ -123,8 +147,10 @@ public final class FallingCondensation extends Entity {
             return;
         }
         count(level, true);
+        // A throw waits at the edge of the ticking chunks and never loads one.
+        if (isThrown() && !level.isPositionEntityTicking(BlockPos.containing(position().add(getDeltaMovement())))) return;
         age++;
-        double from = getY();
+        Vec3 start = position();
         fall();
         if (getY() < level.getMinBuildHeight()) {
             setPos(getX(), level.getMinBuildHeight(), getZ());
@@ -133,7 +159,7 @@ public final class FallingCondensation extends Entity {
         }
         // Never load a chunk to look around in it: wait here until it is back.
         if (!level.hasChunkAt(blockPosition())) return;
-        BlockPos rest = passedFluid(level, from);
+        BlockPos rest = isThrown() ? hitFluid(level, start) : passedFluid(level, start.y);
         if (rest == null && !onGround()) {
             resting = 0;
             // Something holds it up without a floor, or it was sent up: never fall for ever.
@@ -151,7 +177,7 @@ public final class FallingCondensation extends Entity {
     private void fall() {
         setDeltaMovement(getDeltaMovement().add(0, -GRAVITY, 0));
         move(MoverType.SELF, getDeltaMovement());
-        setDeltaMovement(getDeltaMovement().multiply(DRAG, onGround() ? 0 : DRAG, DRAG));
+        setDeltaMovement(onGround() ? Vec3.ZERO : getDeltaMovement().scale(DRAG));
     }
 
     /** The highest block holding fluid that this tick's fall reached; a fast drop must not dive past it. */
@@ -169,6 +195,22 @@ public final class FallingCondensation extends Entity {
         return null;
     }
 
+    /** The first block of fluid on the way from {@code start}, from any side. The drop stops at its surface. */
+    private @Nullable BlockPos hitFluid(ServerLevel level, Vec3 start) {
+        var pos = BlockPos.containing(start);
+        double top = pos.getY() + level.getFluidState(pos).getHeight(level, pos);
+        // Already in it, or liquid came in above it meanwhile: up one block a tick, to a surface it can fill.
+        if (!level.getFluidState(pos).isEmpty() && start.y <= top) setPos(start.x, top, start.z);
+        else {
+            var hit = level.clip(new ClipContext(start, position(), ClipContext.Block.COLLIDER, ClipContext.Fluid.ANY, this));
+            pos = hit.getBlockPos();
+            if (hit.getType() == HitResult.Type.MISS || level.getFluidState(pos).isEmpty()) return null;
+            setPos(hit.getLocation());
+        }
+        setDeltaMovement(Vec3.ZERO);
+        return pos.immutable();
+    }
+
     private void land(ServerLevel level, BlockPos rest) {
         var liquid = liquid();
         if (liquid == Blocks.WATER && level.dimensionType().ultraWarm() || !LiquidPlacement.ready(level, rest)) return;
@@ -180,6 +222,13 @@ public final class FallingCondensation extends Entity {
                 return;
             }
             settle(LiquidPlacement.fill(level, rest, liquid, load.units(), false));
+            return;
+        }
+        if (isThrown()) {
+            int placed = LiquidPlacement.place(level, rest, liquid, load.units(), false,
+                (pos, after) -> BucketThrow.mayPlace(level, pos, after, owner));
+            if (placed > 0) level.gameEvent(this, GameEvent.FLUID_PLACE, rest);
+            settle(placed);
             return;
         }
         settle(LiquidPlacement.place(level, rest, liquid, load.units(), !rule.equals(NetherLavaRain.SOURCE_RULE)));
@@ -199,17 +248,25 @@ public final class FallingCondensation extends Entity {
      * its chunk and tries again. Once any of it went back the liquid is gone, so it can't be placed as well.
      */
     private void giveBack(ServerLevel level) {
-        int back = 0;
+        // Thrown water is worth its own units of Vapor. Lava's fog has fractions, which the dimension carries on.
+        boolean unpriced = isThrown() && load.units() > 0;
+        var share = unpriced && liquid() == Blocks.LAVA ? FogShare.of(level) : null;
+        long parts = share == null ? 0 : BucketThrow.fogParts(load.units());
+        int owed = share != null ? share.whole(parts) : unpriced ? load.units() : load.paid(), back = 0;
         var pos = blockPosition().atY(Math.min(level.getMaxBuildHeight() - 1, Math.max(level.getMinBuildHeight(), getBlockY())));
-        for (int up = 0; up <= 8 && back < load.paid(); up += 4)
-            back += DynamicAtmosphereMod.returnMaterial(level, pos.above(up), material, load.paid() - back);
-        if (back < load.paid()) {
-            load = load.owing(back);
+        for (int up = 0; up <= 8 && back < owed; up += 4)
+            back += DynamicAtmosphereMod.returnMaterial(level, pos.above(up), material, owed - back);
+        if (back == 0 && owed > 0) {
+            resting = 1;
+            return;
+        }
+        if (share != null) share.settle(parts);
+        load = new LiquidLoad(0, owed).owing(back);
+        if (!load.isEmpty()) {
             resting = 1;
             return;
         }
         returned++;
-        load = LiquidLoad.EMPTY;
         discard();
     }
 
@@ -228,7 +285,7 @@ public final class FallingCondensation extends Entity {
     private void count(ServerLevel level, boolean here) {
         if (counted == here) return;
         counted = here;
-        LIVE.computeIfAbsent(level, key -> new int[1])[0] += here ? 1 : -1;
+        LIVE.computeIfAbsent(level, key -> new int[2])[isThrown() ? 1 : 0] += here ? 1 : -1;
     }
 
     @Override
@@ -246,6 +303,7 @@ public final class FallingCondensation extends Entity {
         material = tag.getString("Material");
         rule = tag.getString("Rule");
         age = Math.max(0, tag.getInt("Age"));
+        owner = tag.hasUUID("Owner") ? new GameProfile(tag.getUUID("Owner"), tag.getString("OwnerName")) : null;
     }
 
     @Override
@@ -256,6 +314,10 @@ public final class FallingCondensation extends Entity {
         tag.putString("Material", material);
         tag.putString("Rule", rule);
         tag.putInt("Age", age);
+        if (owner != null) {
+            tag.putUUID("Owner", owner.getId());
+            tag.putString("OwnerName", owner.getName());
+        }
     }
 
     /** Small, but seen as far as a falling block. */
