@@ -11,7 +11,7 @@ Files belong in `data/<namespace>/atmosphere/atmosphere_to_block/`. Override by 
 * `copy_properties: true` carries shared block properties to a replacement, including facing, stair shape, slab type and waterlogging when supported by both blocks.
 * `also_convert` lists further `replace` and `block` pairs for the same rule. They share its one check, chance and cost, so a success still changes one position. An unknown block fails the pack, unless its pair says `"required": false`, as in tags; such a pair is skipped while either block is missing. It cannot be combined with `increment_property` or `fluid_units`.
 * `moisture` accepts `wet`, `dry` or the default `any`. A block is wet when it touches water, waterlogged neighbors included, or when it touches air and the vapor in its own cell is at least `wet_vapor_fullness` (default 0.5). Dry is exactly the opposite, so a wet rule and a dry rule with the same threshold never compete for one block. Vapor is only measured, not spent.
-* `settle_layers` puts down one Layered Blocks layer per success instead of a whole block. `replace` must be air and `block` must be a layered block. A new layer needs a sturdy face below it, or above it when there is none below, and an existing stack of the same block takes one more until it holds `settle_layers` layers (1 to 16). Fluids and other blocks are never replaced.
+* `settle_layers` puts down one layer per success, through Layered Blocks, instead of a whole block. `replace` must be air and `block` must be a layered block of any mod. A new layer needs a sturdy face below it, or above it when there is none below, and an existing stack of the same block takes one more until it holds `settle_layers` layers (1 to 16). Fluids and other blocks are never replaced.
 * `required: false` skips the whole rule while its `block` or `replace` is missing. Otherwise an unknown block fails the pack.
 * `increment_property` advances one integer property on the same block by one step, retaining all other state. A full snow layer or mature crop cannot consume material for another increment.
 * `fluid_units` rules never leave liquid in midair: what does not top up liquid in the cell falls as one drop and is placed, level for level, where it lands (see [Falling drops](../README.md#falling-drops)). A drop spends the rule's cost once; whatever it cannot place goes back into the air.
@@ -57,6 +57,8 @@ A cold avalanche cloud can build up a snow layer that is already on the ground. 
 | dust | grass_block, dirt, coarse_dirt and their layers → mud | 0.5 | 5% | 41 | 1200 | moisture=wet, copy_properties=true |
 | dust | stone, sandstone, red_sandstone, with their slabs and stairs, and stone layers → smooth | 0.72 | 5% | 41 | 1200 | exposed_to=air, copy_properties=true |
 | dust | air → layered dirt, up to 4 layers | 0.6 | 5% | 32 | 1200 | moisture=dry, settle_layers=4 |
+| glowstone_gas | air → layered glowstone, up to a full block | 0.6 | 5% | 64 | 1200 | settle_layers=16 |
+| slime_block_gas | air → layered slime, up to 4 layers | 0.6 | 5% | 20 | 1200 | settle_layers=4 |
 | red_ochre | sand → red_sand | 0.45 | 4.5% | 48 | 220 | exposed_to=air |
 | red_ochre | terracotta → orange_terracotta | 0.62 | 2% | 64 | 300 | exposed_to=air |
 | gypsum_dust | terracotta → white_terracotta | 0.6 | 2.5% | 64 | 300 | exposed_to=air |
@@ -118,6 +120,10 @@ Four rules share the Dust in a cell, and each makes one change about every 20 mi
 Like the vapor and smoke rules these reach player builds and spend material only on success. Override a file with `{"enabled":false}` to turn it off.
 
 The older overfull deposit, set by `dust.gravelChance`, still works beside them and is not a datapack rule. It acts only on a cell holding more Dust than it has room for, ignores moisture, can build a stack up to a full block, and costs a quarter of the cell's current Dust. It needs the same firm, dry side as `dust_settles.json`.
+
+### Glowstone and Slime settling
+
+`glow_settles.json` and `slime_settles.json` turn thick Glowstone Gas and Slime Block Gas back into thin layers on floors, ledges and roofs, on the same firm sides as Dust. They are the other half of [glowstone and slime giving off gas](block-sources.md#glowstone-and-slime): one layer costs exactly the gas that one layer gives, 64 or 20 units, so going back and forth never makes more of either. Glow Gas and Slime from shroomlights, slimes and other natural sources never settle. Glowstone can build up to a whole block again; slime stays a thin coat of at most four layers.
 
 ## Vapor condensation
 

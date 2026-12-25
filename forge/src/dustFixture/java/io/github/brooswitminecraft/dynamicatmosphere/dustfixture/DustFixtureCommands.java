@@ -16,7 +16,8 @@ import net.minecraft.server.level.ServerLevel;
  * public loaded-only producer boundary every Dust source uses. It keeps no state of its own; the
  * simulation then processes the cell exactly as it would after any other emission.
  *
- * <p>{@code drops} runs the steps of {@link FallingLiquidFixture}. {@code weathering} places, checks and clears the cells of {@link WeatheringFixture}.
+ * <p>{@code weathering} places and checks the cells of {@link WeatheringFixture}, {@code layers} those of
+ * {@link LayerExchangeFixture}, and {@code drops} runs the steps of {@link FallingLiquidFixture}.
  * {@code bucket} makes and checks the throws of {@link BucketFixture}.
  */
 public final class DustFixtureCommands {
@@ -40,12 +41,27 @@ public final class DustFixtureCommands {
             .then(Commands.literal("weathering")
                 .then(Commands.literal("place").executes(context -> weathering(context.getSource(), "place")))
                 .then(Commands.literal("check").executes(context -> weathering(context.getSource(), "check"))))
+            .then(Commands.literal("layers")
+                .then(Commands.literal("place").executes(context -> layers(context.getSource(), true)))
+                .then(Commands.literal("check").executes(context -> layers(context.getSource(), false))))
+            .then(Commands.literal("glowstone").executes(context -> glowstone(context.getSource())))
             .then(Commands.literal("bucket")
                 .then(Commands.literal("place").executes(context -> bucket(context.getSource(), "place")))
                 .then(Commands.literal("check").executes(context -> bucket(context.getSource(), "check")))
                 .then(Commands.literal("launch").executes(context -> bucket(context.getSource(), "launch")))
                 .then(Commands.literal("finish").executes(context -> bucket(context.getSource(), "finish"))))
             .then(drops()));
+    }
+
+    private static int glowstone(CommandSourceStack source) {
+        try {
+            String line = NaturalGlowstoneFixture.check(source.getServer().getLevel(net.minecraft.world.level.Level.NETHER));
+            source.sendSuccess(() -> Component.literal("Natural glowstone: " + line), false);
+            return 1;
+        } catch (RuntimeException e) {
+            source.sendFailure(Component.literal("Natural glowstone failed: " + e));
+            return 0;
+        }
     }
 
     /** Each step of {@link FallingLiquidFixture}, in the order the boot check runs them. */
@@ -111,6 +127,28 @@ public final class DustFixtureCommands {
             return 1;
         } catch (java.io.IOException | RuntimeException e) {
             source.sendFailure(Component.literal("Weathering " + action + " failed: " + e));
+            return 0;
+        }
+    }
+
+    private static int layers(CommandSourceStack source, boolean place) {
+        ServerLevel level = source.getLevel();
+        try {
+            var cells = LayerExchangeFixture.cells(level);
+            if (!LayerExchangeFixture.ready(level, cells)) {
+                source.sendFailure(Component.literal("Layer cells are not ready"));
+                return 0;
+            }
+            if (place) LayerExchangeFixture.place(level, cells);
+            var problems = place ? java.util.List.<String>of() : LayerExchangeFixture.check(level, cells);
+            problems.stream().limit(20).forEach(problem ->
+                source.sendSuccess(() -> Component.literal("Layer problem: " + problem), false));
+            source.sendSuccess(() -> Component.literal(place ? "Layer cells placed: " + cells.size()
+                : "Layer check: right=" + (cells.size() - problems.size()) + " after " + RefusingLayer.refusals
+                    + " attempts, problems=" + problems.size()), false);
+            return 1;
+        } catch (java.io.IOException | RuntimeException e) {
+            source.sendFailure(Component.literal("Layer cells failed: " + e));
             return 0;
         }
     }

@@ -9,7 +9,7 @@ The accounts, environment and switch are described in [publishing-setup.md](publ
 ## Layered Blocks comes first
 
 Dynamic Atmosphere requires it, so nothing can be sent until Layered Blocks has its own approved CurseForge
-project with a file of version 0.7.0 or newer.
+project with a file of version 0.12.0 or newer.
 
 The other required mod, Flowing Fluids 1.0.6 or newer, is [flowing-fluids][ff], ID 1108809, by Traben. The ID was
 checked against its live page on December 23, 2026.

@@ -69,6 +69,38 @@ class BootLayeredBlocksTest(unittest.TestCase):
         self.assertEqual(boot.WEATHERING_CONVERTED, states(old) + states(dry) + states(mud) + 2 + len(mud))
         self.assertEqual(boot.WEATHERING_UNCHANGED, len(old) * 5 + len(dry + mud) * 4 + 2 + 11 + 1 + 18)
 
+    def test_the_layers_pack_only_quickens_the_shipped_layer_rules(self):
+        files, shipped = self.packed(boot.layers_pack)
+        quick = {Path(name).stem: name for name, content in files.items() if content != {"enabled": False}}
+        self.assertEqual(set(quick), set(boot.LAYER_RULES))
+        for name in quick.values():
+            original = json.loads((shipped / name).read_text())
+            self.assertEqual(files[name], {**original, "chance_per_check": 1, "check_interval_ticks": 40})
+        self.assertTrue(set(boot.GLOW_RULES).isdisjoint(Path(name).stem for name in files))
+        self.assertIn("data/dynamicatmosphere/atmosphere/living_entity_to_atmosphere/slime_slime.json", files)
+
+    def test_the_natural_pack_keeps_every_source_of_either_glowing_gas(self):
+        files, shipped = self.packed(boot.natural_pack)
+        quick = [name for name, content in files.items() if content != {"enabled": False}]
+        self.assertEqual([Path(name).stem for name in quick], ["glowstone_emits_layers"])
+        for path in shipped.glob("data/*/atmosphere/*/*.json"):
+            if path.parent.name.endswith("_to_atmosphere") and "glowstone" in path.read_text():
+                self.assertIs(json.loads(path.read_text()).get("takes_layer"), True, path.name)
+        off = {Path(name).stem for name in files} - {Path(name).stem for name in quick}
+        self.assertTrue(off.isdisjoint({"shroomlights", "nether_glow_growth", "lightning_strike_glow_gas", "glow_settles"}))
+        self.assertLessEqual({*boot.GLOW_RULES, "nether_gases"} & {path.stem for path in shipped.glob("data/*/atmosphere/*/*.json")}, off)
+
+    def test_natural_glowstone_must_add_up_exactly(self):
+        made = boot.NATURAL_LEAST
+        good = (256, 0, made, 640, made, 28, 0)
+        boot.require_natural(good, made)
+        for state in ((255, *good[1:]), (256, 1, *good[2:]), (256, 0, made, 0, *good[4:]), (*good[:4], made + 37, 28, 0), (*good[:4], made - 1, 28, 0),
+                      (*good[:5], 0, 0), (*good[:6], 1)):
+            with self.subTest(state=state), self.assertRaises(RuntimeError):
+                boot.require_natural(state, made)
+        with self.assertRaises(RuntimeError):
+            boot.require_natural((256, 0, made - 1, 640, made - 1, 28, 0), made - 1)
+
     def test_the_overfull_pack_switches_off_only_sources_and_dust_rules(self):
         files, shipped = self.packed(boot.overfull_pack)
         self.assertTrue(all(content == {"enabled": False} for content in files.values()))

@@ -1,6 +1,7 @@
 package io.github.brooswitminecraft.dynamicatmosphere;
 
 import io.github.brooswitminecraft.layeredslopes.LayeredBlock;
+import io.github.brooswitminecraft.layeredslopes.LayeredCells;
 import io.github.brooswitminecraft.layeredslopes.LayeredSlopesMod;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
@@ -9,7 +10,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.state.BlockState;
 
 /** Bounded Dust transformations, called only for a Dust cell already selected by the simulation. */
 public final class DustTransformations {
@@ -88,7 +88,7 @@ public final class DustTransformations {
      * neither lays or grows a layer that its neighbours cannot hold.
      */
     private static boolean depositDirtLayer(ServerLevel level, BlockPos origin, BooleanSupplier debit) {
-        Block dirtLayer = LayeredSlopesMod.LAYERED_DIRT.get();
+        LayeredBlock dirtLayer = LayeredSlopesMod.LAYERED_DIRT.get();
         int size = AtmosphereMaterial.DUST.cellSize();
         Optional<DirtLayerDeposition.Choice> choice = DirtLayerDeposition.firstEligible(size * size * size,
             index -> {
@@ -97,15 +97,10 @@ public final class DustTransformations {
             });
         if (choice.isEmpty()) return false;
         BlockPos target = positionAt(origin, choice.orElseThrow().index(), size);
-        DirtLayerDeposition.Placement placement = choice.orElseThrow().placement();
-        BlockState previous = level.getBlockState(target);
-        BlockState base = placement.stacked() ? previous : dirtLayer.defaultBlockState();
-        BlockState next = base.setValue(LayeredBlock.ANCHOR, placement.anchor())
-            .setValue(LayeredBlock.LAYERS, placement.layers());
         return DirtLayerDeposition.commit(
-            () -> level.setBlock(target, next, Block.UPDATE_ALL),
+            () -> LayeredCells.addLayer(level, target, dirtLayer, choice.orElseThrow().placement().anchor()),
             debit,
-            () -> level.setBlock(target, previous, Block.UPDATE_ALL));
+            () -> LayeredCells.takeLayer(level, target, dirtLayer));
     }
 
     /** Index order matches {@link #find}: x fastest, then z, then y. */

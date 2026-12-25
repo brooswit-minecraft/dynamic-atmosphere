@@ -21,8 +21,13 @@ class AtmospherePackTest {
         try (var manager = new net.minecraft.server.packs.resources.MultiPackResourceManager(
                 net.minecraft.server.packs.PackType.SERVER_DATA, List.of(pack))) {
             var snapshot = new AtmospherePack(null).prepare(manager,net.minecraft.util.profiling.InactiveProfiler.INSTANCE);
-            assertEquals(66, snapshot.materials().size());
-            assertEquals(130, snapshot.worldgen().size());
+            assertEquals(68, snapshot.materials().size());
+            assertEquals(129, snapshot.worldgen().size());
+            // What may settle as glowstone or slime comes from their own layers alone.
+            assertEquals(List.of("dynamicatmosphere:glowstone_gas", "dynamicatmosphere:slime_block_gas"), snapshot.materials().values().stream()
+                .filter(AtmospherePack.Material::paidOnly).map(AtmospherePack.Material::id).toList());
+            assertTrue(snapshot.worldgen().stream().noneMatch(r -> r.blocks().contains(
+                net.minecraft.resources.ResourceLocation.withDefaultNamespace("glowstone"))));
             var caveWater = net.minecraft.resources.ResourceLocation.withDefaultNamespace("water");
             var caveVapor = snapshot.worldgen().stream().filter(r -> r.material().equals("dynamicatmosphere:vapor")
                 && r.placement() == AtmospherePack.SeedPlacement.CAVE_INTERIOR).toList();
@@ -76,9 +81,9 @@ class AtmospherePackTest {
             var depositionRules = snapshot.rules().stream()
                 .filter(r -> r.family() == AtmospherePack.Family.ATMOSPHERE_TO_BLOCK)
                 .collect(java.util.stream.Collectors.toMap(r -> r.id().getPath(), AtmospherePack.Rule::deposition));
-            // dust_settles needs Layered Blocks, which is absent here, so its required:false skips it.
+            // Settling needs Layered Blocks, which is absent here, so required:false skips those rules.
             assertEquals(68, depositionRules.size());
-            assertFalse(depositionRules.containsKey("dust_settles"));
+            for (var settles : List.of("dust_settles","glow_settles","slime_settles")) assertFalse(depositionRules.containsKey(settles));
             var snow = net.minecraft.world.level.block.Blocks.SNOW.defaultBlockState();
             var layers = net.minecraft.world.level.block.SnowLayerBlock.LAYERS;
             var accumulation = depositionRules.get("avalanche_accumulation");
@@ -122,7 +127,7 @@ class AtmospherePackTest {
             assertEquals(LivingSource.Medium.ANY, living.get("creeper_exhaust").medium());
             var effects = snapshot.rules().stream().filter(r -> r.family() == AtmospherePack.Family.ATMOSPHERE_TO_EFFECT_ENTITY)
                 .collect(java.util.stream.Collectors.toMap(r -> r.id().getPath(), AtmospherePack.Rule::exposure));
-            assertEquals(46, effects.size());
+            assertEquals(49, effects.size());
             var reef = effects.get("reef_breath");
             assertTrue(reef.accepts(net.minecraft.world.entity.EntityType.PLAYER));
             assertFalse(reef.accepts(net.minecraft.world.entity.EntityType.COD));
@@ -234,6 +239,47 @@ class AtmospherePackTest {
             assertNotNull(zombie);
             assertEquals(0,zombie.rate(id -> 0.5));
             assertEquals(1,zombie.rate(id -> 0.51));
+        }
+    }
+
+    @Test void onlyALayerCanPayForAPaidOnlyMaterial(@org.junit.jupiter.api.io.TempDir java.nio.file.Path root) throws Exception {
+        if (net.neoforged.fml.loading.LoadingModList.get() == null)
+            net.neoforged.fml.loading.LoadingModList.of(List.of(),List.of(),List.of(),List.of(),Map.of());
+        net.minecraft.SharedConstants.tryDetectVersion();
+        net.minecraft.server.Bootstrap.bootStrap();
+        var folder = java.nio.file.Files.createDirectories(root.resolve("data/test/atmosphere"));
+        java.nio.file.Files.createDirectories(folder.resolve("materials"));
+        String lamp = "\"block\":\"minecraft:glowstone\"", ongoing = "{\"on\":\"ongoing\",\"placement\":\"at_block\",\"amount\":64," + lamp;
+        var sources = new LinkedHashMap<String, String>();
+        sources.put("block_to_atmosphere/ongoing", ongoing);
+        sources.put("block_to_atmosphere/removed", "{\"on\":\"removed\"," + lamp);
+        sources.put("worldgen_block_to_atmosphere/seed", "{" + lamp);
+        sources.put("living_entity_to_atmosphere/moving", "{\"entity\":\"minecraft:slime\"");
+        sources.put("entity_death_to_atmosphere/death", "{\"entity\":\"minecraft:slime\"");
+        sources.put("world_event_to_atmosphere/explosion", "{\"on\":\"explosion\"");
+        for (boolean paidOnly : new boolean[] {false, true}) {
+            java.nio.file.Files.writeString(folder.resolve("materials/gas.json"), "{\"color\":\"#FFFFFF\",\"paid_only\":" + paidOnly + "}");
+            assertDoesNotThrow(() -> load(root, folder, "block_to_atmosphere/paid", ongoing + ",\"takes_layer\":true"));
+            for (var source : sources.entrySet()) {
+                if (!paidOnly) assertDoesNotThrow(() -> load(root, folder, source.getKey(), source.getValue()), source.getKey());
+                else assertTrue(assertThrows(IllegalArgumentException.class, () -> load(root, folder, source.getKey(), source.getValue()),
+                    source.getKey()).getMessage().contains("paid_only"), source.getKey());
+            }
+        }
+    }
+
+    /** Loads a pack of one material and this one source of it. */
+    private static AtmospherePack.Snapshot load(java.nio.file.Path root, java.nio.file.Path folder, String name, String fields) throws Exception {
+        var file = folder.resolve(name + ".json");
+        java.nio.file.Files.createDirectories(file.getParent());
+        java.nio.file.Files.writeString(file, fields + ",\"material\":\"test:gas\"}");
+        var pack = new net.minecraft.server.packs.PathPackResources(new net.minecraft.server.packs.PackLocationInfo("test",
+            net.minecraft.network.chat.Component.literal("Test"), net.minecraft.server.packs.repository.PackSource.DEFAULT, Optional.empty()), root);
+        try (var manager = new net.minecraft.server.packs.resources.MultiPackResourceManager(
+                net.minecraft.server.packs.PackType.SERVER_DATA, List.of(pack))) {
+            return new AtmospherePack(null).prepare(manager, net.minecraft.util.profiling.InactiveProfiler.INSTANCE);
+        } finally {
+            java.nio.file.Files.delete(file);
         }
     }
 

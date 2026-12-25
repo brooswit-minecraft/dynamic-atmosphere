@@ -176,7 +176,7 @@ class AtmosphereGridTickDeterminismTest {
             runtime.gameplayIntervalTicks(), runtime.maxSyncOperationsPerPlayerPerTick(), runtime.maxSpreadSourcesPerMaterialPerTick());
         return new DynamicAtmosphereServerConfig.Snapshot(overriddenRuntime, base.vapor(), base.verticalMovement(),
             base.smoke(), base.dust(), base.voidGas(), base.exhaust(), base.slime(), base.obsidianPowder(),
-            base.glowGas(), base.netherFog(), base.fallingLiquid(), base.bucketThrow(), base.endSand(), base.plantGrowth(), base.integrations(),
+            base.netherFog(), base.fallingLiquid(), base.bucketThrow(), base.endSand(), base.plantGrowth(), base.integrations(),
             base.heavyGas(), base.magma(), base.lightning(), base.ghastSpawn(), base.zombieFog(),
             base.slimePrecipitation(), base.netherGas(), base.dimensions(), base.portalTransferSink());
     }

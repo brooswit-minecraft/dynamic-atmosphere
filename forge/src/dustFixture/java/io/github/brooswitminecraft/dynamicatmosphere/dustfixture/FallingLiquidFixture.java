@@ -355,7 +355,7 @@ final class FallingLiquidFixture {
         } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
     }
 
-    private static Object invoke(String type, String name, Object... arguments) {
+    static Object invoke(String type, String name, Object... arguments) {
         try {
             for (Method method : Class.forName("io.github.brooswitminecraft.dynamicatmosphere." + type).getDeclaredMethods())
                 if (method.getName().equals(name) && method.getParameterCount() == arguments.length) {

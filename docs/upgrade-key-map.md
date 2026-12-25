@@ -170,6 +170,15 @@ per-world override.
 `voidGasOpticalDensity` (`4`), `dustOpticalDensity` (`1`), `exhaustOpticalDensity`
 (`1`), and `slimeOpticalDensity` (`4`) are unchanged by this ticket.
 
+### Glow Gas and Slime layers
+
+| Old key | What happened | Instead | File/section |
+| --- | --- | --- | --- |
+| `glowstoneEmission` | removed | datapack rule `block_to_atmosphere/glowstone_emits_layers` (units per layer) | server, `[glowGas]` |
+| `snowMinConcentration`, `snowMaxBiomeTemperature`, `snowChance`, `snowMaterialCost` | removed | datapack rule `atmosphere_to_block/slime_settles` | server, `[slimePrecipitation]` |
+
+No migration: a changed value of a removed key is not carried over.
+
 ### Explicitly unchanged, called out per the ticket's own request
 
 - `integrations.createFanIntervalTicks` (server, default `100`): unchanged by

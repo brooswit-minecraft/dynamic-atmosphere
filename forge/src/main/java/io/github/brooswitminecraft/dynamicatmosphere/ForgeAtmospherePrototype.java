@@ -21,7 +21,6 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
@@ -209,8 +208,6 @@ final class ForgeAtmospherePrototype {
      * schedule drops a stale candidate (see {@link #clearScanCursors}).
      */
     private final Map<ChunkKey, PortalChunkScanner.Progress> portalScanProgress = new HashMap<>();
-    /** MINECRAFT-435: same resumable-across-ticks shape as {@link #portalScanProgress}, for glowstone. */
-    private final Map<ChunkKey, Integer> glowstoneScanCursor = new HashMap<>();
     private final NetherLavaRain.Budget<ResourceKey<Level>> lavaRainBudget = new NetherLavaRain.Budget<>();
     /** MINECRAFT-435: same resumable-across-ticks shape as {@link #portalScanProgress}, for fire/smoke. */
 
@@ -479,6 +476,31 @@ final class ForgeAtmospherePrototype {
         return false;
     }
 
+    /**
+     * One layer of the block at {@code pos} for exactly {@code amount} units: both happen, or neither. Not at the
+     * edge of loaded land, where telling the neighbours of the change would load the next chunk.
+     */
+    boolean emitLayer(ServerLevel level, BlockPos pos, BlockState state, BlockPos destination, String material, int amount) {
+        if (!level.hasChunksAt(pos.offset(-1,-1,-1),pos.offset(1,1,1))) return false;
+        if (!hasExactHeadroom(packCell(level,destination,material).amount(),amount) || !LayerExchange.canTake(level,pos,state)) return false;
+        // The gas first, as in evaporate: neighbours that react to the layer already find it paid out.
+        if (!emitPack(level,destination,material,amount)) return false;
+        if (LayerExchange.take(level,pos,state)) return true;
+        takeBack(level,destination,material,amount);
+        return false;
+    }
+
+    private void takeBack(ServerLevel level, BlockPos pos, String material, int amount) {
+        var key = switch (material) {
+            case "dynamicatmosphere:vapor" -> cellKey(level,pos);
+            case "dynamicatmosphere:smoke" -> smokeCellKey(level,pos);
+            default -> materialCellKey(level,AtmosphereMaterial.fromId(material),pos);
+        };
+        var target = packGrid(material);
+        var current = target.get(key);
+        if (current != null) target.set(key,Math.max(0,current.amount()-amount),serverTicks,packCapacity(level,key,material,target));
+    }
+
     private AtmosphereGrid<ResourceKey<Level>> packGrid(String id) {
         return switch (id) {
             case "dynamicatmosphere:vapor" -> grid;
@@ -546,7 +568,6 @@ final class ForgeAtmospherePrototype {
         });
 
         registerMaterialProducer(AtmosphereMaterial.NETHER_GAS, this::sampleNetherGasPortalTransfer);
-        registerMaterialProducer(AtmosphereMaterial.GLOW_GAS, this::sampleGlowGasChunk);
         registerMaterialProducer(AtmosphereMaterial.NETHER_FOG, (level, chunk) -> {
             sampleNetherFogChunk(level, chunk);
             return true;
@@ -910,7 +931,6 @@ final class ForgeAtmospherePrototype {
         packRules.clearGeneration(false);
         portalScanCache.clear();
         portalScanProgress.clear();
-        glowstoneScanCursor.clear();
         lavaRainBudget.clear();
 
         obsidianPortalEmissionQueue.clear();
@@ -1185,7 +1205,6 @@ final class ForgeAtmospherePrototype {
      * becomes a candidate again, silently skipping sections that were never actually scanned.
      */
     private void clearScanCursors(ChunkKey key) {
-        glowstoneScanCursor.remove(key);
         recurringPasses.forEach(p -> p.cursors.remove(key));
         portalScanProgress.remove(key);
         obsidianPortalEmissionQueue.remove(key);
@@ -1322,30 +1341,6 @@ final class ForgeAtmospherePrototype {
         Optional<PortalChunkScanner.Scan> scan = scanPortalsBounded(level, chunk);
         if (scan.isEmpty()) return false;
         return portalTransferSink.onLoadedChunkProducerCheck(level, chunk, scan.get().netherPortals(), scan.get().endPortals());
-    }
-
-    /**
-     * MINECRAFT-1 (B2) / MINECRAFT-435: palette-gates loaded sections; only sections actually
-     * containing glowstone pay the scan, and at most {@link
-     * DynamicAtmosphereServerConfig.RuntimeTuning#maxScanSectionsPerCall} of those are walked per
-     * call -- a chunk with more matching sections than that resumes on a later call instead of
-     * scanning them all synchronously. Emits a fixed amount per glowstone block found.
-     */
-    private boolean sampleGlowGasChunk(ServerLevel level, LevelChunk chunk) {
-        int amount = DynamicAtmosphereServerConfig.snapshot().glowGas().glowstoneEmission();
-        ChunkKey key = chunkKey(level, chunk);
-        int fromSection = glowstoneScanCursor.getOrDefault(key, 0);
-        var source = LevelChunkSectionSource.of(chunk, state -> state.is(Blocks.GLOWSTONE));
-        var result = BoundedChunkScanner.scan(source, fromSection, tuning().runtime().maxScanSectionsPerCall(),
-            state -> state.is(Blocks.GLOWSTONE),
-            (sectionIndex, blockIndex, state) -> emitMaterial(level, AtmosphereMaterial.GLOW_GAS,
-                LevelChunkSectionSource.positionOf(chunk, sectionIndex, blockIndex), amount));
-        if (result.exhausted()) {
-            glowstoneScanCursor.remove(key);
-            return true;
-        }
-        glowstoneScanCursor.put(key, result.nextSection());
-        return false;
     }
 
     /**
@@ -2032,11 +2027,10 @@ final class ForgeAtmospherePrototype {
     }
 
     /**
-     * Slime Fog's precipitation (spec section 44): rain mode occasionally drops a
-     * slimeball, snow mode occasionally places a slime block, selected by biome
-     * temperature exactly like vanilla rain/snow. Independent of (and does not touch)
-     * {@link SlimeGameplay#onDissipation}, which is MINECRAFT-18's dissipation-triggered
-     * additive spawn and stays exactly as it is.
+     * Slime Fog's precipitation (spec section 44): in rain it occasionally drops a slimeball, where
+     * the biome is warm enough. Slime reaches the ground as layers through the {@code slime_settles}
+     * rule instead. Independent of (and does not touch) {@link SlimeGameplay#onDissipation}, which is
+     * MINECRAFT-18's dissipation-triggered additive spawn and stays exactly as it is.
      */
     private boolean evaluateSlimePrecipitation(
         ServerLevel level,
@@ -2060,7 +2054,7 @@ final class ForgeAtmospherePrototype {
             var fired = io.github.brooswitminecraft.dynamicatmosphere.engine.event.AtmosphericEventEngine
                 .evaluatePrecipitation(rule, context, roll);
             if (fired.isEmpty()) continue;
-            int cost = Math.max(1, (int) Math.round(rule.materialCost() * capacity));
+            int cost = AtmosphericEvents.slimeballCost(rule.materialCost(), capacity);
             var current = materialGrid.get(key);
             if (current == null || current.amount() < cost) return false;
             BlockPos target = PrecipitationTargeting.findSurface(level, origin, AtmosphereMaterial.SLIME.cellSize(),
