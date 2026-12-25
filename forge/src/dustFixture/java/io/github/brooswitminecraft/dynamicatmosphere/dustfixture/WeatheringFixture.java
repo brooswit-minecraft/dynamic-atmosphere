@@ -190,7 +190,7 @@ final class WeatheringFixture {
             boolean floor = anchor == Anchor.FLOOR;
             var stack = layer.setValue(LayeredBlock.ANCHOR, anchor);
             for (var kind : List.of(Kind.SETTLE, Kind.NO_MATERIAL, Kind.TOO_THIN)) settle(cells, kind, rule, floor ? 0 : 3,
-                stack.setValue(LayeredBlock.LAYERS, 1), 0, AIR, floor ? AIR : WEB, AIR, AIR, floor ? WEB : AIR);
+                stack.setValue(LayeredBlock.LAYERS, 1), 0, floor ? AIR : WEB, AIR, AIR, floor ? WEB : AIR);
             settle(cells, Kind.WET, rule, 0, null, 100, floor ? AIR : WEB, AIR, AIR, floor ? WEB : AIR);
             for (int layers = 1; layers <= 4; layers++) {
                 var now = stack.setValue(LayeredBlock.LAYERS, layers);
