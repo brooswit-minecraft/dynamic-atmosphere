@@ -1,0 +1,59 @@
+name: Item server check
+
+# Throwaway check. This branch is never merged and nothing here releases anything.
+on:
+  push:
+    branches: [claude/vanishing-items-check]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: items-boot
+  cancel-in-progress: true
+
+jobs:
+  jars:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - run: |
+          set -euo pipefail
+          mkdir out
+          ./gradlew build --no-daemon --continue || { python3 -c "import glob,re;[print(re.sub('<[^>]+>','',open(f).read())[:6000]) for f in glob.glob('forge/build/test-results/test/*.xml') if '<failure' in open(f).read()]"; exit 1; }
+          cp forge/build/fixtures/*.jar out/
+          cp "$(ls forge/build/libs/dynamicatmosphere-*.jar | grep -v sources | head -n1)" out/da.jar
+          sha256sum out/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jar-new
+          path: out
+  boot:
+    needs: jars
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/download-artifact@v4
+        with:
+          name: jar-new
+          path: jar
+      - run: |
+          curl -fsSL -o dynamic-despawn.jar 'https://github.com/brooswit-minecraft/dynamic-despawn/releases/download/v0.3.3/dynamicdespawn-0.3.3.jar'
+          echo '7473968d9f4a512f590320b9aa00c98388e04feab93dd694a29f36fcf98baf33  dynamic-despawn.jar' | sha256sum -c
+      - env:
+          DESPAWN_JAR: dynamic-despawn.jar
+        run: python3 scripts/boot-layered-blocks.py jar/da.jar --dust-fixture jar/dynamicatmosphere-dust-fixture-*.jar --qa-fixture jar/dynamicatmosphere-qa-fixture-*.jar

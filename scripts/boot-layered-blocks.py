@@ -516,7 +516,7 @@ def boot_trades_layers(root):
               f"their rules' prices leave them ({counts[1]} changes refused)", flush=True)
 
 
-def boot_drops_items(root):
+def boot_drops_items(root, despawn=False):
     """Short-lived items: paid for, never merged or placed, gone on time, also after a restart halfway."""
     override_server_config(root, LAYERS_CONFIG)
 
@@ -541,6 +541,16 @@ def boot_drops_items(root):
                 if counts != (ITEMS_DROPPED, ITEMS_DROPPED - 1, 1, 0, 0):
                     raise RuntimeError(f"Item check failed: {counts}")
                 print(f"Items: {counts[0]} drops paid for, {counts[1]} gone on time, 1 picked up, no block placed", flush=True)
+                if despawn:
+                    # The control: an ordinary drop that runs out here does become a block.
+                    for command in ("fill 200 -20 160 204 -20 164 bedrock", "fill 200 -19 160 204 -16 164 air",
+                                    'summon item 202.5 -19 162.5 {Age:5980s,Item:{id:"minecraft:slime_block",count:1}}'):
+                        server.send(command)
+                    time.sleep(4)
+                    state = server.run("execute if block 202 -19 162 minecraft:slime_block", r"Test (passed|failed).*").group(0)
+                    print(f"Ordinary slime block that ran out: placed? {state}", flush=True)
+                    if "passed" not in state:
+                        raise RuntimeError("The control was not placed")
                 fixture(server, "items place", ITEMS_ANSWER)
                 deadline = time.monotonic() + 30
                 while report(server)[0] < 5:
@@ -776,6 +786,12 @@ def main():
             boot_trades_layers(root)
             print("Booting again to drop items that vanish", flush=True)
             boot_drops_items(root)
+            import os
+            despawn = mods / "dynamic-despawn.jar"
+            shutil.copy2(os.environ["DESPAWN_JAR"], despawn)
+            print("The same again beside Dynamic Despawn", flush=True)
+            boot_drops_items(root, True)
+            despawn.unlink()
         print("Booting again to run one real Dust deposition", flush=True)
         with own_world(root, overfull_pack(jar)):
             boot_deposits_dirt_layer(root)
