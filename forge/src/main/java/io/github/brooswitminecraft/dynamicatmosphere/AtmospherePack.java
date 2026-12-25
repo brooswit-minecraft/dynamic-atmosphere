@@ -159,6 +159,8 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
                 throw new IllegalArgumentException(id + " references missing material " + m.material());
         });
         for (var rule : rules) if (GIVES_GAS.contains(rule.family())) refuseFree(materials, rule.material(), rule.id().toString());
+        for (var rule : rules) if (rule.item() != null && !materials.get(rule.material()).paidOnly())
+            throw new IllegalArgumentException(rule.id() + " makes items of " + rule.material() + ", which is not paid_only: they could come from nothing");
         for (var rule : worldgen) refuseFree(materials, rule.material(), "A worldgen rule");
         for (var cloud : clouds) refuseFree(materials, cloud.material(), cloud.id().toString());
         for (var rule : recurring) if (!rule.takesLayer()) refuseFree(materials, rule.material(), "An ongoing source");
@@ -229,7 +231,8 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
         return new Rule(id,family,material,trigger,target,match,optionalInterval(json,"check_interval_ticks"),
             integer(json,"duration_ticks",100,1,Integer.MAX_VALUE),integer(json,"amplifier",0,0,255),
             integer(json,"amount",1,1,AtmosphereGrid.MAX_STORED_AMOUNT),
-            integer(json,"cost_on_success",0,0,AtmosphereGrid.MAX_STORED_AMOUNT),
+            family == Family.ATMOSPHERE_TO_ITEM ? AtmosphereItem.price(json, BuiltInRegistries.ITEM.get(target))
+                : integer(json,"cost_on_success",0,0,AtmosphereGrid.MAX_STORED_AMOUNT),
             decimal(json,"min_fullness",0,0,Double.MAX_VALUE),decimal(json,"chance_per_check",1,0,1),
             decimal(json,"cost_capacity_fraction",0,0,1),
             integer(json,"cooldown_ticks",0,0,Integer.MAX_VALUE), FluidExchange.parse(json,family,trigger,target), Map.copyOf(state),
@@ -270,6 +273,8 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
         return number;
     }
     @Override protected void apply(Snapshot snapshot, ResourceManager resources, ProfilerFiller profiler) {
+        if (!AtmosphereItem.available() && snapshot.rules().stream().anyMatch(rule -> rule.item() != null))
+            com.mojang.logging.LogUtils.getLogger().warn("atmosphere_to_item rules do nothing: they need the mod Dynamic Despawn");
         runtime.installPack(snapshot);
     }
     static int interval(String id,int fallback) {

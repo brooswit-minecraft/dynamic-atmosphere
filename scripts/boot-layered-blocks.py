@@ -173,10 +173,11 @@ LAYERS_CONFIG = {"smoke": {"dissipationChance": "0.0"}, "slime": {"undergroundEm
                  "slimePrecipitation": {"rainChance": "0.0"}}
 LAYERS_REPORT = re.compile(r"Layer check: right=(\d+) after (\d+) attempts, problems=(\d+)")
 LAYERS_ANSWER = r"Layer (check: .*|cells .*)"
-# Drops the item cells pay for: 1 + 4 + 3 + 3 + 1, of which one is picked up.
-ITEMS_DROPPED = 12
-ITEMS_REPORT = re.compile(r"Item check: dropped=(\d+) vanished=(\d+) taken=(\d+) loaded=(\d+) problems=(\d+)")
-ITEMS_ANSWER = r"Item (check: .*|cells .*)"
+# Drops the item cells pay for: 1 + 4 + 3 + 3 + 1 + 1. A player takes one, and a hopper another.
+ITEMS_DROPPED = 13
+ITEMS_REPORT = re.compile(r"Item check: dropped=(\d+) vanished=(\d+) taken=(\d+) stored=(\d+) loaded=(\d+) problems=(\d+)")
+ITEMS_STATE = re.compile(r"Item state: chunks=(\d+) lying=(\d+) unloaded=(\d+)")
+ITEMS_ANSWER = r"Item (check: .*|cells .*|state: .*)"
 
 # Twelve by twelve chunks of newly generated Nether, and the ones around them that load too.
 NATURAL_AREA = "execute in minecraft:the_nether run forceload add 1600 1600 1791 1791"
@@ -348,13 +349,17 @@ def override_server_config(root, overrides):
         print(f"Removed the per-world override {candidates[0].relative_to(root)}", flush=True)
 
 
-def layered_blocks_pin(repo_root):
+def pin(repo_root, mod):
     properties = {}
     for line in (repo_root / "gradle.properties").read_text().splitlines():
         if "=" in line and not line.lstrip().startswith("#"):
             key, value = line.split("=", 1)
             properties[key.strip()] = value.strip()
-    return properties["layeredslopes_version"], properties["layeredslopes_sha512"]
+    return properties[f"{mod}_version"], properties[f"{mod}_sha512"]
+
+
+def layered_blocks_pin(repo_root):
+    return pin(repo_root, "layeredslopes")
 
 
 def download(url, sha512):
@@ -565,42 +570,86 @@ def boot_trades_layers(root):
               f"their rules' prices leave them ({counts[1]} changes refused)", flush=True)
 
 
+def items(server, step):
+    pattern = ITEMS_STATE if step == "state" else ITEMS_REPORT
+    return tuple(int(value) for value in pattern.search(fixture(server, f"items {step}", ITEMS_ANSWER)).groups())
+
+
+def items_until(server, step, done, seconds, what):
+    deadline = time.monotonic() + seconds
+    while not done(counts := items(server, step)):
+        if time.monotonic() > deadline:
+            raise RuntimeError(f"{what}: {counts}")
+        time.sleep(0.5)
+    return counts
+
+
+def place_items(server):
+    server.send("gamerule doMobSpawning false")
+    server.send(LAYERS_AREA)
+    fixture(server, "items place", ITEMS_ANSWER)
+
+
+def boot_drops_no_items(root):
+    """Without Dynamic Despawn an item would stay, so nothing is dropped and nothing is spent."""
+    override_server_config(root, LAYERS_CONFIG)
+    server = Server(root)
+    try:
+        server.wait_ready("without Dynamic Despawn")
+        place_items(server)
+        time.sleep(15)  # about seven checks of every cell
+        counts = items(server, "untouched")
+        if any(counts):
+            raise RuntimeError(f"Items without Dynamic Despawn: {counts}")
+        if not any("need the mod Dynamic Despawn" in line for line in server.log):
+            raise RuntimeError("Nothing in the log says why item rules do nothing")
+        print("Items without Dynamic Despawn: nothing dropped, no gas spent", flush=True)
+        server.shutdown()
+    except queue.Empty:
+        raise RuntimeError("Timed out during the check without Dynamic Despawn") from None
+    finally:
+        server.stop()
+
+
 def boot_drops_items(root):
-    """Short-lived items: paid for, never merged or placed, gone on time, also after a restart halfway."""
+    """Short-lived items: paid for, never merged or placed, gone at the exact tick, also when unloaded or saved halfway."""
     override_server_config(root, LAYERS_CONFIG)
 
-    def report(server):
-        return tuple(int(value) for value in ITEMS_REPORT.search(fixture(server, "items check", ITEMS_ANSWER)).groups())
-
-    def finished(server):
-        deadline = time.monotonic() + 90
-        while (counts := report(server))[-1] and time.monotonic() < deadline:
-            time.sleep(1)
-        return counts
+    def finished(server, what):
+        return items_until(server, "check", lambda counts: not counts[-1], 90, f"Item check failed {what}")
 
     for restarted in (False, True):
         server = Server(root)
         try:
             server.wait_ready("for the item check")
             if not restarted:
-                server.send("gamerule doMobSpawning false")
-                server.send(LAYERS_AREA)
-                fixture(server, "items place", ITEMS_ANSWER)
-                counts = finished(server)
-                if counts != (ITEMS_DROPPED, ITEMS_DROPPED - 1, 1, 0, 0):
+                place_items(server)
+                counts = finished(server, "in loaded chunks")
+                if counts != (ITEMS_DROPPED, ITEMS_DROPPED - 2, 1, 1, 0, 0):
                     raise RuntimeError(f"Item check failed: {counts}")
-                print(f"Items: {counts[0]} drops paid for, {counts[1]} gone on time, 1 picked up, no block placed", flush=True)
+                print(f"Items: {counts[0]} drops paid for, {counts[1]} gone at the exact tick, 1 picked up, 1 in a hopper, "
+                      "a refused one free, no block placed but the ordinary gold one", flush=True)
+
                 fixture(server, "items place", ITEMS_ANSWER)
-                deadline = time.monotonic() + 30
-                while report(server)[0] < 5:
-                    if time.monotonic() > deadline:
-                        raise RuntimeError("No items to stop the server with")
-                    time.sleep(0.5)
+                items_until(server, "state", lambda counts: counts[1] >= 5, 30, "No items to unload")
+                server.send(LAYERS_AREA.replace("add", "remove"))
+                gone = items_until(server, "state", lambda counts: counts[:2] == (0, 0), 60, "Item chunks did not unload")
+                time.sleep(12)  # longer than any of them had left
+                if items(server, "state") != gone:
+                    raise RuntimeError("Something loaded the item chunks")
+                server.send(LAYERS_AREA)
+                counts = finished(server, "after unloading")
+                if counts[4] != gone[2] or gone[2] < 5:
+                    raise RuntimeError(f"{gone[2]} items unloaded, then {counts}")
+                print(f"Items after unloading: {counts[4]} came back, and all went at the exact tick", flush=True)
+
+                fixture(server, "items place", ITEMS_ANSWER)
+                items_until(server, "state", lambda counts: counts[1] >= 5, 30, "No items to stop the server with")
             else:
-                counts = finished(server)
-                if counts[-1] or not counts[3]:
-                    raise RuntimeError(f"Item check failed after the restart: {counts}")
-                print(f"Items after a restart: {counts[3]} came back with the rest of their time and went on time", flush=True)
+                counts = finished(server, "after the restart")
+                if not counts[4]:
+                    raise RuntimeError(f"No items came back after the restart: {counts}")
+                print(f"Items after a restart: {counts[4]} came back, and all went at the exact tick", flush=True)
             server.shutdown()
         except queue.Empty:
             raise RuntimeError("Timed out during the item check") from None
@@ -886,6 +935,11 @@ def main():
         f"https://github.com/brooswit-minecraft/layered-blocks/releases/download/v{version}/layeredslopes-{version}.jar",
         sha512,
     )
+    despawn_version, despawn_sha512 = pin(repo_root, "dynamicdespawn")
+    dynamic_despawn = download(
+        f"https://github.com/brooswit-minecraft/dynamic-despawn/releases/download/v{despawn_version}/dynamicdespawn-{despawn_version}.jar",
+        despawn_sha512,
+    )
     flowing_fluids = download(FLOWING_FLUIDS_URL, FLOWING_FLUIDS_SHA512)
     with tempfile.TemporaryDirectory(prefix="atmosphere-layered-") as directory:
         root = Path(directory)
@@ -912,8 +966,13 @@ def main():
         print("Booting again to trade layers for gas and gas for layers", flush=True)
         with own_world(root, layers_pack(jar)):
             boot_trades_layers(root)
-            print("Booting again to drop items that vanish", flush=True)
+            print("Booting again to drop no items without Dynamic Despawn", flush=True)
+            boot_drops_no_items(root)
+            print(f"Booting again with Dynamic Despawn {despawn_version} to drop items that vanish", flush=True)
+            despawn_jar = mods / f"dynamicdespawn-{despawn_version}.jar"
+            despawn_jar.write_bytes(dynamic_despawn)
             boot_drops_items(root)
+            despawn_jar.unlink()
         print("Booting again to generate natural glowstone", flush=True)
         with own_world(root, natural_pack(jar)):
             boot_keeps_natural_glowstone(root)

@@ -261,6 +261,11 @@ class AtmospherePackTest {
         for (boolean paidOnly : new boolean[] {false, true}) {
             java.nio.file.Files.writeString(folder.resolve("materials/gas.json"), "{\"color\":\"#FFFFFF\",\"paid_only\":" + paidOnly + "}");
             assertDoesNotThrow(() -> load(root, folder, "block_to_atmosphere/paid", ongoing + ",\"takes_layer\":true"));
+            // What items are made of has to have been a block, too.
+            org.junit.jupiter.api.function.Executable item = () -> load(root, folder, "atmosphere_to_item/item",
+                "{\"item\":\"minecraft:slime_block\",\"cost_per_item\":320");
+            if (paidOnly) assertDoesNotThrow(item);
+            else assertTrue(assertThrows(IllegalArgumentException.class, item).getMessage().contains("paid_only"));
             for (var source : sources.entrySet()) {
                 if (!paidOnly) assertDoesNotThrow(() -> load(root, folder, source.getKey(), source.getValue()), source.getKey());
                 else assertTrue(assertThrows(IllegalArgumentException.class, () -> load(root, folder, source.getKey(), source.getValue()),

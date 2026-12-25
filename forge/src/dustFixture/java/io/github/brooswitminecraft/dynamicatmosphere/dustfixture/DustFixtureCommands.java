@@ -45,8 +45,10 @@ public final class DustFixtureCommands {
                 .then(Commands.literal("place").executes(context -> layers(context.getSource(), true)))
                 .then(Commands.literal("check").executes(context -> layers(context.getSource(), false))))
             .then(Commands.literal("items")
-                .then(Commands.literal("place").executes(context -> items(context.getSource(), true)))
-                .then(Commands.literal("check").executes(context -> items(context.getSource(), false))))
+                .then(Commands.literal("place").executes(context -> items(context.getSource(), "place")))
+                .then(Commands.literal("check").executes(context -> items(context.getSource(), "check")))
+                .then(Commands.literal("untouched").executes(context -> items(context.getSource(), "untouched")))
+                .then(Commands.literal("state").executes(context -> items(context.getSource(), "state"))))
             .then(Commands.literal("glowstone").executes(context -> glowstone(context.getSource())))
             .then(drops()));
     }
@@ -151,23 +153,28 @@ public final class DustFixtureCommands {
         }
     }
 
-    private static int items(CommandSourceStack source, boolean place) {
+    private static int items(CommandSourceStack source, String step) {
         ServerLevel level = source.getLevel();
         try {
+            if (step.equals("state")) {
+                String state = VanishingItemFixture.state(level);
+                source.sendSuccess(() -> Component.literal("Item state: " + state), false);
+                return 1;
+            }
             if (!VanishingItemFixture.ready(level)) {
                 source.sendFailure(Component.literal("Item cells are not ready"));
                 return 0;
             }
-            if (place) {
+            if (step.equals("place")) {
                 int cells = VanishingItemFixture.place(level);
                 source.sendSuccess(() -> Component.literal("Item cells placed: " + cells), false);
                 return 1;
             }
-            var problems = VanishingItemFixture.check(level);
+            var problems = step.equals("check") ? VanishingItemFixture.check(level) : VanishingItemFixture.untouched(level);
             problems.stream().limit(20).forEach(problem ->
                 source.sendSuccess(() -> Component.literal("Item problem: " + problem), false));
             source.sendSuccess(() -> Component.literal("Item check: dropped=" + VanishingItemFixture.dropped
-                + " vanished=" + VanishingItemFixture.vanished + " taken=" + VanishingItemFixture.taken
+                + " vanished=" + VanishingItemFixture.vanished + " taken=" + VanishingItemFixture.taken + " stored=" + VanishingItemFixture.stored
                 + " loaded=" + VanishingItemFixture.loaded + " problems=" + problems.size()), false);
             return 1;
         } catch (RuntimeException e) {
