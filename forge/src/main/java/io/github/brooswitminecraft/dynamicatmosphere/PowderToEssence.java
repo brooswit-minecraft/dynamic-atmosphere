@@ -6,7 +6,8 @@ import net.minecraft.server.level.ServerLevel;
 /**
  * Turns some of a colored powder into the same number of units of an essence, in the same cell.
  * Only materials that a pack defines can turn: the built-in ones (vapor, smoke, glow gas, slime and
- * the others) are kept by their own mechanics and are always refused, and so are essences.
+ * the others) are kept by their own mechanics and are always refused, on both sides, and so is
+ * turning one essence into another.
  */
 final class PowderToEssence {
     private PowderToEssence() {}
@@ -14,13 +15,9 @@ final class PowderToEssence {
     static void check(String powder, String essence, int cost, ColorGraph colors) {
         if (colors.colorOf(essence) == null) throw new IllegalArgumentException(essence + " is not an essence");
         if (colors.colorOf(powder) != null) throw new IllegalArgumentException(powder + " is already an essence");
-        if (conserved(powder)) throw new IllegalArgumentException(powder + " never turns into an essence");
+        if (AtmosphereMaterial.hasOwnMechanics(powder)) throw new IllegalArgumentException(powder + " never turns into an essence");
+        if (AtmosphereMaterial.hasOwnMechanics(essence)) throw new IllegalArgumentException(essence + " is never made from a powder");
         if (cost < 1) throw new IllegalArgumentException("cost_on_success must be at least 1");
-    }
-
-    static boolean conserved(String material) {
-        return material.equals("dynamicatmosphere:vapor") || material.equals("dynamicatmosphere:smoke")
-            || AtmosphereMaterial.BUILT_INS.stream().anyMatch(builtIn -> builtIn.key().equals(material));
     }
 
     /** The caller has already taken {@code units} of powder and puts them back when this returns false. */

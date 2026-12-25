@@ -2,9 +2,11 @@ package io.github.brooswitminecraft.dynamicatmosphere;
 
 import java.util.EnumMap;
 import java.util.Map;
+import java.util.function.Predicate;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -24,10 +26,16 @@ public final class OreEssences {
 
     static TagKey<Block> tag(DyeColor color) { return TAGS.get(color); }
 
-    /** The first dye color whose ore tag holds this block, or null when it is no ore. */
-    public static DyeColor color(BlockState state) {
-        for (var entry : TAGS.entrySet()) if (state.is(entry.getValue())) return entry.getKey();
-        return null;
+    /** A dye color whose ore tag holds this block, or null when it is no ore. */
+    public static DyeColor color(BlockState state, RandomSource random) { return color(state::is, random); }
+
+    /** An ore in several color tags gives off each of those essences, so each color is as likely here. */
+    static DyeColor color(Predicate<TagKey<Block>> tagged, RandomSource random) {
+        DyeColor picked = null;
+        int found = 0;
+        for (var entry : TAGS.entrySet())
+            if (tagged.test(entry.getValue()) && random.nextInt(++found) == 0) picked = entry.getKey();
+        return picked;
     }
 
     /** The glint's red, green or blue from 0 to 1. Dark dyes are lifted so that a glint still shows. */

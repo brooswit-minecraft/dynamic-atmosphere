@@ -15,11 +15,18 @@ import net.minecraft.world.level.block.state.properties.Property;
 record RecurringBlockSource(String material, Set<Block> blocks, List<TagKey<Block>> tags,
                             Map<String, Set<String>> state, String multiplier, boolean above,
                             int interval, double chance, double amount, Kinetics kinetics,
-                            TagKey<Biome> biome, boolean exposedAbove, double maxFullness, SourceChange change) {
+                            TagKey<Biome> biome, boolean exposedAbove, double maxFullness, boolean oncePerPlant,
+                            SourceChange change) {
+    RecurringBlockSource(String material, Set<Block> blocks, List<TagKey<Block>> tags, Map<String, Set<String>> state,
+                         String multiplier, boolean above, int interval, double chance, double amount, Kinetics kinetics,
+                         TagKey<Biome> biome, boolean exposedAbove, double maxFullness, boolean oncePerPlant) {
+        this(material, blocks, tags, state, multiplier, above, interval, chance, amount, kinetics, biome, exposedAbove, maxFullness, oncePerPlant, null);
+    }
+
     RecurringBlockSource(String material, Set<Block> blocks, List<TagKey<Block>> tags, Map<String, Set<String>> state,
                          String multiplier, boolean above, int interval, double chance, double amount, Kinetics kinetics,
                          TagKey<Biome> biome, boolean exposedAbove, double maxFullness) {
-        this(material, blocks, tags, state, multiplier, above, interval, chance, amount, kinetics, biome, exposedAbove, maxFullness, null);
+        this(material, blocks, tags, state, multiplier, above, interval, chance, amount, kinetics, biome, exposedAbove, maxFullness, false);
     }
 
     record Point(double load, double amount) {}
@@ -90,7 +97,7 @@ record RecurringBlockSource(String material, Set<Block> blocks, List<TagKey<Bloc
             AtmospherePack.decimal(json,"chance_per_check",1,0,1),
             AtmospherePack.decimal(json,"amount",1,0,AtmosphereGrid.MAX_STORED_AMOUNT), kinetics,
             biome(json), GsonHelper.getAsBoolean(json,"exposed_above",false),
-            AtmospherePack.decimal(json,"max_fullness",1,0,1), change);
+            AtmospherePack.decimal(json,"max_fullness",1,0,1), change != null || GsonHelper.getAsBoolean(json,"once_per_plant",false), change);
     }
 
     private static TagKey<Biome> biome(JsonObject json) {
@@ -112,9 +119,9 @@ record RecurringBlockSource(String material, Set<Block> blocks, List<TagKey<Bloc
         return Math.max(0, Math.min(units, limit - amount));
     }
 
-    /** The upper half of a two-block plant never emits: its lower half stands for the whole plant. */
+    /** Under {@code once_per_plant} the lower half of a two-block plant stands for the whole plant. */
     boolean matches(BlockState block) {
-        if (FlowerEcology.upperHalf(block)) return false;
+        if (oncePerPlant && FlowerEcology.upperHalf(block)) return false;
         if (!blocks.contains(block.getBlock()) && tags.stream().noneMatch(block::is)) return false;
         for (var e : state.entrySet()) {
             var property = block.getBlock().getStateDefinition().getProperty(e.getKey());

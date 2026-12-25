@@ -26,6 +26,8 @@ final class ColorGraph {
         this.essences = Map.copyOf(essences);
         colors = List.copyOf(essences.keySet());
         essences.forEach((color, essence) -> {
+            // An essence is given off for free and made from powders, so a kept gas must never be one.
+            if (AtmosphereMaterial.hasOwnMechanics(essence)) throw new IllegalArgumentException(essence + " can't be an essence");
             if (colorsByEssence.put(essence, color) != null)
                 throw new IllegalArgumentException("Two colors share " + essence);
         });

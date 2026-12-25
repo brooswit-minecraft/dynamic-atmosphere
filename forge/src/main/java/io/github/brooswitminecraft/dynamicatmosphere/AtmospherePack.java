@@ -125,7 +125,7 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
                         decimal(json,"optical_density",1,0.001,128),
                         optionalInterval(json, "propagation_interval_ticks"), home, heightBands(json),
                         decimal(json,"daily_temperature_variation",0.25,0,Double.MAX_VALUE),
-                        decimal(json,"dissipation_per_check",0,0,1)));
+                        dissipation(id.toString(), json)));
                 } else if (path[1].equals("color_graph")) {
                     if (!id.equals(DYES)) throw new IllegalArgumentException("The only color graph is " + DYES);
                     colors = ColorGraph.parse(json);
@@ -262,6 +262,13 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
     static int interval(String id,int fallback) {
         var m = current.materials().get(id);
         return m == null || m.interval() == 0 ? fallback : m.interval();
+    }
+    /** Vapor and smoke move and fade in their own simulation, which doesn't read this field. */
+    static double dissipation(String id, JsonObject json) {
+        double share = decimal(json,"dissipation_per_check",0,0,1);
+        if (share > 0 && Set.of("dynamicatmosphere:vapor", "dynamicatmosphere:smoke").contains(id))
+            throw new IllegalArgumentException("dissipation_per_check doesn't work for vapor and smoke: the server config sets how they fade");
+        return share;
     }
     static double dissipation(String id) {
         var material = current.materials().get(id);
