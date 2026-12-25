@@ -5,7 +5,7 @@ name: CI
 # repo-independent piece of that CI hygiene over; nothing else applies here).
 on:
   push:
-    branches: [main]
+    branches: [main, claude/flowers-with-walls-check]
   pull_request:
 
 # Least privilege: this workflow only reads the repo and uploads a build
