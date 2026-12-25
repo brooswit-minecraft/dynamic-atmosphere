@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class RuleTurnsTest {
-    private static final int BUDGET = 128;
+    private static final int BUDGET = AtmosphereRuleRunner.COLOR_CHECKS_PER_TICK;
 
     /** Checks each rule got over some ticks, when its entry in {@code due} is how many it has waiting. */
     private static int[] serve(int ticks, int[] due) {
@@ -27,19 +27,19 @@ class RuleTurnsTest {
     @Test
     void idleRulesNeitherSlowBusyOnesNorFavorTheirNeighbor() {
         int busy = Integer.MAX_VALUE;
-        assertArrayEquals(new int[] {1280, 1280, 1280}, serve(30, new int[] {busy, busy, busy}));
+        assertArrayEquals(new int[] {640, 640, 640}, serve(30, new int[] {busy, busy, busy}));
 
         var withIdle = new int[43];
         withIdle[0] = withIdle[41] = withIdle[42] = busy;
         var served = serve(30, withIdle);
-        assertEquals(1280, served[0]);
-        assertEquals(1280, served[41]);
-        assertEquals(1280, served[42]);
+        assertEquals(640, served[0]);
+        assertEquals(640, served[41]);
+        assertEquals(640, served[42]);
     }
 
     @Test
     void aSmallRuleIsServedAndTheRestOfThePassGoesOn() {
-        assertArrayEquals(new int[] {5, 123, 128}, serve(2, new int[] {5, Integer.MAX_VALUE, Integer.MAX_VALUE}));
+        assertArrayEquals(new int[] {5, 59, 64}, serve(2, new int[] {5, Integer.MAX_VALUE, Integer.MAX_VALUE}));
     }
 
     @Test

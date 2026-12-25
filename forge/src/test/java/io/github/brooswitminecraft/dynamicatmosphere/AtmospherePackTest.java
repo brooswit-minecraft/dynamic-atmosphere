@@ -29,6 +29,7 @@ class AtmospherePackTest {
                 assertEquals(2, snapshot.recurring().stream().filter(r -> r.material().equals(essence)).count(), essence);
                 assertEquals(2, snapshot.rules().stream().filter(r -> r.flowers() != null && r.material().equals(essence)).count(), essence);
             }
+            assertOlderRulesKeepTheirTurns(snapshot);
             assertEquals(0, snapshot.materials().get("dynamicatmosphere:pollen").dissipation());
             assertEquals(130, snapshot.worldgen().size());
             var caveWater = net.minecraft.resources.ResourceLocation.withDefaultNamespace("water");
@@ -283,6 +284,22 @@ class AtmospherePackTest {
         grid.emit(key,10,2);
         grid.clear();
         assertEquals(List.of(true,false,true,false),changes);
+    }
+
+    /** Rules that move color wait apart, so the older rules' list, and with it their turns, is as if they weren't there. */
+    private static void assertOlderRulesKeepTheirTurns(AtmospherePack.Snapshot snapshot) {
+        var color = Set.of(AtmospherePack.Family.ATMOSPHERE_TO_ESSENCE, AtmospherePack.Family.ESSENCE_TO_FLOWER);
+        var older = new AtmosphereRuleRunner(null);
+        older.configure(new AtmospherePack.Snapshot(snapshot.materials(),
+            snapshot.rules().stream().filter(r -> !color.contains(r.family())).toList(), snapshot.spawns()), 0);
+        var all = new AtmosphereRuleRunner(null);
+        all.configure(snapshot, 0);
+        assertFalse(all.scheduledRules().isEmpty());
+        assertEquals(older.scheduledRules(), all.scheduledRules());
+        assertEquals(List.of(), older.scheduledColorRules());
+        assertEquals(snapshot.rules().stream().filter(r -> color.contains(r.family())).map(AtmospherePack.Rule::id).toList(),
+            all.scheduledColorRules());
+        assertEquals(128, AtmosphereRuleRunner.CHECKS_PER_TICK);
     }
 
     private static AtmospherePack.WorldgenRule silt(AtmospherePack.Snapshot snapshot) {
