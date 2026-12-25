@@ -40,6 +40,12 @@ public final class DynamicAtmosphereRegistry {
         id -> net.minecraft.world.entity.EntityType.Builder.<FallingCondensation>of(FallingCondensation::new, net.minecraft.world.entity.MobCategory.MISC)
             .sized(0.25F, 0.25F).fireImmune().noSummon().clientTrackingRange(4).updateInterval(20).build(id.toString()));
 
+    /** Items an {@code atmosphere_to_item} rule drops; see {@link VanishingItem}. */
+    public static final net.neoforged.neoforge.registries.DeferredHolder<net.minecraft.world.entity.EntityType<?>,
+        net.minecraft.world.entity.EntityType<VanishingItem>> VANISHING_ITEM = ENTITY_TYPES.register("vanishing_item",
+        id -> net.minecraft.world.entity.EntityType.Builder.<VanishingItem>of(VanishingItem::new, net.minecraft.world.entity.MobCategory.MISC)
+            .sized(0.25F, 0.25F).eyeHeight(0.2125F).noSummon().clientTrackingRange(6).updateInterval(20).build(id.toString()));
+
     static boolean declaresBlock(net.minecraft.resources.ResourceLocation id) {
         return BLOCKS.getEntries().stream().anyMatch(entry -> entry.getId().equals(id));
     }
