@@ -76,7 +76,9 @@ class AtmospherePackTest {
             var depositionRules = snapshot.rules().stream()
                 .filter(r -> r.family() == AtmospherePack.Family.ATMOSPHERE_TO_BLOCK)
                 .collect(java.util.stream.Collectors.toMap(r -> r.id().getPath(), AtmospherePack.Rule::deposition));
-            assertEquals(66, depositionRules.size());
+            // dust_settles needs Layered Blocks, which is absent here, so its required:false skips it.
+            assertEquals(68, depositionRules.size());
+            assertFalse(depositionRules.containsKey("dust_settles"));
             var snow = net.minecraft.world.level.block.Blocks.SNOW.defaultBlockState();
             var layers = net.minecraft.world.level.block.SnowLayerBlock.LAYERS;
             var accumulation = depositionRules.get("avalanche_accumulation");

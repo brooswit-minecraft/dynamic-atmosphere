@@ -48,8 +48,13 @@ final class DirtLayerDeposition {
 
     /** One new layer at a supported empty position, or one more layer on a matching dirt stack. */
     static Optional<Placement> placementAt(Spot spot) {
+        return placementAt(spot, LayerMath.MAX_LAYERS);
+    }
+
+    /** As above, but never builds a stack higher than {@code maxLayers}. */
+    static Optional<Placement> placementAt(Spot spot, int maxLayers) {
         return switch (spot.occupant()) {
-            case DIRT_LAYER -> LayerMath.canAddLayer(spot.layers())
+            case DIRT_LAYER -> LayerMath.canAddLayer(spot.layers()) && spot.layers() < maxLayers
                 ? Optional.of(new Placement(spot.anchor(), LayerMath.addLayer(spot.layers()), true))
                 : Optional.empty();
             case AIR -> switch (LayeredSupport.resolve(spot.supportedBelow(), spot.supportedAbove())) {

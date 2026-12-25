@@ -376,6 +376,10 @@ and migrated chunks are saved in the new format.
   key keeps its old name, `dust.gravelChance`. Gravel placed by earlier versions
   stays as it is. Requires Layered Blocks 0.7.0 or newer (mod ID `layeredslopes`)
   on both sides.
+  Dust that stays thick also weathers its surroundings slowly: thin dirt layers settle
+  on floors and roofs, dry grass turns to dirt and then coarse dirt, exposed stone and
+  sandstone turn smooth, and dirt at wet or vapor-rich sites turns to mud. See
+  [Dust weathering](docs/atmosphere-to-block.md#dust-weathering).
   Independently, a 1/64 processed-turn roll dissipates up to 40 Dust units.
 - **Obsidian Powder:** Endermen, endermites, the Ender Dragon, witches, shulkers, ender
   chests, portals/portal occupants, soul torches/fire/sand, Crying Obsidian, and ender-pearl use and

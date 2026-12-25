@@ -136,7 +136,8 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
                     }
                 } else {
                     Family family = Family.valueOf(path[1].toUpperCase(Locale.ROOT));
-                    if (GsonHelper.getAsBoolean(json, "enabled", true)) rules.add(parseRule(id, family, json));
+                    if (GsonHelper.getAsBoolean(json, "enabled", true) && !lacksOptionalBlock(family, json))
+                        rules.add(parseRule(id, family, json));
                 }
             } catch (Exception ex) { throw new IllegalArgumentException("Invalid atmospheric definition " + file, ex); }
         }
@@ -223,6 +224,18 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             family == Family.ENTITY_DEATH_TO_ATMOSPHERE ? DeathSource.parse(json) : null,
             family == Family.WORLD_EVENT_TO_ATMOSPHERE ? WorldEventSource.parse(json, trigger) : null,
             family == Family.BLOCK_TO_CLOUD_ATMOSPHERE ? ResourceLocation.parse(GsonHelper.getAsString(json,"cloud_layer")) : null);
+    }
+
+    /** A block rule marked {@code "required": false} is skipped while its input or output block is missing. */
+    private static boolean lacksOptionalBlock(Family family, JsonObject json) {
+        if (!json.has("required")) return false;
+        if (family != Family.ATMOSPHERE_TO_BLOCK) throw new IllegalArgumentException("required belongs to atmosphere_to_block rules");
+        if (GsonHelper.getAsBoolean(json, "required")) return false;
+        for (var key : List.of("block", "replace")) {
+            var id = ResourceLocation.parse(GsonHelper.getAsString(json, key, "minecraft:air"));
+            if (!BuiltInRegistries.BLOCK.containsKey(id) && !DynamicAtmosphereRegistry.declaresBlock(id)) return true;
+        }
+        return false;
     }
 
     static int integer(JsonObject json,String key,int fallback,int min,int max) {
