@@ -1,0 +1,60 @@
+name: Wall layer server check beside Immersion
+
+# Throwaway check. This branch is never merged and nothing here releases anything.
+on:
+  push:
+    branches: [claude/wall-layers-check-4]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wall-check-4
+  cancel-in-progress: true
+
+jobs:
+  jars:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - run: |
+          set -euo pipefail
+          mkdir out
+          ./gradlew build --no-daemon --continue
+          cp forge/build/fixtures/*.jar out/
+          cp "$(ls forge/build/libs/dynamicatmosphere-*.jar | grep -v sources | head -n1)" out/da.jar
+          sha256sum out/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jar-new
+          path: out
+  boot:
+    needs: jars
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        beside: [immersion]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/download-artifact@v4
+        with:
+          name: jar-new
+          path: jar
+      - if: matrix.beside == 'immersion'
+        run: python3 check/immersion.py
+      - run: python3 scripts/boot-layered-blocks.py jar/da.jar --dust-fixture jar/dynamicatmosphere-dust-fixture-*.jar --qa-fixture jar/dynamicatmosphere-qa-fixture-*.jar
