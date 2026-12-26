@@ -46,11 +46,11 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
     enum Family {
         ATMOSPHERE_TO_BLOCK, BLOCK_TO_ATMOSPHERE, BLOCK_TO_CLOUD_ATMOSPHERE, ATMOSPHERE_TO_SPAWN_ENTITY,
         ATMOSPHERE_TO_EFFECT_ENTITY, LIVING_ENTITY_TO_ATMOSPHERE, ENTITY_DEATH_TO_ATMOSPHERE,
-        WORLD_EVENT_TO_ATMOSPHERE
+        WORLD_EVENT_TO_ATMOSPHERE, ATMOSPHERE_TO_ITEM
     }
     record Rule(ResourceLocation id, Family family, String material, String trigger, ResourceLocation target,
                 ResourceLocation match, int interval, int duration, int amplifier, int amount, int cost,
-                double threshold, double chance, double capacityCost, int cooldown, FluidExchange exchange, Map<net.minecraft.world.level.block.state.properties.Property<?>, Comparable<?>> state, BlockDeposition deposition, AtmosphereSpawn spawn, AtmosphereExposure exposure, LivingSource livingSource, DeathSource deathSource, WorldEventSource worldEventSource, ResourceLocation cloudLayer) {
+                double threshold, double chance, double capacityCost, int cooldown, FluidExchange exchange, Map<net.minecraft.world.level.block.state.properties.Property<?>, Comparable<?>> state, BlockDeposition deposition, AtmosphereSpawn spawn, AtmosphereExposure exposure, LivingSource livingSource, DeathSource deathSource, WorldEventSource worldEventSource, ResourceLocation cloudLayer, AtmosphereItem item) {
         boolean matchesState(net.minecraft.world.level.block.state.BlockState block) {
             for (var entry : state.entrySet()) {
                 if (!entry.getValue().equals(block.getValue(entry.getKey()))) return false;
@@ -159,6 +159,8 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
                 throw new IllegalArgumentException(id + " references missing material " + m.material());
         });
         for (var rule : rules) if (GIVES_GAS.contains(rule.family())) refuseFree(materials, rule.material(), rule.id().toString());
+        for (var rule : rules) if (rule.item() != null && !materials.get(rule.material()).paidOnly())
+            throw new IllegalArgumentException(rule.id() + " makes items of " + rule.material() + ", which is not paid_only: they could come from nothing");
         for (var rule : worldgen) refuseFree(materials, rule.material(), "A worldgen rule");
         for (var cloud : clouds) refuseFree(materials, cloud.material(), cloud.id().toString());
         for (var rule : recurring) if (!rule.takesLayer()) refuseFree(materials, rule.material(), "An ongoing source");
@@ -195,6 +197,7 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             case BLOCK_TO_ATMOSPHERE, BLOCK_TO_CLOUD_ATMOSPHERE, ATMOSPHERE_TO_BLOCK -> "block";
             case LIVING_ENTITY_TO_ATMOSPHERE, ENTITY_DEATH_TO_ATMOSPHERE, ATMOSPHERE_TO_SPAWN_ENTITY -> "entity";
             case ATMOSPHERE_TO_EFFECT_ENTITY -> "effect";
+            case ATMOSPHERE_TO_ITEM -> "item";
             case WORLD_EVENT_TO_ATMOSPHERE -> null;
         };
         ResourceLocation target = field == null ? null : ResourceLocation.parse(GsonHelper.getAsString(json,field));
@@ -204,6 +207,7 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             boolean known = switch(field) {
                 case "block" -> BuiltInRegistries.BLOCK.containsKey(target) || DynamicAtmosphereRegistry.declaresBlock(target);
                 case "entity" -> BuiltInRegistries.ENTITY_TYPE.containsKey(target);
+                case "item" -> BuiltInRegistries.ITEM.containsKey(target);
                 default -> BuiltInRegistries.MOB_EFFECT.containsKey(target);
             };
             if (!known) throw new IllegalArgumentException("Unknown " + field + " " + target);
@@ -227,7 +231,8 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
         return new Rule(id,family,material,trigger,target,match,optionalInterval(json,"check_interval_ticks"),
             integer(json,"duration_ticks",100,1,Integer.MAX_VALUE),integer(json,"amplifier",0,0,255),
             integer(json,"amount",1,1,AtmosphereGrid.MAX_STORED_AMOUNT),
-            integer(json,"cost_on_success",0,0,AtmosphereGrid.MAX_STORED_AMOUNT),
+            family == Family.ATMOSPHERE_TO_ITEM ? AtmosphereItem.price(json, BuiltInRegistries.ITEM.get(target))
+                : integer(json,"cost_on_success",0,0,AtmosphereGrid.MAX_STORED_AMOUNT),
             decimal(json,"min_fullness",0,0,Double.MAX_VALUE),decimal(json,"chance_per_check",1,0,1),
             decimal(json,"cost_capacity_fraction",0,0,1),
             integer(json,"cooldown_ticks",0,0,Integer.MAX_VALUE), FluidExchange.parse(json,family,trigger,target), Map.copyOf(state),
@@ -237,7 +242,8 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             family == Family.LIVING_ENTITY_TO_ATMOSPHERE ? LivingSource.parse(json) : null,
             family == Family.ENTITY_DEATH_TO_ATMOSPHERE ? DeathSource.parse(json) : null,
             family == Family.WORLD_EVENT_TO_ATMOSPHERE ? WorldEventSource.parse(json, trigger) : null,
-            family == Family.BLOCK_TO_CLOUD_ATMOSPHERE ? ResourceLocation.parse(GsonHelper.getAsString(json,"cloud_layer")) : null);
+            family == Family.BLOCK_TO_CLOUD_ATMOSPHERE ? ResourceLocation.parse(GsonHelper.getAsString(json,"cloud_layer")) : null,
+            family == Family.ATMOSPHERE_TO_ITEM ? AtmosphereItem.parse(json, BuiltInRegistries.ITEM.get(target)) : null);
     }
 
     /** A block rule marked {@code "required": false} is skipped while its input or output block is missing. */
@@ -267,6 +273,8 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
         return number;
     }
     @Override protected void apply(Snapshot snapshot, ResourceManager resources, ProfilerFiller profiler) {
+        if (!AtmosphereItem.available() && snapshot.rules().stream().anyMatch(rule -> rule.item() != null))
+            com.mojang.logging.LogUtils.getLogger().warn("atmosphere_to_item rules do nothing: they need the mod Dynamic Despawn");
         runtime.installPack(snapshot);
     }
     static int interval(String id,int fallback) {

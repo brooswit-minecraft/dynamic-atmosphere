@@ -16,6 +16,7 @@ Put one JSON file per material or interaction in `data/<namespace>/atmosphere/<d
 | `atmosphere_to_block` | material, block | Change a matching block in the cell, defaulting to air |
 | `atmosphere_to_spawn_entity` | material, entity | Spawn the named entity inside the cell |
 | `atmosphere_to_effect_entity` | material, effect | Apply a potion effect to living entities whose eyes are in the cell |
+| `atmosphere_to_item` | material, item, cost_per_item | Drop a short-lived item on a floor of the cell (needs Dynamic Despawn); see [Atmosphere to item](docs/atmosphere-items.md) |
 | `living_entity_to_atmosphere` | material, entity | Emit on a living entity tick, movement or sprint |
 | `entity_death_to_atmosphere` | material, entity | Emit once on death |
 | `world_event_to_atmosphere` | material | Emit at an explosion |
