@@ -59,6 +59,15 @@ final class LayerExchangeFixture {
     /** Whether these cells take up land at this place; the same world holds others. */
     static boolean reaches(ServerLevel level, int z) throws IOException { return ORIGIN.getZ() + end(cells(level).size()) >= z; }
 
+    /** Loaded cells that still hold enough Exhaust to grow a plant, so growth has work there. Loads nothing. */
+    static int growing(ServerLevel level) throws IOException {
+        int growing = 0;
+        for (var cell : cells(level)) if (cell.material().equals("dynamicatmosphere:exhaust")
+            && level.getChunkSource().getChunkNow(cell.origin().getX() >> 4, cell.origin().getZ() >> 4) != null
+            && WeatheringFixture.amountAndCapacity(level, cell.origin(), cell.material())[0] >= 20) growing++;
+        return growing;
+    }
+
     static List<Cell> cells(ServerLevel level) throws IOException {
         var glowstone = trade(level, "dynamicatmosphere", "glowstone_emits_layers", "glow_settles", Blocks.GLOWSTONE);
         var slime = trade(level, "dynamicatmosphere", "slime_emits_layers", "slime_settles", Blocks.SLIME_BLOCK);

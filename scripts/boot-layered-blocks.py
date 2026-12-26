@@ -206,7 +206,8 @@ LAYERS_ANSWER = r"Layer (check: .*|cells .*)"
 # Drops the item cells pay for: 1 + 4 + 3 + 3 + 1 + 1. A player takes one, and a hopper another.
 ITEMS_DROPPED = 13
 ITEMS_REPORT = re.compile(r"Item check: dropped=(\d+) vanished=(\d+) taken=(\d+) stored=(\d+) loaded=(\d+) problems=(\d+)")
-ITEMS_STATE = re.compile(r"Item state: chunks=(\d+) lying=(\d+) unloaded=(\d+)")
+ITEMS_STATE = re.compile(r"Item state: chunks=(\d+) lying=(\d+) unloaded=(\d+) growing=(\d+)")
+ITEMS_GROWING = 10  # layer cells that hold enough Exhaust to grow plants while their chunks unload
 ITEMS_ANSWER = r"Item (check: .*|cells .*|state: .*)"
 
 # Twelve by twelve chunks of newly generated Nether, and the ones around them that load too.
@@ -662,7 +663,8 @@ def boot_drops_items(root):
                       "a refused one free, no block placed but the ordinary gold one", flush=True)
 
                 fixture(server, "items place", ITEMS_ANSWER)
-                items_until(server, "state", lambda counts: counts[1] >= 5, 30, "No items to unload")
+                full = items_until(server, "state", lambda counts: counts[1] >= 5 and counts[3] >= ITEMS_GROWING, 30,
+                                   "No items to unload, or no gas that can grow plants")
                 server.send(LAYERS_AREA.replace("add", "remove"))
                 gone = items_until(server, "state", lambda counts: counts[:2] == (0, 0), 60, "The test chunks did not stay unloaded")
                 time.sleep(12)  # longer than any of them had left
@@ -672,7 +674,8 @@ def boot_drops_items(root):
                 counts = finished(server, "after unloading")
                 if counts[4] != gone[2] or gone[2] < 5:
                     raise RuntimeError(f"{gone[2]} items unloaded, then {counts}")
-                print(f"Items after unloading: {counts[4]} came back, and all went at the exact tick", flush=True)
+                print(f"Items after unloading: {counts[4]} came back, and all went at the exact tick; {full[3]} cells with gas "
+                      "for plant growth loaded nothing again", flush=True)
 
                 fixture(server, "items place", ITEMS_ANSWER)
                 items_until(server, "state", lambda counts: counts[1] >= 5, 30, "No items to stop the server with")

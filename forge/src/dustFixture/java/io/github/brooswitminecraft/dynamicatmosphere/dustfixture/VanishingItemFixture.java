@@ -84,11 +84,12 @@ final class VanishingItemFixture {
      * Looks without loading a chunk, unlike the other commands. Counts the layer cells' chunks too: their gas stays,
      * and has growth due while its chunk unloads.
      */
-    static String state(ServerLevel level) {
+    static String state(ServerLevel level) throws java.io.IOException {
         int chunks = 0;
         for (int x = 144 >> 4; x <= 256 >> 4; x++) for (int z = 48 >> 4; z <= 256 >> 4; z++)
             if (level.getChunkSource().getChunkNow(x, z) != null) chunks++;
-        return "chunks=" + chunks + " lying=" + (dropped + loaded - vanished - taken - stored - unloaded) + " unloaded=" + unloaded;
+        return "chunks=" + chunks + " lying=" + (dropped + loaded - vanished - taken - stored - unloaded) + " unloaded=" + unloaded
+            + " growing=" + LayerExchangeFixture.growing(level);
     }
 
     static boolean ready(ServerLevel level) {
