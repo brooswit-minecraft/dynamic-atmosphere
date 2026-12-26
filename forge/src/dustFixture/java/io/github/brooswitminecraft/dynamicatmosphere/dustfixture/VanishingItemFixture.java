@@ -32,7 +32,7 @@ final class VanishingItemFixture {
     private static final int COST = 32, COUNT = 2, LIFETIME = 200, LIMIT = 3, STEP = 8, ORDINARY = 5;
     /** Closed cells above the items, with enough gas to grow a plant and too little to settle: work due in their chunks. */
     private static final String GROWTH = "dynamicatmosphere:exhaust";
-    private static final int GROWTH_START = 32, GROWTH_CELLS = 24;
+    private static final int GROWTH_START = 24, GROWTH_CELLS = 18;
     private static final String TICKS = DustFixtureMod.MOD_ID + ":ticks";
     private static final BlockPos ORIGIN = new BlockPos(160, 0, 240);
     private static final BlockState AIR = Blocks.AIR.defaultBlockState(), WEB = Blocks.COBWEB.defaultBlockState(),
@@ -48,7 +48,7 @@ final class VanishingItemFixture {
 
     private static BlockPos origin(int cell) { return ORIGIN.offset(cell * STEP, 0, 0); }
 
-    private static BlockPos growthOrigin(int i) { return ORIGIN.offset(i % 8 * 4, STEP + i / 8 * 4, 0); }
+    private static BlockPos growthOrigin(int i) { return ORIGIN.offset(i % 9 * STEP, STEP + i / 9 * STEP, 0); }
 
     private static AABB inside(int cell) { return new AABB(origin(cell)).expandTowards(3, 3, 3); }
 
@@ -102,7 +102,7 @@ final class VanishingItemFixture {
 
     static int place(ServerLevel level) throws java.io.IOException {
         if (LayerExchangeFixture.reaches(level, ORIGIN.getZ() - 4)) throw new IllegalStateException("The layer cells reach into the item cells");
-        for (var pos : BlockPos.betweenClosed(ORIGIN.offset(-4, -4, -4), ORIGIN.offset(CELLS.size() * STEP + 4, STEP, STEP)))
+        for (var pos : BlockPos.betweenClosed(ORIGIN.offset(-4, -4, -4), ORIGIN.offset(CELLS.size() * STEP + 4, 3 * STEP - 1, STEP)))
             level.setBlock(pos, BEDROCK, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
         for (int c = 0; c < CELLS.size(); c++) {
             var cell = CELLS.get(c);
@@ -123,9 +123,12 @@ final class VanishingItemFixture {
         }
         for (int i = 0; i < GROWTH_CELLS; i++) {
             var from = growthOrigin(i);
-            for (var pos : BlockPos.betweenClosed(from, from.offset(3, 3, 3))) level.setBlock(pos, WEB, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
-            for (var pos : BlockPos.betweenClosed(from.offset(1, 1, 1), from.offset(2, 2, 2))) level.setBlock(pos, AIR, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
-            int missing = GROWTH_START - WeatheringFixture.amountAndCapacity(level, from, GROWTH)[0];
+            // Eight holes one block wide: too small for a mob, which would use up the gas or add to it.
+            for (int hole = 0; hole < 8; hole++) level.setBlock(from.offset(hole % 2 * 2, hole / 4 * 2, hole / 2 % 2 * 2), AIR,
+                Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+            int[] gas = WeatheringFixture.amountAndCapacity(level, from, GROWTH);
+            if (gas[1] != 64) throw new IllegalStateException("A growth cell holds " + gas[1]);
+            int missing = GROWTH_START - gas[0];
             if (missing != 0 && !(boolean) WeatheringFixture.call("emitPack", level, from, GROWTH, missing))
                 throw new IllegalStateException("No Exhaust accepted at " + from.toShortString());
         }
