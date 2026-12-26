@@ -30,9 +30,6 @@ import net.neoforged.neoforge.event.tick.EntityTickEvent;
 final class VanishingItemFixture {
     private static final String MATERIAL = "dynamicatmosphere_dust_fixture:item_gas";
     private static final int COST = 32, COUNT = 2, LIFETIME = 200, LIMIT = 3, STEP = 8, ORDINARY = 5;
-    /** Closed cells above the items, with enough gas to grow a plant and too little to settle: work due in their chunks. */
-    private static final String GROWTH = "dynamicatmosphere:exhaust";
-    private static final int GROWTH_START = 24, GROWTH_CELLS = 18;
     private static final String TICKS = DustFixtureMod.MOD_ID + ":ticks";
     private static final BlockPos ORIGIN = new BlockPos(160, 0, 240);
     private static final BlockState AIR = Blocks.AIR.defaultBlockState(), WEB = Blocks.COBWEB.defaultBlockState(),
@@ -47,8 +44,6 @@ final class VanishingItemFixture {
     static int dropped, vanished, loaded, unloaded, taken, stored, refused;
 
     private static BlockPos origin(int cell) { return ORIGIN.offset(cell * STEP, 0, 0); }
-
-    private static BlockPos growthOrigin(int i) { return ORIGIN.offset(i % 9 * STEP, STEP + i / 9 * STEP, 0); }
 
     private static AABB inside(int cell) { return new AABB(origin(cell)).expandTowards(3, 3, 3); }
 
@@ -85,11 +80,14 @@ final class VanishingItemFixture {
         return cell.name().equals("no floor") || cell.name().equals("refused") ? half + COST : half - 1 + cell.drops() * COST;
     }
 
-    /** Looks without loading a chunk, unlike the other commands. */
+    /**
+     * Looks without loading a chunk, unlike the other commands. Counts the layer cells' chunks too: their gas stays,
+     * and has growth due while its chunk unloads.
+     */
     static String state(ServerLevel level) {
         int chunks = 0;
-        for (int i = 0; i < CELLS.size(); i++)
-            if (level.getChunkSource().getChunkNow(origin(i).getX() >> 4, origin(i).getZ() >> 4) != null) chunks++;
+        for (int x = 144 >> 4; x <= 256 >> 4; x++) for (int z = 48 >> 4; z <= 256 >> 4; z++)
+            if (level.getChunkSource().getChunkNow(x, z) != null) chunks++;
         return "chunks=" + chunks + " lying=" + (dropped + loaded - vanished - taken - stored - unloaded) + " unloaded=" + unloaded;
     }
 
@@ -102,7 +100,7 @@ final class VanishingItemFixture {
 
     static int place(ServerLevel level) throws java.io.IOException {
         if (LayerExchangeFixture.reaches(level, ORIGIN.getZ() - 4)) throw new IllegalStateException("The layer cells reach into the item cells");
-        for (var pos : BlockPos.betweenClosed(ORIGIN.offset(-4, -4, -4), ORIGIN.offset(CELLS.size() * STEP + 4, 3 * STEP - 1, STEP)))
+        for (var pos : BlockPos.betweenClosed(ORIGIN.offset(-4, -4, -4), ORIGIN.offset(CELLS.size() * STEP + 4, STEP, STEP)))
             level.setBlock(pos, BEDROCK, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
         for (int c = 0; c < CELLS.size(); c++) {
             var cell = CELLS.get(c);
@@ -120,17 +118,6 @@ final class VanishingItemFixture {
                     new ItemStack(Items.SLIME_BLOCK, ORDINARY), 0, 0, 0);
                 level.addFreshEntity(ordinary);
             }
-        }
-        for (int i = 0; i < GROWTH_CELLS; i++) {
-            var from = growthOrigin(i);
-            // Eight holes one block wide: too small for a mob, which would use up the gas or add to it.
-            for (int hole = 0; hole < 8; hole++) level.setBlock(from.offset(hole % 2 * 2, hole / 4 * 2, hole / 2 % 2 * 2), AIR,
-                Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
-            int[] gas = WeatheringFixture.amountAndCapacity(level, from, GROWTH);
-            if (gas[1] != 64) throw new IllegalStateException("A growth cell holds " + gas[1]);
-            int missing = GROWTH_START - gas[0];
-            if (missing != 0 && !(boolean) WeatheringFixture.call("emitPack", level, from, GROWTH, missing))
-                throw new IllegalStateException("No Exhaust accepted at " + from.toShortString());
         }
         level.getEntitiesOfClass(ItemEntity.class, new AABB(ordinaryGold())).forEach(Entity::discard);
         // Two high, with a way out: gas that the gold shuts in would break it, as the only block here that can break.
@@ -195,10 +182,6 @@ final class VanishingItemFixture {
             if (live > LIMIT) events.add(cell.name() + ": " + live + " at once");
             if (live > 0) problems.add(cell.name() + ": " + live + " still there");
             compare(level, c, start(cell) - cell.drops() * COST, problems);
-        }
-        for (int i = 0; i < GROWTH_CELLS; i++) {
-            int gas = WeatheringFixture.amountAndCapacity(level, growthOrigin(i), GROWTH)[0];
-            if (gas != GROWTH_START) problems.add(gas + " Exhaust at " + growthOrigin(i).toShortString());
         }
         if (refused == 0) problems.add("no drop was refused");
         if (!level.getBlockState(ordinaryGold()).is(Blocks.GOLD_BLOCK)) problems.add("an ordinary gold block did not become a block");
