@@ -194,13 +194,13 @@ BUCKET_LAST = "landed=43, returned=10, kept=4, vapor=25, fog=9, loaded=9, waitin
 BUCKET_ANSWER = r"Bucket (check: .*|throws made: .*|shafts are not ready|\w+ failed: .*)"
 
 
-LAYERS_AREA = "forceload add 144 48 256 " + __import__("os").environ["ROOM_AREA"]
+LAYERS_AREA = "forceload add 144 48 256 256"
 # The shipped rules that trade a layer for gas, and gas for a layer or for Glowing.
 LAYER_RULES = ("glowstone_emits_layers", "slime_emits_layers", "glow_settles", "slime_settles")
 GLOW_RULES = ("glow_outline", "glowstone_gas_outline")
 # Nothing else may add or use the gases whose exact amounts are measured. Smoke's chance is also Slime's.
-LAYERS_CONFIG = {"smoke": {"dissipationChance": "0.0"}, "slime": {"undergroundEmission": "0"},
-                 "slimePrecipitation": {"rainChance": "0.0"}}
+LAYERS_CONFIG = {"runtime": {"gameplayIntervalTicks": "800"}, "smoke": {"dissipationChance": "0.0"},
+                 "slime": {"undergroundEmission": "0"}, "slimePrecipitation": {"rainChance": "0.0"}}
 LAYERS_REPORT = re.compile(r"Layer check: right=(\d+) after (\d+) attempts, problems=(\d+)")
 LAYERS_ANSWER = r"Layer (check: .*|cells .*)"
 # Drops the item cells pay for: 1 + 4 + 3 + 3 + 1 + 1. A player takes one, and a hopper another.
@@ -643,7 +643,8 @@ def boot_drops_no_items(root):
 
 def boot_drops_items(root):
     """Short-lived items: paid for, never merged or placed, gone at the exact tick, also when unloaded or saved halfway."""
-    override_server_config(root, LAYERS_CONFIG)
+    # Plant growth comes round often, so gas left in an unloaded chunk has its turn before it goes.
+    override_server_config(root, {**LAYERS_CONFIG, "runtime": {"gameplayIntervalTicks": "20"}})
 
     def finished(server, what):
         return items_until(server, "check", lambda counts: not counts[-1], 90, f"Item check failed {what}")

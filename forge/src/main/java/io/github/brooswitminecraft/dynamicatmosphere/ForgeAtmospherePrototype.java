@@ -2205,6 +2205,9 @@ final class ForgeAtmospherePrototype {
         ToIntFunction<AtmosphereGrid.CellKey<ResourceKey<Level>>> capacity) {
         var cell = target.get(key);
         if (level == null || cell == null || cell.amount() < AtmospherePlantGrowth.minimumCost()) return;
+        // Gas stays a moment longer than its chunk; reading a block there would load the chunk again.
+        if (!Boolean.getBoolean("room.old") && level.getChunkSource().getChunkNow(AtmosphereGridLayout.chunkCoordinate(key.x()),
+            AtmosphereGridLayout.chunkCoordinate(key.z())) == null) return;
         BlockPos origin = new BlockPos(key.x() * size, key.y() * size, key.z() * size);
         java.util.function.IntFunction<BlockPos> position = index ->
             origin.offset(index % size, index / (size * size), index / size % size);

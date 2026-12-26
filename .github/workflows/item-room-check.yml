@@ -42,8 +42,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        z: [160, 240]
-        run: [1, 2]
+        old: [true, false]
+        run: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -58,5 +58,4 @@ jobs:
           path: jar
       - run: python3 scripts/boot-layered-blocks.py jar/da.jar --dust-fixture jar/dynamicatmosphere-dust-fixture-*.jar --qa-fixture jar/dynamicatmosphere-qa-fixture-*.jar
         env:
-          JAVA_TOOL_OPTIONS: -Droom.z=${{ matrix.z }}
-          ROOM_AREA: ${{ matrix.z == 160 && 224 || 256 }}
+          JAVA_TOOL_OPTIONS: -Droom.old=${{ matrix.old }}

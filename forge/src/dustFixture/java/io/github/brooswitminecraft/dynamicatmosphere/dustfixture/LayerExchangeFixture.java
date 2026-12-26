@@ -53,6 +53,12 @@ final class LayerExchangeFixture {
         BlockPos pos() { return pos(TARGET); }
     }
 
+    /** How far south of the first cell the bedrock around the last one reaches. */
+    private static int end(int cells) { return (cells / SIDE + 1) * STEP; }
+
+    /** Whether these cells take up land at this place; the same world holds others. */
+    static boolean reaches(ServerLevel level, int z) throws IOException { return ORIGIN.getZ() + end(cells(level).size()) >= z; }
+
     static List<Cell> cells(ServerLevel level) throws IOException {
         var glowstone = trade(level, "dynamicatmosphere", "glowstone_emits_layers", "glow_settles", Blocks.GLOWSTONE);
         var slime = trade(level, "dynamicatmosphere", "slime_emits_layers", "slime_settles", Blocks.SLIME_BLOCK);
@@ -292,7 +298,7 @@ final class LayerExchangeFixture {
     }
 
     static void place(ServerLevel level, List<Cell> cells) {
-        for (var pos : BlockPos.betweenClosed(ORIGIN.offset(-4, -4, -4), ORIGIN.offset(SIDE * STEP, STEP, (cells.size() / SIDE + 1) * STEP)))
+        for (var pos : BlockPos.betweenClosed(ORIGIN.offset(-4, -4, -4), ORIGIN.offset(SIDE * STEP, STEP, end(cells.size()))))
             level.setBlock(pos, BEDROCK, QUIET);
         for (var cell : cells) {
             // Cobweb around the room, so only what the room itself holds can carry a layer.
