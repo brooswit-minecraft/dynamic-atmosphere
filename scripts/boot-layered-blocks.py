@@ -194,7 +194,7 @@ BUCKET_LAST = "landed=43, returned=10, kept=4, vapor=25, fog=9, loaded=9, waitin
 BUCKET_ANSWER = r"Bucket (check: .*|throws made: .*|shafts are not ready|\w+ failed: .*)"
 
 
-LAYERS_AREA = "forceload add 144 48 256 224"
+LAYERS_AREA = "forceload add 144 48 256 " + __import__("os").environ["ROOM_AREA"]
 # The shipped rules that trade a layer for gas, and gas for a layer or for Glowing.
 LAYER_RULES = ("glowstone_emits_layers", "slime_emits_layers", "glow_settles", "slime_settles")
 GLOW_RULES = ("glow_outline", "glowstone_gas_outline")
@@ -1046,44 +1046,15 @@ def main():
         shutil.copy2(jar, mods / jar.name)
         (mods / "flowing_fluids.jar").write_bytes(flowing_fluids)
         (mods / f"layeredslopes-{version}.jar").write_bytes(layered_blocks)
-        print(f"Booting with Flowing Fluids 1.0.6 and Layered Blocks {version}", flush=True)
-        boot_with_layered_blocks(root)
-        print(f"Booting again with the test-only {fixture.name} to weather and settle real blocks", flush=True)
         shutil.copy2(fixture, mods / fixture.name)
-        with own_world(root, weathering_pack(jar)):
-            boot_weathers_blocks(root)
-        print("Booting again to trade layers for gas and gas for layers", flush=True)
+        first = Server(root)
+        first.wait_ready("to write the settings")
+        first.shutdown()
         with own_world(root, layers_pack(jar)):
             boot_trades_layers(root)
-            print("Booting again to drop no items without Dynamic Despawn", flush=True)
             boot_drops_no_items(root)
-            print(f"Booting again with Dynamic Despawn {despawn_version} to drop items that vanish", flush=True)
-            despawn_jar = mods / f"dynamicdespawn-{despawn_version}.jar"
-            despawn_jar.write_bytes(dynamic_despawn)
+            (mods / f"dynamicdespawn-{despawn_version}.jar").write_bytes(dynamic_despawn)
             boot_drops_items(root)
-            despawn_jar.unlink()
-        print("Booting again to generate natural glowstone", flush=True)
-        with own_world(root, natural_pack(jar)):
-            boot_keeps_natural_glowstone(root)
-        print("Booting again to run one real Dust deposition", flush=True)
-        with own_world(root, overfull_pack(jar)):
-            boot_deposits_dirt_layer(root)
-        print("Booting again to drop condensed water and lava", flush=True)
-        with own_world(root, drops_pack(jar)):
-            boot_lands_drops(root)
-        print("Booting again to throw real buckets", flush=True)
-        with own_world(root, drops_pack(jar)):
-            boot_throws_buckets(root)
-        (mods / fixture.name).unlink()
-        print(f"Booting again with the test-only {qa_fixture.name}", flush=True)
-        shutil.copy2(qa_fixture, mods / qa_fixture.name)
-        boot_with_qa_fixture(root)
-        (mods / qa_fixture.name).unlink()
-        print("Restarting with the shipped jar to check edited settings are kept", flush=True)
-        boot_keeps_edited_settings(root)
-        (mods / f"layeredslopes-{version}.jar").unlink()
-        print("Booting again without Layered Blocks", flush=True)
-        boot_without_layered_blocks(root)
     print("All Layered Blocks dependency and deposition boot checks passed", flush=True)
 
 

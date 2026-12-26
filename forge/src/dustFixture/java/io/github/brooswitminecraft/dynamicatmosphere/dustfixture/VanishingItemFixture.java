@@ -31,7 +31,7 @@ final class VanishingItemFixture {
     private static final String MATERIAL = "dynamicatmosphere_dust_fixture:item_gas";
     private static final int COST = 32, COUNT = 2, LIFETIME = 200, LIMIT = 3, STEP = 8, ORDINARY = 5;
     private static final String TICKS = DustFixtureMod.MOD_ID + ":ticks";
-    private static final BlockPos ORIGIN = new BlockPos(160, 0, 160);
+    private static final BlockPos ORIGIN = new BlockPos(160, 0, Integer.getInteger("room.z", 160));
     private static final BlockState AIR = Blocks.AIR.defaultBlockState(), WEB = Blocks.COBWEB.defaultBlockState(),
         BEDROCK = Blocks.BEDROCK.defaultBlockState(), HOPPER = Blocks.HOPPER.defaultBlockState();
     /** {@code spots} floor blocks an item can lie on, and enough gas for {@code drops} of them. */
@@ -236,6 +236,23 @@ final class VanishingItemFixture {
     }
 
     private static boolean isOrdinary(ItemStack stack) { return ItemStack.matches(stack, new ItemStack(Items.SLIME_BLOCK, COUNT)); }
+
+    static void onChunkLoad(net.neoforged.neoforge.event.level.ChunkEvent.Load event) {
+        if (unloaded == 0 || !(event.getLevel() instanceof ServerLevel level) || event.getChunk().getPos().x < 9 || event.getChunk().getPos().x > 17
+            || event.getChunk().getPos().z < 3 || event.getChunk().getPos().z > 17) return;
+        trace("chunk " + event.getChunk().getPos() + " " + level.getChunkSource().getChunkDebugData(event.getChunk().getPos()));
+    }
+
+    static void onNotify(net.neoforged.neoforge.event.level.BlockEvent.NeighborNotifyEvent event) {
+        if (event.getPos().equals(ordinaryGold())) trace("gold place now " + event.getLevel().getBlockState(event.getPos()));
+    }
+
+    private static void trace(String what) {
+        var out = new StringBuilder("TRACE " + what);
+        for (var frame : Thread.currentThread().getStackTrace())
+            if (!frame.getClassName().startsWith("net.neoforged.bus")) out.append(" < ").append(frame.getClassName().replaceAll(".*[.]", "")).append('.').append(frame.getMethodName()).append(':').append(frame.getLineNumber());
+        com.mojang.logging.LogUtils.getLogger().info(out.toString());
+    }
 
     private VanishingItemFixture() { }
 }
