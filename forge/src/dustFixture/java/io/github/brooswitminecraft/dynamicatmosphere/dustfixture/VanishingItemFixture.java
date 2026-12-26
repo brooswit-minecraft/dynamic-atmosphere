@@ -31,7 +31,7 @@ final class VanishingItemFixture {
     private static final String MATERIAL = "dynamicatmosphere_dust_fixture:item_gas";
     private static final int COST = 32, COUNT = 2, LIFETIME = 200, LIMIT = 3, STEP = 8, ORDINARY = 5;
     private static final String TICKS = DustFixtureMod.MOD_ID + ":ticks";
-    private static final BlockPos ORIGIN = new BlockPos(160, 0, 160);
+    private static final BlockPos ORIGIN = new BlockPos(160, 0, 240);
     private static final BlockState AIR = Blocks.AIR.defaultBlockState(), WEB = Blocks.COBWEB.defaultBlockState(),
         BEDROCK = Blocks.BEDROCK.defaultBlockState(), HOPPER = Blocks.HOPPER.defaultBlockState();
     /** {@code spots} floor blocks an item can lie on, and enough gas for {@code drops} of them. */
@@ -80,12 +80,16 @@ final class VanishingItemFixture {
         return cell.name().equals("no floor") || cell.name().equals("refused") ? half + COST : half - 1 + cell.drops() * COST;
     }
 
-    /** Looks without loading a chunk, unlike the other commands. */
-    static String state(ServerLevel level) {
+    /**
+     * Looks without loading a chunk, unlike the other commands. Counts the layer cells' chunks too: their gas stays,
+     * and has growth due while its chunk unloads.
+     */
+    static String state(ServerLevel level) throws java.io.IOException {
         int chunks = 0;
-        for (int i = 0; i < CELLS.size(); i++)
-            if (level.getChunkSource().getChunkNow(origin(i).getX() >> 4, origin(i).getZ() >> 4) != null) chunks++;
-        return "chunks=" + chunks + " lying=" + (dropped + loaded - vanished - taken - stored - unloaded) + " unloaded=" + unloaded;
+        for (int x = 144 >> 4; x <= 256 >> 4; x++) for (int z = 48 >> 4; z <= 256 >> 4; z++)
+            if (level.getChunkSource().getChunkNow(x, z) != null) chunks++;
+        return "chunks=" + chunks + " lying=" + (dropped + loaded - vanished - taken - stored - unloaded) + " unloaded=" + unloaded
+            + " growing=" + LayerExchangeFixture.growing(level);
     }
 
     static boolean ready(ServerLevel level) {
@@ -95,7 +99,8 @@ final class VanishingItemFixture {
         return true;
     }
 
-    static int place(ServerLevel level) {
+    static int place(ServerLevel level) throws java.io.IOException {
+        if (LayerExchangeFixture.reaches(level, ORIGIN.getZ() - 4)) throw new IllegalStateException("The layer cells reach into the item cells");
         for (var pos : BlockPos.betweenClosed(ORIGIN.offset(-4, -4, -4), ORIGIN.offset(CELLS.size() * STEP + 4, STEP, STEP)))
             level.setBlock(pos, BEDROCK, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
         for (int c = 0; c < CELLS.size(); c++) {

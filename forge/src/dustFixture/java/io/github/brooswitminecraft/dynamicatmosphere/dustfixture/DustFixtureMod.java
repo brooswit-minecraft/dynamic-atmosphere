@@ -1,6 +1,7 @@
 package io.github.brooswitminecraft.dynamicatmosphere.dustfixture;
 
 import io.github.brooswitminecraft.layeredslopes.GravityLayeredBlock;
+import io.github.brooswitminecraft.layeredslopes.LayeredSideBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.neoforged.bus.api.IEventBus;
@@ -24,6 +25,8 @@ public final class DustFixtureMod {
     /** A layered material that neither Dynamic Atmosphere nor Layered Blocks knows, with its full block. */
     static final DeferredBlock<GravityLayeredBlock> TEST_LAYER =
         BLOCKS.registerBlock("test_layer", GravityLayeredBlock::new, BlockBehaviour.Properties.of());
+    static final DeferredBlock<LayeredSideBlock> TEST_LAYER_SIDE =
+        BLOCKS.registerBlock("test_layer_side", properties -> new LayeredSideBlock(TEST_LAYER, properties), BlockBehaviour.Properties.of());
     static final DeferredBlock<Block> TEST_BLOCK =
         BLOCKS.registerBlock("test_block", Block::new, BlockBehaviour.Properties.of());
     static final DeferredBlock<RefusingLayer> REFUSING_LAYER =

@@ -3,6 +3,7 @@ package io.github.brooswitminecraft.dynamicatmosphere.dustfixture;
 import io.github.brooswitminecraft.dynamicatmosphere.AtmosphereGrid;
 import io.github.brooswitminecraft.layeredslopes.LayeredBlock;
 import io.github.brooswitminecraft.layeredslopes.LayeredMaterials;
+import io.github.brooswitminecraft.layeredslopes.LayeredSideBlock;
 import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
@@ -85,6 +86,7 @@ final class NaturalGlowstoneFixture {
 
     private static int layers(BlockState state) {
         var glowstone = LayeredMaterials.formOf(Blocks.GLOWSTONE.defaultBlockState()).orElseThrow();
+        if (state.is(LayeredMaterials.sideOf(glowstone.block()).orElseThrow())) return state.getValue(LayeredSideBlock.LAYERS);
         return state.is(Blocks.GLOWSTONE) ? glowstone.layers() : state.is(glowstone.block()) ? state.getValue(LayeredBlock.LAYERS) : 0;
     }
 

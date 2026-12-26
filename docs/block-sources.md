@@ -81,7 +81,7 @@ Edit or override the JSON files in `atmosphere/block_to_atmosphere/`, then use `
 
 ### Glowstone and Slime
 
-Glowstone and slime slowly turn into gas, one layer at a time. `glowstone_emits_layers.json` gives 64 Glowstone Gas (`glowstone_gas`) per layer and `slime_emits_layers.json` 20 Slime Block Gas (`slime_block_gas`) per layer. A full block becomes 15 layers, and the last layer leaves air. Each block has a 1% chance a minute, and only while its cell is less than half full of that gas, so a closed room fills to half and then stops. A full block also needs open air beside it, so buried ones never empty from the inside, and one hanging free, with air above and below, stays whole, because its layers would have nothing to hold on to. Blocks at the very edge of loaded land wait until the land beside them is loaded.
+Glowstone and slime slowly turn into gas, one layer at a time. `glowstone_emits_layers.json` gives 64 Glowstone Gas (`glowstone_gas`) per layer and `slime_emits_layers.json` 20 Slime Block Gas (`slime_block_gas`) per layer. A full block becomes 15 layers, and the last layer leaves air. Layers on walls count too. Each block has a 1% chance a minute, and only while its cell is less than half full of that gas, so a closed room fills to half and then stops. A full block also needs open air beside it, so buried ones never empty from the inside, and one hanging free, with air above and below, stays whole, because its layers would have nothing to hold on to. Blocks at the very edge of loaded land wait until the land beside them is loaded.
 
 Thick gas [settles back as layers](atmosphere-to-block.md#glowstone-and-slime-settling) at the same price. Player builds are included. To keep them unchanged, override the two files with `{"enabled":false}`.
 
