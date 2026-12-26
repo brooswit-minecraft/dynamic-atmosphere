@@ -643,7 +643,7 @@ def boot_drops_no_items(root):
 
 def boot_drops_items(root):
     """Short-lived items: paid for, never merged or placed, gone at the exact tick, also when unloaded or saved halfway."""
-    # Plant growth comes round often, so gas left in an unloaded chunk has its turn before it goes.
+    # Plant growth comes round often, so the gas of the layer cells has its turn while its chunks unload.
     override_server_config(root, {**LAYERS_CONFIG, "runtime": {"gameplayIntervalTicks": "20"}})
 
     def finished(server, what):
@@ -664,10 +664,10 @@ def boot_drops_items(root):
                 fixture(server, "items place", ITEMS_ANSWER)
                 items_until(server, "state", lambda counts: counts[1] >= 5, 30, "No items to unload")
                 server.send(LAYERS_AREA.replace("add", "remove"))
-                gone = items_until(server, "state", lambda counts: counts[:2] == (0, 0), 60, "Item chunks did not unload")
+                gone = items_until(server, "state", lambda counts: counts[:2] == (0, 0), 60, "The test chunks did not stay unloaded")
                 time.sleep(12)  # longer than any of them had left
                 if items(server, "state") != gone:
-                    raise RuntimeError("Something loaded the item chunks")
+                    raise RuntimeError("Something loaded the test chunks")
                 server.send(LAYERS_AREA)
                 counts = finished(server, "after unloading")
                 if counts[4] != gone[2] or gone[2] < 5:
