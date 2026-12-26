@@ -5,3 +5,6 @@ bump: minor
 
 ### Changed
 - Now needs Layered Blocks 0.13.0 or newer, which adds layers on walls.
+
+### Fixed
+- Vapor and Exhaust that can grow plants no longer load a chunk again right after it unloads, and moss, crack and dust rules at the edge of loaded land no longer load the chunk beside it.

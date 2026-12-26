@@ -128,7 +128,7 @@ record BlockDeposition(Block support, TagKey<Block> supportTag, Exposure exposur
         boolean air = false, water = false;
         for (var face : FACES) {
             var neighbor = pos.relative(face);
-            if (!level.isInWorldBounds(neighbor)) continue;
+            if (!level.isInWorldBounds(neighbor) || !level.isLoaded(neighbor)) continue;
             var state = level.getBlockState(neighbor);
             air |= state.isAir();
             water |= state.getFluidState().is(FluidTags.WATER);

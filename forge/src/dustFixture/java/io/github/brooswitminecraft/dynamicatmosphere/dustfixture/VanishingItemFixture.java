@@ -30,8 +30,11 @@ import net.neoforged.neoforge.event.tick.EntityTickEvent;
 final class VanishingItemFixture {
     private static final String MATERIAL = "dynamicatmosphere_dust_fixture:item_gas";
     private static final int COST = 32, COUNT = 2, LIFETIME = 200, LIMIT = 3, STEP = 8, ORDINARY = 5;
+    /** Closed cells above the items, with enough gas to grow a plant and too little to settle: work due in their chunks. */
+    private static final String GROWTH = "dynamicatmosphere:exhaust";
+    private static final int GROWTH_START = 32, GROWTH_CELLS = 24;
     private static final String TICKS = DustFixtureMod.MOD_ID + ":ticks";
-    private static final BlockPos ORIGIN = new BlockPos(160, 0, 160);
+    private static final BlockPos ORIGIN = new BlockPos(160, 0, 240);
     private static final BlockState AIR = Blocks.AIR.defaultBlockState(), WEB = Blocks.COBWEB.defaultBlockState(),
         BEDROCK = Blocks.BEDROCK.defaultBlockState(), HOPPER = Blocks.HOPPER.defaultBlockState();
     /** {@code spots} floor blocks an item can lie on, and enough gas for {@code drops} of them. */
@@ -44,6 +47,8 @@ final class VanishingItemFixture {
     static int dropped, vanished, loaded, unloaded, taken, stored, refused;
 
     private static BlockPos origin(int cell) { return ORIGIN.offset(cell * STEP, 0, 0); }
+
+    private static BlockPos growthOrigin(int i) { return ORIGIN.offset(i % 8 * 4, STEP + i / 8 * 4, 0); }
 
     private static AABB inside(int cell) { return new AABB(origin(cell)).expandTowards(3, 3, 3); }
 
@@ -95,7 +100,8 @@ final class VanishingItemFixture {
         return true;
     }
 
-    static int place(ServerLevel level) {
+    static int place(ServerLevel level) throws java.io.IOException {
+        if (LayerExchangeFixture.reaches(level, ORIGIN.getZ() - 4)) throw new IllegalStateException("The layer cells reach into the item cells");
         for (var pos : BlockPos.betweenClosed(ORIGIN.offset(-4, -4, -4), ORIGIN.offset(CELLS.size() * STEP + 4, STEP, STEP)))
             level.setBlock(pos, BEDROCK, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
         for (int c = 0; c < CELLS.size(); c++) {
@@ -114,6 +120,14 @@ final class VanishingItemFixture {
                     new ItemStack(Items.SLIME_BLOCK, ORDINARY), 0, 0, 0);
                 level.addFreshEntity(ordinary);
             }
+        }
+        for (int i = 0; i < GROWTH_CELLS; i++) {
+            var from = growthOrigin(i);
+            for (var pos : BlockPos.betweenClosed(from, from.offset(3, 3, 3))) level.setBlock(pos, WEB, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+            for (var pos : BlockPos.betweenClosed(from.offset(1, 1, 1), from.offset(2, 2, 2))) level.setBlock(pos, AIR, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+            int missing = GROWTH_START - WeatheringFixture.amountAndCapacity(level, from, GROWTH)[0];
+            if (missing != 0 && !(boolean) WeatheringFixture.call("emitPack", level, from, GROWTH, missing))
+                throw new IllegalStateException("No Exhaust accepted at " + from.toShortString());
         }
         level.getEntitiesOfClass(ItemEntity.class, new AABB(ordinaryGold())).forEach(Entity::discard);
         // Two high, with a way out: gas that the gold shuts in would break it, as the only block here that can break.
@@ -178,6 +192,10 @@ final class VanishingItemFixture {
             if (live > LIMIT) events.add(cell.name() + ": " + live + " at once");
             if (live > 0) problems.add(cell.name() + ": " + live + " still there");
             compare(level, c, start(cell) - cell.drops() * COST, problems);
+        }
+        for (int i = 0; i < GROWTH_CELLS; i++) {
+            int gas = WeatheringFixture.amountAndCapacity(level, growthOrigin(i), GROWTH)[0];
+            if (gas != GROWTH_START) problems.add(gas + " Exhaust at " + growthOrigin(i).toShortString());
         }
         if (refused == 0) problems.add("no drop was refused");
         if (!level.getBlockState(ordinaryGold()).is(Blocks.GOLD_BLOCK)) problems.add("an ordinary gold block did not become a block");

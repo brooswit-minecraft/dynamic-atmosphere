@@ -183,7 +183,7 @@ public final class DustFixtureCommands {
                 + " vanished=" + VanishingItemFixture.vanished + " taken=" + VanishingItemFixture.taken + " stored=" + VanishingItemFixture.stored
                 + " loaded=" + VanishingItemFixture.loaded + " problems=" + problems.size()), false);
             return 1;
-        } catch (RuntimeException e) {
+        } catch (java.io.IOException | RuntimeException e) {
             source.sendFailure(Component.literal("Item cells failed: " + e));
             return 0;
         }
