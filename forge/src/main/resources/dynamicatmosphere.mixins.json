@@ -14,7 +14,8 @@
     "LocalRainMixin",
     "IlluminationSpawnScopeMixin",
     "IlluminationMonsterSpawnMixin",
-    "IlluminationBlockChangeMixin"
+    "IlluminationBlockChangeMixin",
+    "RoomTraceMixin"
   ],
   "injectors": {
     "defaultRequire": 1
