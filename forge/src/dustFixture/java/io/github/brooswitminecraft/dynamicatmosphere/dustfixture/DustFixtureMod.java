@@ -22,6 +22,8 @@ public final class DustFixtureMod {
     private static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(MOD_ID);
     static final DeferredBlock<RefusingBlock> REFUSING =
         BLOCKS.registerBlock("refusing_block", RefusingBlock::new, BlockBehaviour.Properties.of());
+    static final DeferredBlock<SwappingBlock> SWAPPING =
+        BLOCKS.registerBlock("swapping_block", SwappingBlock::new, BlockBehaviour.Properties.of());
     static final DeferredBlock<RefusingBlock> REFUSING_AIR = BLOCKS.registerBlock("refusing_air", RefusingBlock::new,
         BlockBehaviour.Properties.of().replaceable().noCollission().noLootTable().air());
     /** A layered material that neither Dynamic Atmosphere nor Layered Blocks knows, with its full block. */
@@ -39,6 +41,7 @@ public final class DustFixtureMod {
         NeoForge.EVENT_BUS.addListener(DustFixtureMod::onRegisterCommands);
         NeoForge.EVENT_BUS.addListener(FlowerFixture::onNotify);
         NeoForge.EVENT_BUS.addListener(WoolFixture::onNotify);
+        NeoForge.EVENT_BUS.addListener(WoolFixture::onLoad);
         NeoForge.EVENT_BUS.addListener(LayerExchangeFixture::onEffect);
         NeoForge.EVENT_BUS.addListener(VanishingItemFixture::onJoin);
         NeoForge.EVENT_BUS.addListener(VanishingItemFixture::onTick);

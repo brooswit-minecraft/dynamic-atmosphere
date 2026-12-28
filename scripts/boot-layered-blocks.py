@@ -575,7 +575,7 @@ def boot_weathers_blocks(root):
             require_weathered(counts, WEATHERING_REFUSED * 5)
             if not restarted:
                 check_flowers(server)
-                check_wool(server, "recolor", 11)
+                check_wool(server, "recolor", 15)
                 server.send(WOOL_IN_THE_END.format("remove"))
             else:
                 check_wool(server, "restore", 5)

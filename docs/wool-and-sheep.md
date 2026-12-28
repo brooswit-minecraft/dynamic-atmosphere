@@ -45,7 +45,7 @@ There is one exception. While a wool block changes, another mod can put a differ
 The mod records a color only for wool and sheep it has changed, and saves it with the chunk or the sheep. Vapor uses that record. The record goes away when
 
 - the wool or sheep is back to its original color,
-- the wool is broken, moved by a piston or replaced by anything else, or
+- the wool is broken, moved by a piston or replaced by anything else, new wool of the same color included, or
 - the sheep is dyed.
 
 After that its present color is the original one. Vapor doesn't affect wool or sheep without a record.

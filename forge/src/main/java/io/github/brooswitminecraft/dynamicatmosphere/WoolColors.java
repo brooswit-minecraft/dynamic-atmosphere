@@ -47,14 +47,32 @@ public final class WoolColors {
     private static final Supplier<AttachmentType<Integer>> SHEEP = TYPES.register("sheep_color", () ->
         AttachmentType.builder(() -> 0).serialize(com.mojang.serialization.Codec.INT).build());
 
-    /** One block of one chunk. The chunk tells apart the same coordinates in two dimensions. */
-    record Place(Object chunk, BlockPos pos) {
-        Place { pos = pos.immutable(); }
-        boolean is(Object otherChunk, BlockPos otherPos) { return chunk == otherChunk && pos.equals(otherPos); }
+    /**
+     * The block we are recoloring. Other code can change it again while we do, even to the color we want,
+     * so only the state we are writing counts as ours. The chunk tells apart the same coordinates in two dimensions.
+     */
+    static final class Change {
+        private final Object chunk;
+        private final BlockPos pos;
+        private Object writing;
+        /** Whether what stands there now is from us, or was never touched. */
+        private boolean ours = true;
+
+        Change(Object chunk, BlockPos pos) { this.chunk = chunk; this.pos = pos.immutable(); }
+        void write(Object state) { writing = state; }
+        boolean ours() { return ours; }
+
+        /** Hears of every change of a block, and tells whether this one is our own. */
+        boolean wrote(Object otherChunk, BlockPos otherPos, Object state) {
+            if (chunk != otherChunk || !pos.equals(otherPos)) return false;
+            ours = state == writing;
+            writing = null;
+            return ours;
+        }
     }
 
     /** The block or sheep we are recoloring right now, so its own change doesn't clear its record. */
-    private static Place ourBlock;
+    private static Change ourBlock;
     private static Sheep ourSheep;
 
     private WoolColors() { }
@@ -81,6 +99,8 @@ public final class WoolColors {
 
     /** Moves one wool block of the 4x4x4 cell one link toward the rule's color. */
     static boolean recolorOne(ServerLevel level, BlockPos origin, AtmospherePack.Rule rule) {
+        // getChunkNow also gives out a chunk that is still being loaded.
+        if (!LoadedWriteNeighborhood.readable(level, origin, 0)) return false;
         var chunk = level.getChunkSource().getChunkNow(origin.getX() >> 4, origin.getZ() >> 4);
         int section = chunk == null ? -1 : chunk.getSectionIndex(origin.getY());
         if (section < 0 || section >= chunk.getSectionsCount()
@@ -103,19 +123,25 @@ public final class WoolColors {
         var known = records == null ? null : records.original(pos, now);
         var original = known == null ? now : known;
         if (next != original && records != null && records.full() && !records.has(pos)) return false;
-        ourBlock = new Place(chunk, pos);
+        var change = new Change(chunk, pos);
+        boolean changed;
+        ourBlock = change;
         try {
-            if (!ExactChange.apply(level, pos, Wool.block(next).defaultBlockState(), null)) return false;
+            changed = ExactChange.apply(level, (at, state, flags) -> {
+                change.write(state);
+                try { return level.setBlock(at, state, flags); } finally { change.write(null); }
+            }, pos, Wool.block(next).defaultBlockState(), null);
         } finally {
             ourBlock = null;
         }
-        // It is another block now when something took its place for good; that has no color to go back to.
-        if (next == original || color(chunk.getBlockState(pos)) != next) forget(chunk, pos);
+        // What something else put there has no color to go back to, even when it looks like what we wanted.
+        var left = changed ? next : now;
+        if (!change.ours() || left == original || color(chunk.getBlockState(pos)) != left) forget(chunk, pos);
         else {
-            chunk.getData(CHUNK.get()).put(pos, original, next);
+            chunk.getData(CHUNK.get()).put(pos, original, left);
             chunk.setUnsaved(true);
         }
-        return true;
+        return changed;
     }
 
     private static void forget(LevelChunk chunk, BlockPos pos) {
@@ -125,9 +151,14 @@ public final class WoolColors {
         chunk.setUnsaved(true);
     }
 
-    /** Any other change of a wool block, by hand or not, makes its next color the original one. */
-    static void blockChanged(LevelChunk chunk, BlockPos pos, BlockState previous) {
-        if (color(previous) != null && (ourBlock == null || !ourBlock.is(chunk, pos))) forget(chunk, pos);
+    /**
+     * Any other change of a wool block, by hand or not, makes its next color the original one. Called
+     * right after the block is written, before anything that hears of the change can write another one.
+     */
+    public static void blockChanged(LevelChunk chunk, BlockPos pos, BlockState previous, BlockState next) {
+        if (previous == next || !(chunk.getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread()) return;
+        boolean ours = ourBlock != null && ourBlock.wrote(chunk, pos, next);
+        if (!ours && color(previous) != null) forget(chunk, pos);
     }
 
     /**
@@ -135,6 +166,8 @@ public final class WoolColors {
      * Wool we never changed is not looked at.
      */
     static void restore(ForgeAtmospherePrototype runtime, ServerLevel level, LevelChunk chunk, AtmospherePack.Rule rule) {
+        // What stands in a chunk that is still being loaded says nothing about its records yet.
+        if (!LoadedWriteNeighborhood.readable(level, chunk.getPos().getWorldPosition(), 0)) return;
         var records = records(chunk);
         if (records == null || records.isEmpty()) return;
         var tried = new HashSet<BlockPos>();

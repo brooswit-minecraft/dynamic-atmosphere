@@ -121,15 +121,26 @@ class WoolColorsTest {
             + WoolRecords.LIMIT - 1, "a damaged save with one repeated key loads one entry");
     }
 
-    @Test void ourOwnChangeIsOneBlockOfOneChunk() {
+    @Test void onlyTheStateWeWriteAtOurOwnPlaceIsOurs() {
         // Two chunks stand for the same coordinates in two dimensions.
-        Object chunk = new Object(), sameInAnotherDimension = new Object();
+        Object chunk = new Object(), sameInAnotherDimension = new Object(), red = new Object(), stone = new Object();
         var moving = new BlockPos.MutableBlockPos(5, 64, 7);
-        var ours = new WoolColors.Place(chunk, moving);
+        var pos = moving.immutable();
+        var change = new WoolColors.Change(chunk, moving);
         moving.move(1, 0, 0);
-        assertTrue(ours.is(chunk, new BlockPos(5, 64, 7)));
-        assertFalse(ours.is(chunk, moving));
-        assertFalse(ours.is(sameInAnotherDimension, new BlockPos(5, 64, 7)));
+        assertTrue(change.ours(), "nothing was written yet");
+        change.write(red);
+        assertFalse(change.wrote(sameInAnotherDimension, pos, red));
+        assertFalse(change.wrote(chunk, moving, red));
+        assertTrue(change.ours(), "those were other blocks");
+        assertTrue(change.wrote(chunk, pos, red));
+        assertTrue(change.ours());
+        assertFalse(change.wrote(chunk, pos, stone));
+        assertFalse(change.wrote(chunk, pos, red), "somebody else's block of the color we wrote");
+        assertFalse(change.ours());
+        change.write(red);
+        assertTrue(change.wrote(chunk, pos, red), "we put it back");
+        assertTrue(change.ours());
     }
 
     @Test void aVisitTriesOneBlockInEachCell() {

@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
@@ -20,13 +21,17 @@ import net.minecraft.world.entity.animal.Sheep;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.DyeItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.event.level.ChunkEvent;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
 
 /**
  * Test-only: wool and sheep that were not white are recolored over several links, the world is saved and
@@ -38,6 +43,8 @@ final class WoolFixture {
     /** Two cells high in the air: one is left recolored over the restart, the other is for everything else. */
     private static final BlockPos LEFT = new BlockPos(100, 200, 100), OTHER = LEFT.offset(0, 8, 0);
     private static final BlockPos LIME = LEFT, PURPLE = LEFT.offset(1, 0, 0), SHEEP = LEFT.offset(2, 0, 2);
+    /** A place in the End where nothing keeps the land loaded. */
+    private static final BlockPos UNLOADED = new BlockPos(520, 200, 520);
     private static final String RED = "dynamicatmosphere:red_essence", VAPOR = "dynamicatmosphere:vapor", GRIT = "dynamicatmosphere:canyon_grit";
 
     /** Runs once, as soon as the level reports a changed block at {@link #OTHER}. */
@@ -49,6 +56,17 @@ final class WoolFixture {
         var change = onChange;
         onChange = null;
         change.run();
+    }
+
+    /** Runs once, while the chunk at {@link #UNLOADED} of the End is being loaded. */
+    private static Consumer<LevelChunk> onLoad;
+
+    static void onLoad(ChunkEvent.Load event) {
+        if (onLoad == null || !(event.getLevel() instanceof ServerLevel level) || level.dimension() != Level.END
+            || !(event.getChunk() instanceof LevelChunk chunk) || !chunk.getPos().equals(new ChunkPos(UNLOADED))) return;
+        var look = onLoad;
+        onLoad = null;
+        look.accept(chunk);
     }
 
     static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
@@ -68,6 +86,8 @@ final class WoolFixture {
             line = "failed: " + e;
         } finally {
             onChange = null;
+            onLoad = null;
+            SwappingBlock.onLight = null;
             RefusingBlock.refusals = refusals;
         }
         var text = "Wool check: " + line;
@@ -115,7 +135,9 @@ final class WoolFixture {
 
         byHand();
         refused();
+        swapped();
         sameCoordinates();
+        stillLoading();
         unticked(sheep);
         thinGrit();
         level.setBlock(OTHER, Blocks.AIR.defaultBlockState(), QUIET);
@@ -177,6 +199,63 @@ final class WoolFixture {
             cell(OTHER, RED, toRed);
             return onChange == null && level.getBlockState(OTHER) == after && amount(OTHER, RED) == amount - paid
                 && original(level, OTHER) == remembered;
+        });
+    }
+
+    /** Somebody puts wool of the very same color there within one change, and it is still new wool. */
+    private void swapped() {
+        empty(OTHER, RED);
+        check("wool swapped while another block replaces it", () -> {
+            pink(level);
+            var wool = level.getBlockState(OTHER);
+            SwappingBlock.onLight = () -> level.setBlock(OTHER, wool, QUIET);
+            boolean reported = level.setBlock(OTHER, DustFixtureMod.SWAPPING.get().defaultBlockState(), QUIET);
+            // Without the false answer this would not be the case that a look at the result misses.
+            return !reported && SwappingBlock.onLight == null && level.getBlockState(OTHER) == wool && original(level, OTHER) == null;
+        });
+        check("wool of our color from somebody else", () -> {
+            pink(level);
+            int amount = amount(OTHER, RED);
+            var ours = new BlockState[1];
+            onChange = () -> {
+                ours[0] = level.getBlockState(OTHER);
+                level.setBlock(OTHER, Blocks.STONE.defaultBlockState(), QUIET);
+                level.setBlock(OTHER, ours[0], QUIET);
+            };
+            cell(OTHER, RED, toRed);
+            return onChange == null && ours[0] != Blocks.PINK_WOOL.defaultBlockState() && level.getBlockState(OTHER) == ours[0]
+                && amount(OTHER, RED) == amount - redCost && original(level, OTHER) == null;
+        });
+        check("wool of the old color from somebody else", () -> {
+            pink(level);
+            int amount = amount(OTHER, RED);
+            onChange = () -> {
+                level.setBlock(OTHER, Blocks.STONE.defaultBlockState(), QUIET);
+                level.setBlock(OTHER, Blocks.PINK_WOOL.defaultBlockState(), QUIET);
+            };
+            cell(OTHER, RED, toRed);
+            return onChange == null && level.getBlockState(OTHER).is(Blocks.PINK_WOOL)
+                && amount(OTHER, RED) == amount && original(level, OTHER) == null;
+        });
+    }
+
+    /** Land that is still being loaded may not have its blocks yet, so that is no reason to forget a color. */
+    private void stillLoading() {
+        var end = level.getServer().getLevel(Level.END);
+        var asked = new boolean[1];
+        var kept = new boolean[1];
+        check("wool in land that is still loading", () -> {
+            onLoad = chunk -> {
+                var records = chunk.getData(NeoForgeRegistries.ATTACHMENT_TYPES.get(ResourceLocation.fromNamespaceAndPath("dynamicatmosphere", "wool_colors")));
+                FlowerFixture.hidden("WoolRecords", "put", records, UNLOADED, DyeColor.WHITE, DyeColor.PINK);
+                asked[0] = end.getChunkSource().getChunkNow(chunk.getPos().x, chunk.getPos().z) == chunk;
+                FlowerFixture.hidden("WoolColors", "restore", null, FlowerFixture.runtime(), end, chunk, back);
+                kept[0] = (boolean) FlowerFixture.hidden("WoolRecords", "has", records, UNLOADED)
+                    && !(boolean) FlowerFixture.hidden("WoolColors", "recolorOne", null, end, UNLOADED, toRed);
+                FlowerFixture.hidden("WoolRecords", "remove", records, UNLOADED);
+            };
+            end.getChunk(UNLOADED);
+            return asked[0] && kept[0];
         });
     }
 
