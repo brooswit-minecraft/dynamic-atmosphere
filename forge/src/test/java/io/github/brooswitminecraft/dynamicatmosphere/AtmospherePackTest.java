@@ -22,18 +22,15 @@ class AtmospherePackTest {
                 net.minecraft.server.packs.PackType.SERVER_DATA, List.of(pack))) {
             var snapshot = new AtmospherePack(null).prepare(manager,net.minecraft.util.profiling.InactiveProfiler.INSTANCE);
             assertEquals(68, snapshot.materials().size());
-            assertEquals(129, snapshot.worldgen().size());
+            assertEquals(125, snapshot.worldgen().size());
             // What may settle as glowstone or slime comes from their own layers alone.
             assertEquals(List.of("dynamicatmosphere:glowstone_gas", "dynamicatmosphere:slime_block_gas"), snapshot.materials().values().stream()
                 .filter(AtmospherePack.Material::paidOnly).map(AtmospherePack.Material::id).toList());
             assertTrue(snapshot.worldgen().stream().noneMatch(r -> r.blocks().contains(
                 net.minecraft.resources.ResourceLocation.withDefaultNamespace("glowstone"))));
             var caveWater = net.minecraft.resources.ResourceLocation.withDefaultNamespace("water");
-            var caveVapor = snapshot.worldgen().stream().filter(r -> r.material().equals("dynamicatmosphere:vapor")
-                && r.placement() == AtmospherePack.SeedPlacement.CAVE_INTERIOR).toList();
-            assertEquals(1, caveVapor.size());
-            assertEquals(List.of(caveWater), caveVapor.getFirst().blocks());
-            assertEquals(0.35, caveVapor.getFirst().maxFullness());
+            assertTrue(snapshot.worldgen().stream().noneMatch(r -> r.material().equals("dynamicatmosphere:vapor")),
+                "v2 grants exact natural vapor separately from randomized block rules");
             assertEquals(Double.MAX_VALUE, silt(snapshot).maxFullness());
             // Cave fog is vapor: no shipped rule fills caves with cave mist regardless of water.
             assertTrue(snapshot.worldgen().stream().noneMatch(r -> r.material().equals("dynamicatmosphere:cave_mist")));
@@ -42,7 +39,8 @@ class AtmospherePackTest {
             var sampledCave = snapshot.rules().stream().filter(r -> r.trigger().equals("sampled_cave")).toList();
             assertEquals(1, sampledCave.size());
             assertEquals(caveWater, sampledCave.getFirst().target());
-            assertEquals(7, snapshot.clouds().size());
+            assertEquals(8, snapshot.clouds().size());
+            assertTrue(snapshot.clouds().stream().mapToInt(WorldgenCloud::seedCost).sum() <= 2048);
             var silt = silt(snapshot);
             assertEquals(AtmospherePack.SeedPlacement.ADJACENT_WATER, silt.placement());
             var fume = snapshot.worldgen().stream().filter(r -> r.material().equals("dynamicatmosphere:basalt_fume"))

@@ -34,6 +34,10 @@ final class AtmosphereRuleRunner {
     private final LinkedHashMap<ForgeAtmospherePrototype.ChunkKey, LevelChunk> seedQueue =
         new LinkedHashMap<>();
     private static final net.minecraft.core.Direction[] FACES = net.minecraft.core.Direction.values();
+    // Each cold capacity lookup can visit every block of a 4^3 cell. A plant can probe
+    // its own cell and six neighbors; repeated reads of a selected cell are cached.
+    static final int GENERATION_DEBT_COST = (1+6)*64+16;
+    static int generationDebtAttempts(int remaining) { return Math.max(0,remaining)/GENERATION_DEBT_COST; }
     private final Map<net.minecraft.resources.ResourceLocation, WorldgenCloud> cloudLayers = new HashMap<>();
     private List<WorldgenCloud> clouds = List.of();
     private int first;
@@ -116,9 +120,10 @@ final class AtmosphereRuleRunner {
     }
     void trackGeneration(ForgeAtmospherePrototype.ChunkKey key, LevelChunk chunk,
                          boolean newlyGenerated) {
-        if (newlyGenerated && ForgeAtmosphereStorage.seedCursor(chunk) == null)
-            ForgeAtmosphereStorage.seedCursor(chunk, 0);
-        if (ForgeAtmosphereStorage.seedCursor(chunk) != null) seedQueue.put(key, chunk);
+        if (newlyGenerated) ForgeAtmosphereStorage.beginGeneratedChunk(chunk);
+        var generation = ForgeAtmosphereStorage.generation(chunk);
+        if (generation != null && generation.active() || ForgeAtmosphereStorage.seedCursor(chunk) != null)
+            seedQueue.put(key, chunk);
     }
 
     void untrackGeneration(ForgeAtmospherePrototype.ChunkKey key, LevelChunk chunk) {
@@ -126,7 +131,12 @@ final class AtmosphereRuleRunner {
     }
 
     void clearGeneration(boolean cancel) {
-        if (cancel) seedQueue.values().forEach(chunk -> ForgeAtmosphereStorage.seedCursor(chunk, -1));
+        if (cancel) seedQueue.values().forEach(chunk -> {
+            if (ForgeAtmosphereStorage.seedCursor(chunk) != null) ForgeAtmosphereStorage.finishLegacyGeneration(chunk);
+            // Explicit administrative reset cancels remaining work too, never regrants it.
+            var generation = ForgeAtmosphereStorage.generation(chunk);
+            if (generation != null) { generation.cancel(chunk.getSectionsCount()*4096); chunk.setUnsaved(true); }
+        });
         seedQueue.clear();
     }
 
@@ -144,44 +154,109 @@ final class AtmosphereRuleRunner {
                 seedQueue.put(key, chunk);
                 continue;
             }
-            Integer cursor = ForgeAtmosphereStorage.seedCursor(chunk);
-            if (cursor == null) continue;
-            int position = cursor;
-            if (position == 0) for (var cloud : clouds) cloud.seed(level, chunk, runtime);
+            var generation = ForgeAtmosphereStorage.generation(chunk);
+            Integer legacy = ForgeAtmosphereStorage.seedCursor(chunk);
+            if (generation == null && legacy == null || generation != null && generation.complete()) continue;
+            if (generation != null && !generation.mayRetry(tick)) { seedQueue.put(key, chunk); continue; }
+            int position = generation == null ? legacy : generation.cursor();
+            int initialPosition = position;
             int end = chunk.getSectionsCount() * 4096;
             int budget = Math.min(remaining, 4096);
             int spent = 0;
+            boolean cloudPending = generation == null ? position == 0 : !generation.cloudsDone();
+            if (cloudPending) {
+                int cost = clouds.stream().mapToInt(WorldgenCloud::seedCost).sum();
+                // Leave at least one scan operation for a legacy cursor, which has no cloud flag.
+                if (cost >= budget) { seedQueue.put(key, chunk); continue; }
+                for (var cloud : clouds) cloud.seed(level, chunk, runtime);
+                if (generation != null) { generation.finishClouds(); chunk.setUnsaved(true); }
+                spent += cost;
+            }
+            boolean attemptedDebt=false, creditedDebt=false;
+            // Charge the worst-case cold terrain scans, not just one operation per callback.
+            if (generation != null) {
+                int attempts = generationDebtAttempts(budget-spent);
+                var credited = new java.util.HashSet<BlockPos>();
+                int checked= generation.drain(attempts, (debtKey, amount) ->
+                    creditGeneratedVapor(level, chunk, debtKey, amount, credited));
+                attemptedDebt=checked>0;
+                creditedDebt=!credited.isEmpty();
+                spent += checked * GENERATION_DEBT_COST;
+                if (!credited.isEmpty()) {
+                    // Snapshot only these credited cells, never all unrelated dirty work in the chunk.
+                    runtime.flushGenerationVapor(level, credited);
+                    chunk.setUnsaved(true);
+                }
+            }
             var pos = new BlockPos.MutableBlockPos();
-            while (!blockSources.isEmpty() && position < end && spent < budget) {
+            while (position < end && spent < budget && (generation != null || !blockSources.isEmpty())) {
                 int sectionIndex = chunk.getSectionsCount() - 1 - position / 4096;
                 var section = chunk.getSection(sectionIndex);
                 int offset = position % 4096;
-                if (offset == 0 && !section.maybeHas(state -> blockSources.containsKey(state.getBlock()))) {
+                if (offset == 0 && !section.maybeHas(state -> blockSources.containsKey(state.getBlock())
+                    || generation != null && WorldgenVaporSeed.isSource(state))
+                    && (generation == null || !generation.hasOriginalsIn(position,position+4096))) {
                     position += 4096;
+                    if (generation != null) generation.skip(position);
                     spent++;
                     continue;
                 }
                 int x = offset & 15, z = (offset >>> 4) & 15, y = 15 - (offset >>> 8);
-                position++;
-                spent++;
-                var block = section.getBlockState(x, y, z).getBlock();
-                var rules = blockSources.get(block);
-                if (rules == null) continue;
+                var state = section.getBlockState(x, y, z);
+                var rules = blockSources.get(state.getBlock());
+                int cost = 1 + (rules == null ? 0 : rules.size());
+                if (spent + cost > budget) break;
+                spent += cost;
                 pos.set(key.x() * 16 + x, chunk.getMinBuildHeight() + sectionIndex * 16 + y, key.z() * 16 + z);
-                for (var rule : rules) {
-                    seedBlock(level, chunk, pos, rule);
-                    spent++;
+                if (generation != null) {
+                    generation.advance(position, WorldgenVaporSeed.contribution(state), WorldgenVaporSeed.debtKey(chunk,pos,1));
                 }
+                position++;
+                if (rules != null) for (var rule : rules) seedBlock(level, chunk, pos, rule);
             }
             remaining -= spent;
-            if (position < end && !blockSources.isEmpty()) {
+            if (generation != null) {
+                if (!generation.finished() && position == end) {
+                    generation.finishBlocks();
+                    runtime.seedChunkConditions(level, chunk, key, false);
+                }
+                if (generation.active()) {
+                    // Back off when destinations are blocked, not while useful debt is flowing.
+                    if (attemptedDebt && !creditedDebt) generation.backoff(tick);
+                    seedQueue.put(key,chunk);
+                }
+                if (position != initialPosition || cloudPending) chunk.setUnsaved(true);
+            } else if (position < end && !blockSources.isEmpty()) {
                 ForgeAtmosphereStorage.seedCursor(chunk, position);
                 seedQueue.put(key, chunk);
             } else {
-                runtime.seedChunkConditions(level, chunk, key);
-                ForgeAtmosphereStorage.seedCursor(chunk, -1);
+                // A cursor made before v2 has no original-block evidence and is never backfilled.
+                runtime.seedChunkConditions(level, chunk, key, true);
+                ForgeAtmosphereStorage.finishLegacyGeneration(chunk);
             }
         }
+    }
+
+    private int creditGeneratedVapor(ServerLevel level, LevelChunk chunk, int debtKey, int amount, java.util.Set<BlockPos> credited) {
+        BlockPos source = WorldgenVaporSeed.debtPosition(chunk,debtKey);
+        var here = runtime.packCell(level,source,WorldgenVaporSeed.MATERIAL);
+        if (here.capacity() > 0) {
+            int n = runtime.returnPack(level,source,WorldgenVaporSeed.MATERIAL,amount);
+            if (n > 0) credited.add(source);
+            return n;
+        }
+        // Water is credited at the water cell and never shifted. A luminous plant on
+        // a cell edge may have air only across that edge. Stay within this chunk so
+        // the credit and its durable debt are saved together.
+        if ((debtKey & 1) == 0) return 0;
+        for (var face : FACES) {
+            BlockPos at = source.relative(face, AtmosphereGridLayout.CELL_SIZE);
+            if (!inSeedChunk(level,chunk,at)) continue;
+            if (runtime.packCell(level,at,WorldgenVaporSeed.MATERIAL).capacity() <= 0) continue;
+            int n = runtime.returnPack(level,at,WorldgenVaporSeed.MATERIAL,amount);
+            if (n > 0) { credited.add(at); return n; }
+        }
+        return 0;
     }
 
     private void seedBlock(ServerLevel level, LevelChunk chunk, BlockPos pos, AtmospherePack.WorldgenRule rule) {

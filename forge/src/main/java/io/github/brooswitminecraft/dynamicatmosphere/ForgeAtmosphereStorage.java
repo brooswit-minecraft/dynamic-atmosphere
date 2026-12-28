@@ -1,6 +1,8 @@
 package io.github.brooswitminecraft.dynamicatmosphere;
 
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.level.chunk.ChunkAccess;
@@ -61,17 +63,102 @@ public final class ForgeAtmosphereStorage {
         AttachmentType.builder(AtmosphereMomentum::new).serialize(AtmosphereMomentum.CODEC).build());
 
     // Present only while a newly generated chunk has unfinished initialization work.
-    private static final Supplier<AttachmentType<Integer>> SEED_CURSOR = TYPES.register("generation_cursor", () ->
-        AttachmentType.builder(() -> 0).serialize(com.mojang.serialization.Codec.INT).build());
+    private static final Supplier<AttachmentType<Integer>> SEED_CURSOR = TYPES.register("generation_cursor", ForgeAtmosphereStorage::buildSeedCursor);
+    private static AttachmentType<Integer> buildSeedCursor() {
+        return AttachmentType.builder(() -> 0).serialize(com.mojang.serialization.Codec.INT).build();
+    }
 
-    static Integer seedCursor(LevelChunk chunk) {
+    static Integer seedCursor(ChunkAccess chunk) {
         return chunk.getExistingDataOrNull(SEED_CURSOR.get());
     }
 
-    static void seedCursor(LevelChunk chunk, int next) {
+    static void seedCursor(ChunkAccess chunk, int next) {
         if (next < 0) chunk.removeData(SEED_CURSOR.get());
         else chunk.setData(SEED_CURSOR.get(), next);
         chunk.setUnsaved(true);
+    }
+
+    private record Generation(WorldgenVaporSeed seed, CompoundTag unreadable) { }
+    private static final Supplier<AttachmentType<Generation>> GENERATION = TYPES.register("generation_vapor_v2", ForgeAtmosphereStorage::buildGeneration);
+    private static AttachmentType<Generation> buildGeneration() {
+        return AttachmentType.builder(() -> new Generation(new WorldgenVaporSeed(), null))
+            .serialize(new IAttachmentSerializer<CompoundTag, Generation>() {
+                @Override public Generation read(IAttachmentHolder holder, CompoundTag tag, HolderLookup.Provider provider) {
+                    if (!(holder instanceof ChunkAccess chunk)) throw new IllegalArgumentException("generation vapor requires a chunk");
+                    try { return new Generation(WorldgenVaporSeed.decode(tag, chunk.getSectionsCount()*4096), null); }
+                    catch (IllegalArgumentException bad) { return new Generation(null, tag.copy()); }
+                }
+                @Override public CompoundTag write(Generation state, HolderLookup.Provider provider) {
+                    return state.seed() == null ? state.unreadable().copy() : state.seed().encode();
+                }
+            }).build();
+    }
+
+    /** Real serializers for the standalone ProtoChunk attachment test, without a mod-loading event. */
+    static void registerGenerationForTesting() {
+        ForgeMaterialStorage.registerForTesting();
+        registerTestType("generation_cursor",buildSeedCursor());
+        registerTestType("generation_vapor_v2",buildGeneration());
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void registerTestType(String name, AttachmentType<?> type) {
+        var id = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(DynamicAtmosphereMod.MODID,name);
+        if (NeoForgeRegistries.ATTACHMENT_TYPES.containsKey(id)) return;
+        var registry = (net.minecraft.core.WritableRegistry<AttachmentType<?>>) (net.minecraft.core.Registry<?>) NeoForgeRegistries.ATTACHMENT_TYPES;
+        registry.register(net.minecraft.resources.ResourceKey.create(NeoForgeRegistries.Keys.ATTACHMENT_TYPES,id),type,net.minecraft.core.RegistrationInfo.BUILT_IN);
+    }
+
+    /** At the new-chunk event, before queueing onto the server. No terrain reads. */
+    static void beginGeneratedChunk(ChunkAccess chunk) {
+        synchronized (chunk) {
+            // A completed v2 marker also prevents a duplicate new-chunk event from granting twice.
+            // An unfinished old cursor is a legacy scan, not evidence of v2 natural provenance.
+            if (chunk.getExistingDataOrNull(GENERATION.get()) != null || seedCursor(chunk) != null) return;
+            chunk.setData(GENERATION.get(), new Generation(new WorldgenVaporSeed(), null));
+            chunk.setUnsaved(true);
+        }
+    }
+
+    static void finishLegacyGeneration(ChunkAccess chunk) {
+        if (chunk.getExistingDataOrNull(GENERATION.get()) == null) {
+            var done = new WorldgenVaporSeed();
+            done.cancel(chunk.getSectionsCount()*4096);
+            chunk.setData(GENERATION.get(),new Generation(done,null));
+            chunk.setUnsaved(true);
+        }
+        seedCursor(chunk,-1);
+    }
+
+    static WorldgenVaporSeed generation(ChunkAccess chunk) {
+        var state = chunk.getExistingDataOrNull(GENERATION.get());
+        return state == null ? null : state.seed();
+    }
+
+    static boolean hasGenerationMarker(ChunkAccess chunk) { return chunk.getExistingDataOrNull(GENERATION.get()) != null; }
+
+    /** Successful section writes before block callbacks: capture the first original source amount, including zero. */
+    public static void rememberGeneratedVapor(LevelChunk chunk, BlockPos pos, BlockState before, BlockState after) {
+        if (before == null || !(chunk.getLevel() instanceof net.minecraft.server.level.ServerLevel level)
+            || !level.getServer().isSameThread()) return;
+        recordGeneratedSectionWrite(chunk,pos,before,after);
+    }
+
+    // Shared with the real section/attachment regression; caller supplies the old state
+    // returned by a completed palette write, never a speculative or failed mutation.
+    static void recordGeneratedSectionWrite(ChunkAccess chunk, BlockPos pos, BlockState before, BlockState after) {
+        if (before == null || before == after) return;
+        var seed = generation(chunk);
+        if (seed == null || seed.finished()) return;
+        int index = WorldgenVaporSeed.index(chunk,pos);
+        if (index < seed.cursor() || index >= chunk.getSectionsCount()*4096) return;
+        int was = WorldgenVaporSeed.contribution(before), next = WorldgenVaporSeed.contribution(after);
+        if (was != next) { seed.remember(index,was,next); chunk.setUnsaved(true); }
+    }
+
+    static CompoundTag generationSnapshot(ChunkAccess chunk) {
+        var state = chunk.getExistingDataOrNull(GENERATION.get());
+        return state == null ? null : state.seed() == null ? state.unreadable().copy() : state.seed().encode();
     }
 
     /** Reuse the ordinary attachment encoder when the chunk save event follows serialization. */
