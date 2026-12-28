@@ -58,30 +58,37 @@ repositories {
 // runtime (neoforge.mods.toml) but never bundled: compile against the exact pinned GitHub release
 // jar, verified by sha512, the same pattern Layered Block Generation uses for this dependency.
 // Values are captured at configuration time so doLast{} reads no project state.
-def layeredBlocksVersion = rootProject.property("layeredslopes_version") as String
-def layeredBlocksSha512 = rootProject.property("layeredslopes_sha512") as String
-def layeredBlocksJar = layout.buildDirectory.file("layeredslopes/layeredslopes-${layeredBlocksVersion}.jar")
-def downloadLayeredBlocks = tasks.register("downloadLayeredBlocks") {
-    inputs.property("version", layeredBlocksVersion)
-    inputs.property("sha512", layeredBlocksSha512)
-    outputs.file(layeredBlocksJar)
-    doLast {
-        def target = layeredBlocksJar.get().asFile
-        target.parentFile.mkdirs()
-        def url = "https://github.com/brooswit-minecraft/layered-blocks/releases/download/v${layeredBlocksVersion}/layeredslopes-${layeredBlocksVersion}.jar"
-        new URL(url).withInputStream { input -> target.withOutputStream { it << input } }
-        def actual = java.security.MessageDigest.getInstance("SHA-512").digest(target.bytes).encodeHex().toString()
-        if (actual != layeredBlocksSha512) {
-            target.delete()
-            throw new GradleException("Layered Blocks ${layeredBlocksVersion} sha512 mismatch: ${actual}")
+def pinnedJar = { String repository, String key, String name ->
+    def version = rootProject.property("${key}_version") as String
+    def sha512 = rootProject.property("${key}_sha512") as String
+    def jar = layout.buildDirectory.file("${key}/${key}-${version}.jar")
+    def download = tasks.register("download" + name.replace(" ", "")) {
+        inputs.property("version", version)
+        inputs.property("sha512", sha512)
+        outputs.file(jar)
+        doLast {
+            def target = jar.get().asFile
+            target.parentFile.mkdirs()
+            def url = "https://github.com/brooswit-minecraft/${repository}/releases/download/v${version}/${key}-${version}.jar"
+            new URL(url).withInputStream { input -> target.withOutputStream { it << input } }
+            def actual = java.security.MessageDigest.getInstance("SHA-512").digest(target.bytes).encodeHex().toString()
+            if (actual != sha512) {
+                target.delete()
+                throw new GradleException("${name} ${version} sha512 mismatch: ${actual}")
+            }
         }
     }
+    files(jar).builtBy(download)
 }
+def layeredBlocks = pinnedJar("layered-blocks", "layeredslopes", "Layered Blocks")
+// Dynamic Despawn is optional: only atmosphere_to_item rules use it, and they do nothing without it.
+def dynamicDespawn = pinnedJar("dynamic-despawn", "dynamicdespawn", "Dynamic Despawn")
 
 dependencies {
     implementation project(":engine")
-    compileOnly files(layeredBlocksJar).builtBy(downloadLayeredBlocks)
-    runtimeOnly files(layeredBlocksJar).builtBy(downloadLayeredBlocks)
+    compileOnly layeredBlocks
+    runtimeOnly layeredBlocks
+    compileOnly dynamicDespawn
     // Only the isolated fan adapter links Create; never bundle it or require it at runtime.
     compileOnly("com.simibubi.create:create-1.21.1:6.0.10-217:slim") { transitive = false }
     compileOnly("net.createmod.ponder:ponder-neoforge:1.0.81+mc1.21.1") { transitive = false }
@@ -183,7 +190,8 @@ tasks.named("jar", Jar) {
 // required Layered Blocks dependency. Scoped to just that one file: nothing else under
 // resources uses `${}` syntax, and this must not touch pack.mcmeta.
 tasks.named("processResources", ProcessResources) {
-    def replaceProperties = [mod_version: modVersion, layeredslopes_min_version: rootProject.property("layeredslopes_min_version") as String]
+    def replaceProperties = [mod_version: modVersion, layeredslopes_min_version: rootProject.property("layeredslopes_min_version") as String,
+        dynamicdespawn_min_version: rootProject.property("dynamicdespawn_min_version") as String]
     inputs.properties replaceProperties
     filesMatching("META-INF/neoforge.mods.toml") {
         expand replaceProperties

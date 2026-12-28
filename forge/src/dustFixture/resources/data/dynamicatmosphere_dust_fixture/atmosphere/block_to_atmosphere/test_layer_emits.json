@@ -1,6 +1,6 @@
 {
   "on": "ongoing",
-  "blocks": ["dynamicatmosphere_dust_fixture:test_block", "dynamicatmosphere_dust_fixture:test_layer"],
+  "blocks": ["dynamicatmosphere_dust_fixture:test_block", "dynamicatmosphere_dust_fixture:test_layer", "dynamicatmosphere_dust_fixture:test_layer_side"],
   "material": "dynamicatmosphere:exhaust",
   "placement": "at_block",
   "takes_layer": true,

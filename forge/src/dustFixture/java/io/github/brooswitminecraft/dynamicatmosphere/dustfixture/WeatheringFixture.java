@@ -6,6 +6,8 @@ import com.google.gson.JsonParser;
 import io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereMod;
 import io.github.brooswitminecraft.layeredslopes.Anchor;
 import io.github.brooswitminecraft.layeredslopes.LayeredBlock;
+import io.github.brooswitminecraft.layeredslopes.LayeredMaterials;
+import io.github.brooswitminecraft.layeredslopes.LayeredSideBlock;
 import java.io.IOException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -15,6 +17,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -160,21 +163,23 @@ final class WeatheringFixture {
         return 8 * (int) Arrays.stream(room(state, site)).filter(BlockState::isAir).count();
     }
 
-    /** A cell around one block, with no place in it where a dirt layer could settle. */
+    /**
+     * A cell around one block, with no place in it where a dirt layer could settle: a full block's own sides
+     * are walls, but the open places beside them have water below, and Dust settles only in dry places.
+     */
     private static BlockState[] room(BlockState state, Site site) {
         var room = new BlockState[64];
         for (int x = 0; x < 4; x++) for (int z = 0; z < 4; z++) {
             boolean near = Math.abs(x - 1) + Math.abs(z - 1) == 1;
             if (site == Site.SHORT) {
                 // Six open blocks: thick enough for each rule, yet holding less than one cost.
-                if (z == 1 && x > 1) column(room, x, z, WEB, AIR, AIR, WEB);
-                else if (z == 2 && (x == 1 || x == 2)) column(room, x, z, WEB, AIR, WEB, WEB);
-                else column(room, x, z, BEDROCK, BEDROCK, BEDROCK, BEDROCK);
+                if (z == 1 && x > 1) column(room, x, z, WEB, x == 2 ? WATER : AIR, AIR, WEB);
+                else if (z == 2 && x > 0) column(room, x, z, WEB, AIR, WEB, WEB);
+                else column(room, x, z, WEB, WEB, WEB, WEB);
             }
-            else if (site == Site.ENCLOSED && near) column(room, x, z, WEB, AIR, BEDROCK, WEB);
-            else if (site == Site.BESIDE_WATER && x == 0 && z < 3)
-                column(room, x, z, WEB, BEDROCK, z == 1 ? WATER : BEDROCK, BEDROCK);
-            else column(room, x, z, WEB, AIR, AIR, WEB);
+            else if (site == Site.ENCLOSED && near) column(room, x, z, WEB, AIR, WEB, WEB);
+            else if (site == Site.BESIDE_WATER && x == 0 && z == 1) column(room, x, z, WEB, WATER, WATER, WEB);
+            else column(room, x, z, WEB, near ? WATER : AIR, AIR, WEB);
         }
         boolean hangs = state.getOptionalValue(LayeredBlock.ANCHOR).orElse(Anchor.FLOOR) == Anchor.CEILING;
         column(room, 1, 1, WEB, hangs ? AIR : WEB, state, WEB);
@@ -191,7 +196,7 @@ final class WeatheringFixture {
             var stack = layer.setValue(LayeredBlock.ANCHOR, anchor);
             for (var kind : List.of(Kind.SETTLE, Kind.NO_MATERIAL, Kind.TOO_THIN)) settle(cells, kind, rule, floor ? 0 : 3,
                 stack.setValue(LayeredBlock.LAYERS, 1), 0, floor ? AIR : WEB, AIR, AIR, floor ? WEB : AIR);
-            settle(cells, Kind.WET, rule, 0, null, 100, floor ? AIR : WEB, AIR, AIR, floor ? WEB : AIR);
+            settle(cells, Kind.WET, rule, floor ? 0 : 3, null, 100, floor ? AIR : WEB, AIR, AIR, floor ? WEB : AIR);
             for (int layers = 1; layers <= 4; layers++) {
                 var now = stack.setValue(LayeredBlock.LAYERS, layers);
                 settle(cells, layers < 4 ? Kind.SETTLE : Kind.FULL_STACK, rule, floor ? 0 : 3,
@@ -210,20 +215,38 @@ final class WeatheringFixture {
             layer.setValue(LayeredBlock.ANCHOR, Anchor.CEILING).setValue(LayeredBlock.LAYERS, 2), BEDROCK);
         settle(cells, Kind.NO_SUPPORT, rule, 0, null, 0, WEB, layer.setValue(LayeredBlock.LAYERS, 2), AIR, WEB);
         settle(cells, Kind.WET, rule, 0, null, 0, WATER, AIR, AIR, WEB);
+        var side = LayeredMaterials.sideOf((LayeredBlock) layer.getBlock()).orElseThrow().defaultBlockState();
+        for (var wall : Direction.Plane.HORIZONTAL) {
+            var one = side.setValue(LayeredSideBlock.SUPPORT, wall);
+            wall(cells, Kind.SETTLE, rule, wall, BEDROCK, AIR, one, 0);
+            int layers = 1 + wall.get2DDataValue();
+            var now = one.setValue(LayeredBlock.LAYERS, layers);
+            if (layers < 4) wall(cells, Kind.SETTLE, rule, wall, BEDROCK, now, one.setValue(LayeredBlock.LAYERS, layers + 1), 0);
+            else wall(cells, Kind.FULL_STACK, rule, wall, BEDROCK, now, now, 0);
+        }
+        wall(cells, Kind.WET, rule, Direction.EAST, WATER, AIR, AIR, 0);
+        wall(cells, Kind.WET, rule, Direction.EAST, BEDROCK, AIR, AIR, 100);
+        wall(cells, Kind.NO_SUPPORT, rule, Direction.EAST, Blocks.OAK_FENCE.defaultBlockState(), AIR, AIR, 0);
         // Six open blocks, one of them a dry floor.
         var few = new BlockState[64];
-        Arrays.fill(few, BEDROCK);
-        column(few, 1, 1, AIR, WEB, WEB, WEB);
+        Arrays.fill(few, WEB);
+        column(few, 1, 1, BEDROCK, AIR, WEB, WEB);
         for (int x = 0; x < 4; x++) column(few, x, 3, WEB, AIR, WEB, WEB);
         column(few, 3, 2, WEB, AIR, WEB, WEB);
-        add(cells, Kind.BELOW_COST, rule, few, index(1, 0, 1), AIR, 0, 0);
+        add(cells, Kind.BELOW_COST, rule, few, index(1, 1, 1), AIR, 0, 0);
     }
 
-    /** One column to settle in between bedrock; {@code vapor} is in percent of what the cell holds. */
+    private static void wall(List<Cell> cells, Kind kind, Rule rule, Direction wall, BlockState against, BlockState now, BlockState after, int vapor) {
+        var room = LayerExchangeFixture.wallRoom(wall, against, AIR, now, AIR);
+        int air = 8 * (int) Arrays.stream(room).filter(BlockState::isAir).count();
+        add(cells, kind, rule, room, index(1, 1, 1), after, kind == Kind.SETTLE ? 1 : 0, vapor * air / 100);
+    }
+
+    /** One column to settle in between cobweb; {@code vapor} is in percent of what the cell holds. */
     private static void settle(List<Cell> cells, Kind kind, Rule rule, int y, BlockState laid, int vapor, BlockState... column) {
         var room = new BlockState[64];
         for (int x = 0; x < 4; x++) for (int z = 0; z < 4; z++)
-            if (Math.abs(x - 1) + Math.abs(z - 1) == 1) column(room, x, z, BEDROCK, BEDROCK, BEDROCK, BEDROCK);
+            if (Math.abs(x - 1) + Math.abs(z - 1) == 1) column(room, x, z, WEB, WEB, WEB, WEB);
             else column(room, x, z, WEB, AIR, AIR, WEB);
         column(room, 1, 1, column);
         int air = 8 * (int) Arrays.stream(room).filter(BlockState::isAir).count();
@@ -283,6 +306,11 @@ final class WeatheringFixture {
         for (var pos : BlockPos.betweenClosed(ORIGIN.offset(-4, -4, -4), ORIGIN.offset(SIDE * STEP, LEVELS * STEP, SIDE * STEP)))
             level.setBlock(pos, BEDROCK, QUIET);
         for (var cell : cells) {
+            // Cobweb around the room, so nothing outside the room can carry a layer.
+            for (var pos : BlockPos.betweenClosed(cell.origin().offset(-1, -1, -1), cell.origin().offset(4, 4, 4))) level.setBlock(pos, WEB, QUIET);
+            // Except under the bottom or over the top of the room, where that is the place to settle.
+            if (cell.at() == index(1, 0, 1)) level.setBlock(cell.pos().below(), BEDROCK, QUIET);
+            if (cell.at() == index(1, 3, 1)) level.setBlock(cell.pos().above(), BEDROCK, QUIET);
             for (int i = 0; i < 64; i++) level.setBlock(cell.pos(i), cell.before()[i], QUIET);
             int capacity = amountAndCapacity(level, cell.pos(), cell.rule().material())[1], start = cell.start();
             if (capacity != cell.capacity()) throw new IllegalStateException(cell.kind() + " cell holds " + capacity + ", not " + cell.capacity());

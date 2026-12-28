@@ -1,6 +1,7 @@
 {
   "color": "fog",
   "optical_density": 1.2,
+  "cohesion_units": 0,
   "preferred_height": "cloudline",
   "temperature_heights": [
     {
