@@ -347,7 +347,7 @@ final class ForgeAtmospherePrototype {
 
             public Vec3 current(AtmosphereGrid.CellKey<ResourceKey<Level>> key) {
                 var owner = state(key);
-                return owner == null ? Vec3.ZERO : AtmosphereMomentum.current(owner.chunk, index(key));
+                return owner == null ? Vec3.ZERO : EffectiveCurrent.at(owner.chunk, key.x(), key.y(), key.z());
             }
 
             public void moved(AtmosphereGrid.CellKey<ResourceKey<Level>> from,
@@ -381,12 +381,12 @@ final class ForgeAtmospherePrototype {
         if (current.lengthSqr() >= 1.0e-8) EntityWindTargets.apply(entity, current, level.getGameTime());
     }
 
-    /** The simulated current in this entity's cell; zero in still air or an unloaded chunk. */
+    /** The combined current in this entity's cell; zero in still air or an unloaded chunk. */
     private static Vec3 currentAt(net.minecraft.world.entity.Entity entity, ServerLevel level) {
         var pos = entity.blockPosition();
         var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
         return chunk == null ? Vec3.ZERO
-            : AtmosphereMomentum.current(chunk, AtmosphereMomentum.index(pos.getX(), pos.getY(), pos.getZ()));
+            : EffectiveCurrent.at(chunk, pos.getX() >> 2, pos.getY() >> 2, pos.getZ() >> 2);
     }
 
     void vaporRainCandidates(ServerLevel level, int x, int z, int minY, int height, java.util.BitSet target) {
@@ -3007,6 +3007,7 @@ final class ForgeAtmospherePrototype {
         int size
     ) {
         int air = 0;
+        int liquid = 0;
         boolean bedrock = false;
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         for (int y = 0; y < size; y++) {
@@ -3017,11 +3018,12 @@ final class ForgeAtmospherePrototype {
                         var block = chunk.getBlockState(pos);
                         if (ForgeCapacityBlockClassifier.isEmptySpace(block)) air++;
                         if (ForgeCapacityBlockClassifier.blocksDownwardTransfer(block)) bedrock = true;
+                        if (ForgeCapacityBlockClassifier.holdsLiquid(block)) liquid++;
                     }
                 }
             }
         }
-        return new TerrainFactsCache.Scan(air, bedrock);
+        return new TerrainFactsCache.Scan(air, bedrock, liquid);
     }
 
     private boolean canTransferDown(

@@ -51,6 +51,20 @@ class ForgeCapacityBlockClassifierTest {
         check(Blocks.KELP.defaultBlockState(), false, true);
     }
 
+    @Test
+    void onlyBlocksHoldingFluidCountAsLiquid() {
+        var slab = Blocks.OAK_SLAB.defaultBlockState();
+        for (var dry : new BlockState[] {Blocks.AIR.defaultBlockState(), Blocks.STONE.defaultBlockState(),
+            Blocks.BEDROCK.defaultBlockState(), slab}) {
+            assertEquals(false, ForgeCapacityBlockClassifier.holdsLiquid(dry), dry.toString());
+        }
+        for (var wet : new BlockState[] {Blocks.WATER.defaultBlockState(), Blocks.LAVA.defaultBlockState(),
+            Blocks.WATER.defaultBlockState().setValue(LiquidBlock.LEVEL, 7), Blocks.KELP.defaultBlockState(),
+            Blocks.BUBBLE_COLUMN.defaultBlockState(), slab.setValue(BlockStateProperties.WATERLOGGED, true)}) {
+            assertEquals(true, ForgeCapacityBlockClassifier.holdsLiquid(wet), wet.toString());
+        }
+    }
+
     private static void check(BlockState state, boolean emptySpace, boolean downwardBarrier) {
         assertEquals(emptySpace, ForgeCapacityBlockClassifier.isEmptySpace(state), state.toString());
         assertEquals(downwardBarrier, ForgeCapacityBlockClassifier.blocksDownwardTransfer(state), state.toString());

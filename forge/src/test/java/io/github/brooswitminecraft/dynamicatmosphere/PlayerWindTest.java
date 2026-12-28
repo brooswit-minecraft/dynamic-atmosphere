@@ -17,7 +17,7 @@ class PlayerWindTest {
         double vx = 0, x = 0, maxPush = 0, maxChange = 0, previous = 0;
         for (int tick = 0; tick < ticks; tick++) {
             if (tick % PlayerWind.SAMPLE_INTERVAL_TICKS == 0) follower.receive(1, 0);
-            double push = follower.step(vx, 0, PlayerWind.pushes(mode))[0];
+            double push = follower.step(vx, 0, PlayerWind.pushes(mode), false)[0];
             maxPush = Math.max(maxPush, Math.abs(push));
             maxChange = Math.max(maxChange, Math.abs(push - previous));
             previous = push;
@@ -83,24 +83,70 @@ class PlayerWindTest {
 
     @Test void aStepInTheSampledCurrentIsSpreadOverSeveralTicks() {
         var follower = new PlayerWind.Follower();
-        for (int i = 0; i < 60; i++) { follower.receive(1, 0); follower.step(0, 0, true); }
+        for (int i = 0; i < 60; i++) { follower.receive(1, 0); follower.step(0, 0, true, false); }
         follower.receive(-1, 0); // a sharp reversal, as at a cell boundary
         double first = follower.windX();
-        follower.step(0, 0, true);
+        follower.step(0, 0, true, false);
         assertTrue(follower.windX() > 0.4, "smoothed wind must not jump; got " + follower.windX());
-        for (int i = 0; i < 30; i++) follower.step(0, 0, true);
+        for (int i = 0; i < 30; i++) follower.step(0, 0, true, false);
         assertTrue(follower.windX() < -0.95, "and still converges; got " + follower.windX() + " from " + first);
     }
 
     @Test void currentFadesWhenTheServerGoesQuietOrThePlayerStartsFlying() {
         var follower = new PlayerWind.Follower();
         follower.receive(1, 0);
-        for (int i = 0; i < 20; i++) follower.step(0, 0, true);
+        for (int i = 0; i < 20; i++) follower.step(0, 0, true, false);
         assertEquals(1, follower.engaged(), 1e-12);
-        follower.step(0, 0, false);
+        follower.step(0, 0, false, false);
         assertEquals(1 - 1.0 / PlayerWind.ENGAGE_TICKS, follower.engaged(), 1e-12);
-        for (int i = 0; i < PlayerWind.STALE_TICKS + 40; i++) follower.step(0, 0, true);
+        for (int i = 0; i < PlayerWind.STALE_TICKS + 40; i++) follower.step(0, 0, true, false);
         assertEquals(0, follower.windX(), 1e-3);
+    }
+
+    /** An established east wind, felt in full. */
+    private static PlayerWind.Follower blown() {
+        var follower = new PlayerWind.Follower();
+        for (int i = 0; i < 40; i++) {
+            if (i % PlayerWind.SAMPLE_INTERVAL_TICKS == 0) follower.receive(1, 0);
+            follower.step(0, 0, true, false);
+        }
+        assertTrue(follower.step(0, 0, true, false)[0] > 0.9 * PlayerWind.MAX_ACCELERATION);
+        return follower;
+    }
+
+    @Test void goingUnderAFluidStopsThePushOnThatVeryTick() {
+        // Without any new sample, with the zero sample just in, and with an older windy one still arriving.
+        for (double[] sample : new double[][] {null, {0, 0}, {1, 0}}) {
+            var follower = blown();
+            for (int tick = 0; tick < 50; tick++) {
+                if (sample != null) follower.receive(sample[0], sample[1]);
+                assertArrayEquals(new double[] {0, 0}, follower.step(0, 0, true, true), 0, "tick " + tick);
+            }
+            assertEquals(0, follower.windX(), 0);
+            assertEquals(0, follower.engaged(), 0);
+        }
+    }
+
+    @Test void theWindFadesInAgainAfterResurfacing() {
+        // A dip too short for the server to notice: no new sample comes, and the old one still counts.
+        var follower = blown();
+        for (int i = 0; i < 2; i++) follower.step(0, 0, true, true);
+        double previous = 0;
+        for (int tick = 0; tick < 40; tick++) {
+            double push = follower.step(0, 0, true, false)[0];
+            assertTrue(push >= previous && push - previous <= 0.15 * PlayerWind.MAX_ACCELERATION, "tick " + tick + ": " + push);
+            previous = push;
+        }
+        assertTrue(previous > 0.9 * PlayerWind.MAX_ACCELERATION);
+
+        // A long dive: the server has said zero, so the air is still until it reports wind again.
+        follower = blown();
+        follower.receive(0, 0);
+        for (int i = 0; i < 20; i++) follower.step(0, 0, true, true);
+        for (int i = 0; i < 20; i++) assertArrayEquals(new double[] {0, 0}, follower.step(0, 0, true, false), 0);
+        follower.receive(1, 0);
+        for (int i = 0; i < 40; i++) previous = follower.step(0, 0, true, false)[0];
+        assertTrue(previous > 0.9 * PlayerWind.MAX_ACCELERATION);
     }
 
     @Test void sampledCurrentIsContinuousAcrossCellBoundaries() {

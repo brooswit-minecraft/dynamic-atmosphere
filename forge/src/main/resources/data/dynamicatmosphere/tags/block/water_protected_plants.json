@@ -1,0 +1,20 @@
+{
+  "replace": false,
+  "values": [
+    "#minecraft:crops",
+    "#minecraft:flowers",
+    "#minecraft:saplings",
+    "minecraft:glow_lichen",
+    "minecraft:hanging_roots",
+    "minecraft:bamboo",
+    "minecraft:bamboo_sapling",
+    "minecraft:sugar_cane",
+    "minecraft:nether_sprouts",
+    "minecraft:crimson_roots",
+    "minecraft:warped_roots",
+    "minecraft:cocoa",
+    "minecraft:cactus",
+    "minecraft:chorus_plant",
+    "minecraft:chorus_flower"
+  ]
+}

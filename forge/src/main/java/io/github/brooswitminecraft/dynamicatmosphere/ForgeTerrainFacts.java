@@ -36,7 +36,8 @@ public final class ForgeTerrainFacts {
         if (cache != null) cache.blockChanged(pos.getX(), pos.getY(), pos.getZ(),
             ForgeCapacityBlockClassifier.isEmptySpace(previous), ForgeCapacityBlockClassifier.isEmptySpace(next),
             ForgeCapacityBlockClassifier.blocksDownwardTransfer(previous),
-            ForgeCapacityBlockClassifier.blocksDownwardTransfer(next));
+            ForgeCapacityBlockClassifier.blocksDownwardTransfer(next),
+            ForgeCapacityBlockClassifier.holdsLiquid(previous), ForgeCapacityBlockClassifier.holdsLiquid(next));
     }
 
     static void clear(LevelChunk chunk) {
