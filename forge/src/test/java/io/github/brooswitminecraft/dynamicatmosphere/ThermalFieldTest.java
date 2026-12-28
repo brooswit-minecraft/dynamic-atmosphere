@@ -164,6 +164,9 @@ class ThermalFieldTest {
         assertEquals(small,field.totalEnergy());assertFalse(field.verified(A));
         assertEquals(small-initial,field.structuralExchange());
         world.volumes.put(A,1);
+        assertTrue(Double.isNaN(field.actualTemperature(A,1,3,world)),"known volume alone cannot restore thermal authority");
+        assertEquals(8,field.capacity(A,8,3,world));
+        field.advance(3,0,world);
         assertEquals(4,field.actualTemperature(A,1,3,world));
         assertTrue(field.verified(A));assertEquals(small,field.totalEnergy());
         world.volumes.put(A,0);
@@ -291,6 +294,37 @@ class ThermalFieldTest {
         field.advance(1,64,world);
         assertTrue(field.actualTemperature(A,64,1,world)>.5,"source not serviced after unknown frontier backlog");
         assertTrue(field.volumeProbes()<=ThermalField.MAX_VOLUME_PROBES);
+    }
+
+    @Test void signedSnapshotRestoresWithoutAuthorityOrEnergyReset() {
+        var world=new World();var marks=new ArrayList<CellKey<String>>();var field=new ThermalField<String>(marks::add);
+        world.put(A,64,4,0,0,0);world.put(B,16,-2,0,0,0);
+        field.temperature(A,64,0,world);field.temperature(B,16,0,world);field.advance(0,0,world);
+        long initial=field.totalEnergy();var saved=field.snapshot("test",0,0);
+        assertEquals(2,saved.size());assertEquals(1,marks.size());assertTrue(field.dirtyChunk("test",0,0));
+        field.saved("test",0,0);assertFalse(field.dirtyChunk("test",0,0));field.removeChunk("test",0,0);
+        assertEquals(0,field.totalEnergy());assertFalse(field.dirtyChunk("test",0,0));
+        field.restore("test",saved,200);assertEquals(initial,field.totalEnergy());assertFalse(field.verified(A));assertFalse(field.verified(B));
+        assertEquals(512,field.capacity(A,512,200,world));assertEquals(128,field.capacity(B,128,200,world));
+        assertTrue(Double.isNaN(field.actualTemperature(A,64,200,world)));
+        assertEquals(-1,ThermalField.pressureCapacity(512,field.verified(A)));
+        assertFalse(field.dirtyChunk("test",0,0));
+        field.advance(201,0,world);assertTrue(field.verified(A));assertTrue(field.verified(B));
+        assertEquals(4,field.actualTemperature(A,64,201,world));assertEquals(-2,field.actualTemperature(B,16,201,world));
+        assertEquals(initial,field.totalEnergy());assertEquals(0,field.structuralExchange());
+        field.advance(202,2,world);assertEquals(initial,field.totalEnergy());assertTrue(field.dirtyChunk("test",0,0));
+        assertEquals(2,marks.size());
+    }
+
+    @Test void parkedRestoreSurvivesUnknownTerrainAndKnownVolumeChangeAccountsEnergy() {
+        var world=new World();var field=new ThermalField<String>();
+        long energy=ThermalField.energy(-2,64);var snap=List.of(new ThermalChunkData.Cell(0,0,0,64,energy));
+        field.restore("test",snap,0);field.advance(0,32,world);
+        assertEquals(energy,field.totalEnergy());assertFalse(field.verified(A));assertEquals(snap,field.snapshot("test",0,0));
+        world.put(A,16,.5,0,0,0);assertTrue(Double.isNaN(field.actualTemperature(A,16,1,world)));
+        field.advance(1,0,world);assertEquals(-2,field.actualTemperature(A,16,1,world));
+        assertEquals(ThermalField.energy(-2,16),field.totalEnergy());assertEquals(field.totalEnergy()-energy,field.structuralExchange());
+        assertTrue(field.dirtyChunk("test",0,0));
     }
 
     @Test void existingPressureRelievesThermalExpansionWithoutCreatingOrDestroyingGas() {

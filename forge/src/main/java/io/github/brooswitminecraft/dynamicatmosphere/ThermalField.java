@@ -1,6 +1,7 @@
 package io.github.brooswitminecraft.dynamicatmosphere;
 
 import java.util.*;
+import java.util.function.Consumer;
 import io.github.brooswitminecraft.dynamicatmosphere.AtmosphereGrid.CellKey;
 
 /** Server-owned sparse signed energy; expensive facts and neighbor probes are scheduler-only. */
@@ -14,7 +15,7 @@ final class ThermalField<D> {
         MAX_ORDINARY_PENDING=MAX_PENDING-MAX_SOURCE_PENDING-MAX_DIRECT_PENDING;
     static final int IDLE_TICKS = 200;
     private static final int BLOCKED_TTL=20, MAX_BLOCKED=8192, MISSING_QUERY_SLOTS=8192;
-    private static final boolean PROFILE=Boolean.getBoolean("dynamicatmosphere.thermalProfile");
+    static final boolean PROFILE=Boolean.getBoolean("dynamicatmosphere.thermalProfile");
     static final int[][] FACES = {{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}};
 
     interface Environment<D> {
@@ -30,13 +31,13 @@ final class ThermalField<D> {
                 throw new IllegalArgumentException("invalid thermal terrain facts");
         }
     }
-    private record Chunk<D>(D dimension, int x, int z) {}
+    record Chunk<D>(D dimension, int x, int z) {}
     private record Edge<D>(CellKey<D> first, CellKey<D> second) {}
     private static final class Entry {
         long energy, refresh, lastReservoirTick, lastTouch, lastQueryTick=Long.MIN_VALUE, lastExplicitTick=Long.MIN_VALUE;
         int volume, cachedVolume=-1, cachedCapacity;
         long cachedEnergy;
-        boolean material, geometryKnown=true;
+        boolean material, geometryKnown=true, factsKnown=true;
         Facts facts;
         Entry(int volume, Facts facts, long tick) {
             this.volume=volume; this.facts=facts; refresh=tick+FACTS_PERIOD;
@@ -53,7 +54,7 @@ final class ThermalField<D> {
         }
         boolean source() { return facts.lava()>0 || facts.ice()>0; }
         boolean gradient() { return Math.abs(temperature()-facts.baseline())>.015; }
-        boolean ambient() { return geometryKnown && !source() && !material && energy==energy(facts.baseline(),volume); }
+        boolean ambient() { return geometryKnown && factsKnown && !source() && !material && energy==energy(facts.baseline(),volume); }
     }
     /** Signed nonbaseline energy remains here even if its entry is parked outside the active queue. */
     private final Map<CellKey<D>,Entry> cells=new HashMap<>();
@@ -62,6 +63,31 @@ final class ThermalField<D> {
         ordinaryDue=new LinkedHashSet<>(), nonSourceDue=new LinkedHashSet<>();
     private final LinkedHashSet<CellKey<D>> pending=new LinkedHashSet<>(), urgent=new LinkedHashSet<>(), sourcePending=new LinkedHashSet<>(), directPending=new LinkedHashSet<>();
     private final Map<Chunk<D>,Set<CellKey<D>>> byChunk=new HashMap<>();
+    private final LinkedHashSet<Chunk<D>> dirtyChunks=new LinkedHashSet<>();
+    private final Consumer<CellKey<D>> markUnsaved;
+    ThermalField(){this(k->{});}
+    ThermalField(Consumer<CellKey<D>> markUnsaved){this.markUnsaved=Objects.requireNonNull(markUnsaved);}
+    private void dirty(CellKey<D> key){if(dirtyChunks.add(chunk(key)))markUnsaved.accept(key);}
+    boolean dirtyChunk(D dimension,int x,int z){return dirtyChunks.contains(new Chunk<>(dimension,x,z));}
+    List<Chunk<D>> dirtyBatch(int limit){return dirtyChunks.stream().limit(limit).toList();}
+    void saved(D dimension,int x,int z){dirtyChunks.remove(new Chunk<>(dimension,x,z));}
+    List<ThermalChunkData.Cell> snapshot(D dimension,int x,int z){
+        var keys=byChunk.get(new Chunk<>(dimension,x,z));if(keys==null)return List.of();
+        var result=new ArrayList<ThermalChunkData.Cell>(keys.size());
+        for(var key:keys){var e=cells.get(key);if(e!=null)result.add(new ThermalChunkData.Cell(key.x(),key.y(),key.z(),e.volume,e.energy));}
+        return result;
+    }
+    /** Never apply stored capacity or run a reservoir until loaded terrain facts revalidate it. */
+    void restore(D dimension,List<ThermalChunkData.Cell> saved,long tick){
+        for(var cell:saved){
+            var key=new CellKey<>(dimension,cell.x(),cell.y(),cell.z());
+            if(cells.containsKey(key))throw new IllegalStateException("duplicate thermal restore");
+            var e=new Entry(cell.volume(),new Facts(REFERENCE,0,0,0),tick);
+            e.energy=cell.energy();e.geometryKnown=false;e.factsKnown=false;e.refresh=0;e.lastQueryTick=Long.MIN_VALUE;
+            cells.put(key,e);byChunk.computeIfAbsent(chunk(key),ignored->new HashSet<>()).add(key);
+            request(key,true);
+        }
+    }
     // Short-lived no-transfer hints, not thermal state. Mutations and actual positive queries invalidate.
     private final LinkedHashMap<CellKey<D>,Long> blocked=new LinkedHashMap<>();
     // Same-tick negative query memo: direct-mapped, fixed size; collisions only cause redundant work.
@@ -70,13 +96,14 @@ final class ThermalField<D> {
     private final long[] missingQueryTicks=new long[MISSING_QUERY_SLOTS];
     private long queryCalls,queryNanos,queryHits,materialCalls,materialNanos,advanceCalls,advanceNanos,
         acquireNanos,factCalls,factNanos,probeCalls,probeNanos,reservoirNanos,pairNanos,bookkeepingNanos,
-        pairTransfers,negativeHits,missingHits;
+        pairTransfers,negativeHits,missingHits,storageCalls,storageNanos;
     record Profile(long queryCalls,long queryNanos,long queryHits,long materialCalls,long materialNanos,
         long advanceCalls,long advanceNanos,long acquireNanos,long factCalls,long factNanos,long probeCalls,
-        long probeNanos,long reservoirNanos,long pairNanos,long bookkeepingNanos,long pairTransfers,long negativeHits,long missingHits){}
+        long probeNanos,long reservoirNanos,long pairNanos,long bookkeepingNanos,long pairTransfers,long negativeHits,long missingHits,long storageCalls,long storageNanos){}
     Profile profile(){return new Profile(queryCalls,queryNanos,queryHits,materialCalls,materialNanos,advanceCalls,
         advanceNanos,acquireNanos,factCalls,factNanos,probeCalls,probeNanos,reservoirNanos,pairNanos,
-        bookkeepingNanos,pairTransfers,negativeHits,missingHits);}
+        bookkeepingNanos,pairTransfers,negativeHits,missingHits,storageCalls,storageNanos);}
+    void recordStorage(long nanos){if(PROFILE){storageCalls++;storageNanos+=nanos;}}
     private static long startProfile(){return PROFILE?System.nanoTime():0;}
     private static long endProfile(long start){return PROFILE?System.nanoTime()-start:0;}
     private long budgetTick=Long.MIN_VALUE;
@@ -100,6 +127,7 @@ final class ThermalField<D> {
     private void remove(CellKey<D> key) {
         pending.remove(key); urgent.remove(key); sourcePending.remove(key); directPending.remove(key); park(key); ambient.remove(key);
         if(cells.remove(key)==null)return;
+        dirty(key);
         var keys=byChunk.get(chunk(key));
         if(keys!=null){keys.remove(key);if(keys.isEmpty())byChunk.remove(chunk(key));}
     }
@@ -112,7 +140,7 @@ final class ThermalField<D> {
         pending.remove(key);urgent.remove(key);sourcePending.remove(key);directPending.remove(key);
         park(key);ambient.remove(key);
         Entry e=cells.get(key);
-        if(e!=null){e.geometryKnown=false;e.refresh=0;}
+        if(e!=null){e.geometryKnown=false;e.factsKnown=false;e.refresh=0;e.lastQueryTick=Long.MIN_VALUE;}
         // Do not erase retained signed energy on a transient unknown geometry/availability result.
     }
     /** Public local-temperature requests never perform structural terrain probes synchronously. */
@@ -121,17 +149,18 @@ final class ThermalField<D> {
         // Keep an already-queued request in place; repeated consumer reads must not starve it.
         park(key);ambient.remove(key);
         Entry e=cells.get(key);
-        if(e!=null){e.geometryKnown=false;e.refresh=0;}
+        if(e!=null){e.geometryKnown=false;e.factsKnown=false;e.refresh=0;e.lastQueryTick=Long.MIN_VALUE;}
         if(e!=null&&e.source())requestSource(key);else requestDirect(key);
     }
     void removeChunk(D dimension,int x,int z) {
-        var keys=byChunk.remove(new Chunk<>(dimension,x,z));
+        var chunk=new Chunk<>(dimension,x,z);dirtyChunks.remove(chunk);
+        var keys=byChunk.remove(chunk);
         if(keys!=null)for(var key:keys){cells.remove(key);park(key);ambient.remove(key);pending.remove(key);urgent.remove(key);sourcePending.remove(key);directPending.remove(key);}
         // Pending-only requests contain no thermal state: their loaded-only probe will discard stale coordinates.
     }
     void clear() {
         cells.clear();due.clear();sourceDue.clear();gradientDue.clear();ordinaryDue.clear();nonSourceDue.clear();ambient.clear();pending.clear();urgent.clear();sourcePending.clear();directPending.clear();
-        byChunk.clear();blocked.clear();Arrays.fill(missingQueries,null);budgetTick=Long.MIN_VALUE;factScans=volumeProbes=0;structuralExchange=0;
+        byChunk.clear();dirtyChunks.clear();blocked.clear();Arrays.fill(missingQueries,null);budgetTick=Long.MIN_VALUE;factScans=volumeProbes=0;structuralExchange=0;
     }
     private boolean recentlyBlocked(CellKey<D> key) {
         Long until=blocked.get(key);
@@ -153,7 +182,7 @@ final class ThermalField<D> {
         forgetMissingQuery(key);blocked.remove(key);
         Entry e=cells.get(key);
         if(e!=null){
-            e.geometryKnown=false;e.refresh=0;park(key);ambient.remove(key);
+            e.geometryKnown=false;e.factsKnown=false;e.refresh=0;e.lastQueryTick=Long.MIN_VALUE;park(key);ambient.remove(key);
             if(e.source())requestSource(key);else request(key,e.material||e.gradient());
         }
     }
@@ -207,7 +236,7 @@ final class ThermalField<D> {
         while(ambient.size()>MAX_AMBIENT)remove(ambient.iterator().next());
     }
     private void activate(CellKey<D> key,Entry e,long tick) {
-        if(!e.geometryKnown){park(key);return;}
+        if(!e.geometryKnown||!e.factsKnown){park(key);return;}
         boolean important=e.source()||e.gradient()||e.material;
         if(!important && tick-e.lastTouch>IDLE_TICKS){park(key);return;}
         if(!due.contains(key)&&due.size()>=MAX_ACTIVE) {
@@ -234,7 +263,7 @@ final class ThermalField<D> {
             // Preserve T but book the exact signed energy difference as a structural reservoir exchange.
             double t=e.temperature();long before=e.energy;
             e.volume=volume;e.energy=energy(t,volume);e.refresh=0;
-            structuralExchange+=e.energy-before;
+            structuralExchange+=e.energy-before;dirty(key);
             if(e.source())requestSource(key);else request(key,e.gradient()||e.material);
             env.capacityChanged(key);
         }
@@ -257,7 +286,12 @@ final class ThermalField<D> {
                 missingQueries[slot]=key;missingQueryTicks[slot]=tick;
                 blocked.remove(key);request(key,env.materialPresent(key));return null;
             }
-            if(!e.geometryKnown)blocked.remove(key);
+            if(!e.geometryKnown||!e.factsKnown){
+                if(e.lastQueryTick!=tick){
+                    e.lastQueryTick=tick;blocked.remove(key);request(key,env.materialPresent(key)||e.gradient());
+                }
+                return null;
+            }
             if(e.geometryKnown&&e.volume==volume&&e.lastQueryTick==tick){
                 if(PROFILE)queryHits++;
                 return e;
@@ -288,7 +322,7 @@ final class ThermalField<D> {
         return base==volume*AtmosphereGridLayout.UNITS_PER_BLOCK?e.capacity():ThermalCapacity.DEFAULT.apply(base,e.temperature());
     }
     /** Actual temperature consumers and destructive pressure require verified field state. */
-    boolean verified(CellKey<D> key){Entry e=cells.get(key);return e!=null&&e.geometryKnown;}
+    boolean verified(CellKey<D> key){Entry e=cells.get(key);return e!=null&&e.geometryKnown&&e.factsKnown;}
     static int pressureCapacity(int ordinary,boolean verified){return ordinary>0&&!verified?-1:ordinary;}
     double actualTemperature(CellKey<D> key,int volume,long tick,Environment<D> env) {
         Entry e=resolve(key,volume,tick,env);
@@ -325,7 +359,7 @@ final class ThermalField<D> {
             if(volume==0){clearSolid(key);rememberBlocked(key);continue;}
             if(volume>64)throw new IllegalArgumentException("invalid free volume");
             Entry e=cells.get(key);
-            if(e!=null && e.geometryKnown && e.volume==volume && tick<e.refresh)continue;
+            if(e!=null && e.geometryKnown && e.factsKnown && e.volume==volume && tick<e.refresh)continue;
             factScans++;
             long started=startProfile();
             Facts facts=env.facts(key,volume);
@@ -333,11 +367,13 @@ final class ThermalField<D> {
             if(facts==null){parkUnknown(key);rememberBlocked(key);continue;}
             if(e==null) {
                 e=new Entry(volume,facts,tick);cells.put(key,e);
-                byChunk.computeIfAbsent(chunk(key),ignored->new HashSet<>()).add(key);
+                byChunk.computeIfAbsent(chunk(key),ignored->new HashSet<>()).add(key);dirty(key);
                 if(e.capacity()!=volume*AtmosphereGridLayout.UNITS_PER_BLOCK)env.capacityChanged(key);
             } else {
+                boolean provisional=!e.factsKnown||!e.geometryKnown;
                 updateVolume(key,e,volume,tick,env);
-                e.facts=facts;e.refresh=tick+FACTS_PERIOD;
+                e.facts=facts;e.factsKnown=true;e.refresh=tick+FACTS_PERIOD;
+                if(provisional&&e.capacity()!=volume*AtmosphereGridLayout.UNITS_PER_BLOCK)env.capacityChanged(key);
             }
             pending.remove(key);urgent.remove(key);sourcePending.remove(key);directPending.remove(key);
             e.material=env.materialPresent(key);
@@ -401,7 +437,9 @@ final class ThermalField<D> {
                 // Quantize the step, never across its fixed-point target.
                 long shift=Math.round((target-from)*(1-Math.pow(1-rate,elapsed))*e.volume*ENERGY_SCALE);
                 long targetEnergy=energy(target,e.volume);
+                long before=e.energy;
                 e.energy+=shift>0?Math.min(shift,Math.max(0,targetEnergy-e.energy)):Math.max(shift,Math.min(0,targetEnergy-e.energy));
+                if(e.energy!=before)dirty(key);
             }
         }
         if(PROFILE)reservoirNanos+=endProfile(stage);
@@ -419,7 +457,7 @@ final class ThermalField<D> {
                 Entry b=cells.get(other);
                 // An unverified neighbor cannot exchange energy yet: enqueue once, then let the
                 // acquisition budget probe it. Do not synchronously probe it here as well.
-                if(b==null){if(expand)request(other,a.source()||a.gradient());continue;}
+                if(b==null||!b.factsKnown){if(expand||b!=null)request(other,a.source()||a.gradient()||b!=null);continue;}
                 Integer found=knownVolumes.get(other);
                 int volume=found==null?probe(other,env):found;
                 if(found==null)knownVolumes.put(other,volume);
@@ -441,7 +479,7 @@ final class ThermalField<D> {
         if(PROFILE)pairNanos+=endProfile(stage);
         stage=startProfile();
         for(var change:delta.entrySet()){
-            Entry e=cells.get(change.getKey());if(e!=null)e.energy+=change.getValue();
+            Entry e=cells.get(change.getKey());if(e!=null&&change.getValue()!=0){e.energy+=change.getValue();dirty(change.getKey());}
         }
         for(var change:oldCapacity.entrySet()){
             Entry e=cells.get(change.getKey());if(e==null)continue;

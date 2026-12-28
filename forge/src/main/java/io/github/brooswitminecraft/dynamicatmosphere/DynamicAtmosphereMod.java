@@ -58,6 +58,7 @@ public class DynamicAtmosphereMod {
         modEventBus.addListener(AtmosphereNetwork::register);
         DynamicAtmosphereRegistry.register(modEventBus);
         ForgeAtmosphereStorage.register(modEventBus);
+        ForgeThermalStorage.register(modEventBus);
         ForgeSmokeStorage.register(modEventBus);
         ForgeMaterialStorage.register(modEventBus);
         ForgeTerrainFacts.register(modEventBus);

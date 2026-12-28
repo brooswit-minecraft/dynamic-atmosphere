@@ -80,9 +80,10 @@ final class ForgeAtmospherePrototype {
     private static final int UNKNOWN_VIEW_RADIUS = -1;
 
     private long serverTicks;
-    private final ThermalField<ResourceKey<Level>> thermal = new ThermalField<>();
+    private final ThermalField<ResourceKey<Level>> thermal = new ThermalField<>(this::markDirtyChunkUnsaved);
     private final Map<AtmosphereGrid.CellKey<ResourceKey<Level>>,Integer> thermalMaterialCounts = new HashMap<>();
     private static final int THERMAL_CELLS_PER_TICK = 64;
+    private static final int THERMAL_DIRTY_CHUNKS_PER_TICK = 8;
     private ThermalEnvironment thermalEnvironment;
     private final PlayerWindSender playerWind = new PlayerWindSender();
     private long producerCycles;
@@ -783,6 +784,7 @@ final class ForgeAtmospherePrototype {
         flushDirtyChunks(null, DIRTY_KEYS_PER_GRID_PER_TICK);
         flushSmokeDirtyChunks(null, DIRTY_KEYS_PER_GRID_PER_TICK);
         flushMaterialDirtyChunks(null, MATERIAL_DIRTY_KEYS_PER_TICK);
+        flushDirtyThermalChunks(null, THERMAL_DIRTY_CHUNKS_PER_TICK);
         int syncIntervalTicks = tuning().runtime().syncIntervalTicks();
         if (serverTicks % syncIntervalTicks == 0) {
             syncAllPlayers(server, serverTicks, syncIntervalTicks, tuning().runtime().fullSnapshotIntervalTicks());
@@ -838,7 +840,8 @@ final class ForgeAtmospherePrototype {
         boolean smoke = smokeGrid.hasDirtyChunk(dimension, key.x(), key.z());
         boolean materials = materialGrids.values().stream()
             .anyMatch(candidate -> candidate.hasDirtyChunk(dimension, key.x(), key.z()));
-        if (!(vapor || smoke || materials)) return;
+        boolean heat=state.thermalReadable&&thermal.dirtyChunk(dimension,key.x(),key.z());
+        if (!(vapor || smoke || materials || heat)) return;
         flushChunkBeforeEviction(key);
         if (vapor) AtmosphereSaveBarrier.replace(event.getData(), AtmosphereSaveBarrier.Kind.VAPOR,
             ForgeAtmosphereStorage.saveSnapshot(chunk));
@@ -846,6 +849,7 @@ final class ForgeAtmospherePrototype {
             ForgeSmokeStorage.saveSnapshot(chunk));
         if (materials) AtmosphereSaveBarrier.replace(event.getData(), AtmosphereSaveBarrier.Kind.MATERIALS,
             ForgeMaterialStorage.saveSnapshot(chunk));
+        if(heat)AtmosphereSaveBarrier.replace(event.getData(),AtmosphereSaveBarrier.Kind.THERMAL,ForgeThermalStorage.saveSnapshot(chunk));
     }
 
     void onChunkUnload(ChunkEvent.Unload event) {
@@ -911,6 +915,7 @@ final class ForgeAtmospherePrototype {
         flushDirtyChunks(null, Integer.MAX_VALUE);
         flushSmokeDirtyChunks(null, Integer.MAX_VALUE);
         flushMaterialDirtyChunks(null, Integer.MAX_VALUE);
+        flushDirtyThermalChunks(null,Integer.MAX_VALUE);
     }
 
     void onServerStopped(ServerStoppedEvent event) {
@@ -2953,7 +2958,7 @@ final class ForgeAtmospherePrototype {
             if (originY >= level.getMaxBuildHeight() || originY+AtmosphereGrid.CELL_SIZE<=level.getMinBuildHeight()) return null;
             int x=AtmosphereGridLayout.chunkCoordinate(key.x()), z=AtmosphereGridLayout.chunkCoordinate(key.z());
             ChunkState state=chunks.get(new ChunkKey(key.dimension(),x,z));
-            if (state==null || level.getChunkSource().getChunkNow(x,z)!=state.chunk) return null;
+            if (state==null || !state.thermalReadable || level.getChunkSource().getChunkNow(x,z)!=state.chunk) return null;
             return state.chunk;
         }
         @Override public int volume(AtmosphereGrid.CellKey<ResourceKey<Level>> key) {
@@ -3003,7 +3008,7 @@ final class ForgeAtmospherePrototype {
         int base = sharedCapacity(state.readable, facts, key.x(), key.y(), key.z(),
             () -> scanCell(level, state.chunk, key.x(), key.y(), key.z(), AtmosphereGrid.CELL_SIZE),
             AtmosphereGridLayout::capacityForAirBlocks);
-        return thermalCapacity(level,key,base);
+        return state.thermalReadable?thermalCapacity(level,key,base):base;
     }
 
     private int smokeCapacityAt(ServerLevel level, AtmosphereGrid.CellKey<ResourceKey<Level>> key) {
@@ -3018,7 +3023,7 @@ final class ForgeAtmospherePrototype {
         int base = sharedCapacity(state.smokeReadable, facts, key.x(), key.y(), key.z(),
             () -> scanCell(level, state.chunk, key.x(), key.y(), key.z(), SmokeGridLayout.CELL_SIZE),
             SmokeGridLayout::capacityForAirBlocks);
-        return thermalCapacity(level,key,base);
+        return state.thermalReadable?thermalCapacity(level,key,base):base;
     }
 
     private int materialCapacityAt(
@@ -3036,7 +3041,7 @@ final class ForgeAtmospherePrototype {
         int base = sharedCapacity(state.materialReadable.contains(material), facts, key.x(), key.y(), key.z(),
             () -> scanCell(level, state.chunk, key.x(), key.y(), key.z(), size),
             material::capacityForAirBlocks);
-        return thermalCapacity(level,key,base);
+        return state.thermalReadable?thermalCapacity(level,key,base):base;
     }
 
     /**
@@ -3278,6 +3283,13 @@ final class ForgeAtmospherePrototype {
         packRules.chunk(key,true);
         pendingLoads.remove(key, chunk);
         try {
+            thermal.restore(level.dimension(),ForgeThermalStorage.read(chunk),serverTicks);
+        } catch(IllegalStateException failure){
+            state.thermalReadable=false;
+            thermal.removeChunk(key.dimension(),key.x(),key.z());
+            LOGGER.warn("Skipping thermal simulation for chunk {} in {}: {}",chunk.getPos(),level.dimension().location(),failure.getMessage());
+        }
+        try {
             for (AtmosphereChunkData.Cell cell : ForgeAtmosphereStorage.read(chunk)) {
                 var cellKey = new AtmosphereGrid.CellKey<>(level.dimension(), cell.x(), cell.y(), cell.z());
                 state.cells.put(cellKey, cell);
@@ -3362,6 +3374,27 @@ final class ForgeAtmospherePrototype {
         flushDirtyChunks(key, Integer.MAX_VALUE);
         flushSmokeDirtyChunks(key, Integer.MAX_VALUE);
         flushMaterialDirtyChunks(key, Integer.MAX_VALUE);
+        flushDirtyThermalChunks(key, Integer.MAX_VALUE);
+    }
+
+    private void flushDirtyThermalChunks(ChunkKey only,int limit){
+        if(only!=null){flushThermalChunk(only);return;}
+        for(var key:thermal.dirtyBatch(limit))flushThermalChunk(new ChunkKey(key.dimension(),key.x(),key.z()));
+    }
+    private void flushThermalChunk(ChunkKey key){
+        if(!thermal.dirtyChunk(key.dimension(),key.x(),key.z()))return;
+        var state=chunks.get(key);
+        if(state==null||!state.thermalReadable)return;
+        // Immutable snapshot is safe for ordinary asynchronous serialization; this exact dirty
+        // state is flushed again synchronously by the chunk-save barrier or explicit eviction.
+        long started=ThermalField.PROFILE?System.nanoTime():0;
+        try {
+            ForgeThermalStorage.write(state.chunk,thermal.snapshot(key.dimension(),key.x(),key.z()));
+            thermal.saved(key.dimension(),key.x(),key.z());
+        } catch(IllegalStateException failure){
+            state.thermalReadable=false;thermal.removeChunk(key.dimension(),key.x(),key.z());
+            LOGGER.warn("Preserving unreadable thermal chunk {} in {}: {}",state.chunk.getPos(),key.dimension().location(),failure.getMessage());
+        } finally {if(ThermalField.PROFILE)thermal.recordStorage(System.nanoTime()-started);}
     }
 
     private void discardEvictedDirtyKeys(ChunkKey key) {
@@ -3585,6 +3618,7 @@ final class ForgeAtmospherePrototype {
         private final Set<AtmosphereMaterial> materialReadable = new HashSet<>(List.of(AtmosphereMaterial.values()));
         private boolean readable = true;
         private boolean smokeReadable = true;
+        private boolean thermalReadable = true;
         /**
          * MINECRAFT-436 review (sixth round): a process-wide-unique token assigned once when this
          * {@code ChunkState} is created (see {@code ensureImported}'s {@code nextIncarnation}),
