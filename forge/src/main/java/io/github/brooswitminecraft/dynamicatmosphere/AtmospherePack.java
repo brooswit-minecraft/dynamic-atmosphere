@@ -17,8 +17,10 @@ import net.neoforged.neoforge.network.PacketDistributor;
 /** A complete, validated world datapack snapshot. File paths supply stable rule and material IDs. */
 final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack.Snapshot> {
     /** {@code paidOnly} gas can only come from {@code takes_layer} sources, so what it buys was always given up first. */
-    record Material(String id, int color, double density, int interval, String home, List<HeightBand> heights, double dailyVariation, boolean paidOnly) {}
+    record Material(String id, int color, double density, int cohesion, int interval, String home, List<HeightBand> heights, double dailyVariation, boolean paidOnly) {}
     record HeightBand(double belowTemperature, int offsetBlocks) {}
+
+    static int cohesion(JsonObject json) { return integer(json,"cohesion_units",0,0,AtmosphereGrid.MAX_AMOUNT); }
 
     static List<HeightBand> heightBands(JsonObject json) {
         if (!json.has("temperature_heights")) return List.of();
@@ -92,6 +94,12 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
         Snapshot(Map<String, Material> materials, List<Rule> rules, Map<ResourceLocation, NaturalSpawnRule> spawns) {
             this(materials, rules, spawns, List.of(), List.of(), List.of());
         }
+
+        /** The largest amount of this material that merges whole into a fuller cell; an unknown one never does. */
+        int cohesion(String id) {
+            var material = materials.get(id);
+            return material == null ? 0 : material.cohesion();
+        }
     }
     static volatile Snapshot current = new Snapshot(Map.of(), List.of(), Map.of());
     private final ForgeAtmospherePrototype runtime;
@@ -120,6 +128,7 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
                     if (!color.equals("fog") && !color.matches("#[0-9a-fA-F]{6}")) throw new IllegalArgumentException("expected fog or #RRGGBB");
                     materials.put(id.toString(), new Material(id.toString(), color.equals("fog") ? -1 : Integer.parseInt(color.substring(1),16),
                         decimal(json,"optical_density",1,0.001,128),
+                        cohesion(json),
                         optionalInterval(json, "propagation_interval_ticks"), home, heightBands(json),
                         decimal(json,"daily_temperature_variation",0.25,0,Double.MAX_VALUE),
                         GsonHelper.getAsBoolean(json,"paid_only",false)));

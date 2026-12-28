@@ -222,7 +222,7 @@ class AtmosphereGridTest {
 
     @Test
     void afterSpreadIncludesConsolidatedSourcesButSkipsUnselectedSources() {
-        var grid = new AtmosphereGrid<String>();
+        var grid = cohesive(5);
         var source = key(0, 0, 0);
         var east = key(1, 0, 0);
         var skipped = key(5, 0, 0);
@@ -625,7 +625,7 @@ class AtmosphereGridTest {
 
     @Test
     void tinySelectedSourceMovesWholeAmountIntoFullestStableOccupiedNeighbor() {
-        AtmosphereGrid<String> grid = new AtmosphereGrid<>();
+        AtmosphereGrid<String> grid = cohesive(5);
         var source = key(0, 0, 0);
         var west = key(-1, 0, 0);
         var east = key(1, 0, 0);
@@ -648,7 +648,7 @@ class AtmosphereGridTest {
 
     @Test
     void tinyCleanupDoesNotMergeEqualSizedCells() {
-        AtmosphereGrid<String> grid = new AtmosphereGrid<>();
+        AtmosphereGrid<String> grid = cohesive(5);
         var source = key(0, 0, 0);
         var equal = key(1, 0, 0);
         long due = AtmosphereGridLayout.nextSimulationTick(1);
@@ -666,72 +666,75 @@ class AtmosphereGridTest {
     }
 
     @Test
-    void thinVaporStaysWhereItRoseWhileEveryOtherGasStillMergesDown() {
-        assertEquals(List.of(5, 4), eightBelowOneAbove("dynamicatmosphere:vapor"));
-        assertEquals(List.of(9, 0), eightBelowOneAbove("dynamicatmosphere:smoke"));
-        for (var material : AtmosphereMaterial.BUILT_INS)
-            assertEquals(List.of(9, 0), eightBelowOneAbove(material.key()), material.key());
+    void cohesionSetsTheLargestAmountThatStillMerges() {
+        assertEquals(List.of(5, 4), eightBelowOneAbove(0));
+        assertEquals(List.of(5, 4), eightBelowOneAbove(3));
+        assertEquals(List.of(9, 0), eightBelowOneAbove(4));
+        assertEquals(List.of(9, 0), eightBelowOneAbove(512));
     }
 
     /** The lower and upper amounts after one turn of a closed column that starts as 8 and 1. */
-    private static List<Integer> eightBelowOneAbove(String material) {
-        var grid = AtmosphereGrid.<String>staggered(tick -> tick, material);
+    private static List<Integer> eightBelowOneAbove(int cohesion) {
+        var grid = cohesive(cohesion);
         var lower = key(0, 0, 0);
         var upper = key(0, 1, 0);
-        grid.set(lower, 8, 0, 512);
-        grid.set(upper, 1, 0, 512);
-        grid.spread(10, capacities(Map.of(lower, 512, upper, 512)));
+        grid.set(lower, 8, 1, 512);
+        grid.set(upper, 1, 1, 512);
+        grid.spread(AtmosphereGridLayout.nextSimulationTick(1), capacities(Map.of(lower, 512, upper, 512)));
         assertEquals(9, total(grid));
         return List.of(amount(grid, lower), amount(grid, upper));
     }
 
-    @Test
-    void tinyCleanupRetainsSourceWhenOnlyLargerNeighborIsAbove() {
-        AtmosphereGrid<String> grid = new AtmosphereGrid<>();
-        var source = key(0, 0, 0);
-        var above = key(0, 1, 0);
-        long due = AtmosphereGridLayout.nextSimulationTick(1);
-        grid.set(source, 5, 1, 512);
-        grid.set(above, 20, due, 512);
-
-        var result = grid.spread(due, capacities(Map.of(source, 512, above, 512)));
-
-        assertEquals(5, amount(grid, source));
-        assertEquals(20, amount(grid, above));
-        assertEquals(25, total(grid));
-        assertEquals(0, result.moved());
+    private static AtmosphereGrid<String> cohesive(int units) {
+        var grid = new AtmosphereGrid<String>();
+        grid.cohesionUnits(units);
+        return grid;
     }
 
     @Test
-    void tinyCleanupIgnoresLargerAboveCellAndSelectsHorizontalOrDown() {
-        AtmosphereGrid<String> grid = new AtmosphereGrid<>();
-        var source = key(0, 0, 0);
-        var above = key(0, 1, 0);
-        var east = key(1, 0, 0);
-        var below = key(0, -1, 0);
-        long due = AtmosphereGridLayout.nextSimulationTick(1);
-        grid.set(source, 5, 1, 512);
-        grid.set(above, 100, due, 512);
-        grid.set(east, 20, due, 512);
-        grid.set(below, 30, due, 512);
+    void thinCellMergesIntoAFullerNeighborOnAnyOfTheSixFaces() {
+        for (var fuller : List.of(key(1, 0, 0), key(-1, 0, 0), key(0, 1, 0), key(0, -1, 0), key(0, 0, 1), key(0, 0, -1))) {
+            var grid = cohesive(5);
+            var source = key(0, 0, 0);
+            long due = AtmosphereGridLayout.nextSimulationTick(1);
+            grid.set(source, 5, 1, 512);
+            grid.set(fuller, 20, due, 512);
 
-        grid.spread(due, capacities(Map.of(
-            source, 512,
-            above, 512,
-            east, 512,
-            below, 512
-        )));
+            assertEquals(5, grid.spread(due, capacities(Map.of(source, 512, fuller, 512))).moved());
 
-        assertNull(grid.get(source));
-        assertEquals(100, amount(grid, above));
-        assertEquals(20, amount(grid, east));
-        assertEquals(35, amount(grid, below));
-        assertEquals(155, total(grid));
+            assertNull(grid.get(source), fuller.toString());
+            assertEquals(25, amount(grid, fuller), fuller.toString());
+        }
+    }
+
+    @Test
+    void cohesionNeverLosesOrOverfillsAnything() {
+        for (int cohesion : List.of(0, 1, 5, 32, 64, 512)) {
+            var random = new java.util.Random(cohesion);
+            var grid = cohesive(cohesion);
+            var room = new java.util.HashMap<AtmosphereGrid.CellKey<String>, Integer>();
+            for (int x = 0; x < 6; x++) for (int y = 0; y < 6; y++) for (int z = 0; z < 6; z++) {
+                var cell = key(x, y, z);
+                // Solid, partly open and open cells; everything outside the box is unloaded.
+                room.put(cell, List.of(0, 40, 256, 512, 512).get(random.nextInt(5)));
+                int amount = Math.min(room.get(cell), random.nextInt(60));
+                if (amount > 0) grid.set(cell, amount, 1, room.get(cell));
+            }
+            int before = total(grid);
+            long tick = 1;
+            for (int turn = 0; turn < 200; turn++) {
+                tick = AtmosphereGridLayout.nextSimulationTick(tick);
+                grid.spread(tick, cell -> room.getOrDefault(cell, -1));
+                assertEquals(before, total(grid), "cohesion " + cohesion + " turn " + turn);
+                for (var cell : grid.cells())
+                    assertTrue(cell.amount() <= room.getOrDefault(cell.key(), 0), cell.toString());
+            }
+        }
     }
 
     @Test
     void tinyCleanupRetainsSourceWithoutWholeAmountRoomOrKnownOccupiedNeighbor() {
-        AtmosphereGrid<String> grid = new AtmosphereGrid<>();
+        AtmosphereGrid<String> grid = cohesive(5);
         var source = key(0, 0, 0);
         var full = key(1, 0, 0);
         var unknown = key(-1, 0, 0);
@@ -760,7 +763,7 @@ class AtmosphereGridTest {
 
     @Test
     void tinyCleanupOnlyExaminesTheBoundedSelectedSourceSet() {
-        AtmosphereGrid<String> grid = new AtmosphereGrid<>();
+        AtmosphereGrid<String> grid = cohesive(5);
         long due = AtmosphereGridLayout.nextSimulationTick(1);
         for (int x = 0; x < 2049; x++) {
             grid.set(key(x * 3, 0, 0), 5, 1, 512);
@@ -819,7 +822,7 @@ class AtmosphereGridTest {
 
     @Test
     void directedTransferRuleAlsoBlocksDownwardTinyCleanup() {
-        AtmosphereGrid<String> grid = new AtmosphereGrid<>();
+        AtmosphereGrid<String> grid = cohesive(5);
         var source = key(0, 0, 0);
         var below = key(0, -1, 0);
         long due = AtmosphereGridLayout.nextSimulationTick(1);

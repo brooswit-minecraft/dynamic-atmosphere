@@ -243,6 +243,55 @@ class AtmospherePackTest {
         }
     }
 
+    @Test void everyShippedMaterialStatesItsCohesion() throws Exception {
+        var expected = new TreeMap<String, Integer>();
+        Map.ofEntries(
+            Map.entry(0, "cave_breath end_haze exhaust gateway_afterglow nether_fog nether_gas obsidian_powder "
+                + "thermal_steam vapor void_frost void_gas"),
+            Map.entry(1, "conifer_haze forest_haze meadow_haze smoke"),
+            Map.entry(2, "drip_spray frost_hollow glacial_breath reef_mist saltpan_haze sea_spray snow_haze"),
+            Map.entry(4, "bog_gas cave_mist"),
+            Map.entry(8, "basalt_fume brimstone chorus_musk cinder_haze mangrove_tannin peat_mist"),
+            Map.entry(12, "grave_wisp soul_mist"),
+            Map.entry(16, "avalanche_powder dandelion_down emberfall ice_crystals zombie_fog"),
+            Map.entry(24, "canyon_grit chalk_dust copper_dust gypsum_dust loess red_ochre"),
+            Map.entry(32, "amethyst_haze ash basement_dust cherry_pollen chorus_pollen coal_dust crimson_spores "
+                + "crystal_bloom drowned_silt dust kelp_bloom lush_spores orchard_bloom pine_pollen pollen "
+                + "reed_pollen sculk_motes spores twisting_spores vault_dust warped_spores"),
+            Map.entry(48, "glow_gas glowstone_gas"),
+            Map.entry(64, "slime slime_block_gas")
+        ).forEach((units, names) -> {
+            for (String name : names.split(" ")) expected.put(name, units);
+        });
+        var stated = new TreeMap<String, Integer>();
+        var folder = java.nio.file.Path.of(Objects.requireNonNull(getClass().getResource(
+            "/data/dynamicatmosphere/atmosphere/materials/vapor.json")).toURI()).getParent();
+        try (var files = java.nio.file.Files.list(folder)) {
+            for (var file : files.toList()) {
+                var json = JsonParser.parseString(java.nio.file.Files.readString(file)).getAsJsonObject();
+                String name = file.getFileName().toString().replace(".json", "");
+                assertTrue(json.has("cohesion_units"), name);
+                if (name.endsWith("_essence")) assertEquals(32, json.get("cohesion_units").getAsInt(), name);
+                else stated.put(name, json.get("cohesion_units").getAsInt());
+            }
+        }
+        assertEquals(expected, stated);
+    }
+
+    @Test void cohesionStaysWithinOneFullCellAndDefaultsToNone() {
+        var material = JsonParser.parseString("{}").getAsJsonObject();
+        assertEquals(0, AtmospherePack.cohesion(material));
+        for (int units : List.of(0, 32, 512)) {
+            material.addProperty("cohesion_units", units);
+            assertEquals(units, AtmospherePack.cohesion(material));
+        }
+        for (Number units : List.<Number>of(-1, 513, 1.5)) {
+            material.addProperty("cohesion_units", units);
+            assertThrows(RuntimeException.class, () -> AtmospherePack.cohesion(material));
+        }
+        assertEquals(0, new AtmospherePack.Snapshot(Map.of(), List.of(), Map.of()).cohesion("sickos:unknown"));
+    }
+
     @Test void onlyALayerCanPayForAPaidOnlyMaterial(@org.junit.jupiter.api.io.TempDir java.nio.file.Path root) throws Exception {
         if (net.neoforged.fml.loading.LoadingModList.get() == null)
             net.neoforged.fml.loading.LoadingModList.of(List.of(),List.of(),List.of(),List.of(),Map.of());

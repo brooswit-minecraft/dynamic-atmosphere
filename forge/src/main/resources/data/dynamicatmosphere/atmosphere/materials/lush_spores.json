@@ -1,6 +1,7 @@
 {
   "color": "#B7C88E",
   "optical_density": 0.8,
+  "cohesion_units": 32,
   "preferred_height": "30",
   "temperature_heights": [
     {

@@ -149,10 +149,10 @@ Negative-hardness/unbreakable blocks are exempt.
 
 Pressure shares four attempts per sampling interval. A successful break uses
 vanilla drops and adds 1 material unit at the broken cell before fresh relief.
-Closed unbreakable surroundings leave excess blocked, not deleted. Small-cell
-consolidation remains side/down only, into an existing fuller neighbor with
-enough room; it never creates pressure overflow. Vapor is left out, so thin
-Vapor can keep climbing.
+Closed unbreakable surroundings leave excess blocked, not deleted. Each material
+has its own `cohesion_units`: an amount that small merges into a fuller neighbor
+on any of the six sides if all of it fits, so it never creates pressure overflow.
+Vapor uses 0 and can keep climbing; thick materials such as Slime clump the most.
 
 ## Rendering and Visual Cache
 
