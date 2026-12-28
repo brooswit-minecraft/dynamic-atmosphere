@@ -342,11 +342,13 @@ public final class AtmosphereGrid<D> {
                 }
             }
             if (destination == null) continue;
-            // The callbacks may change this grid or its terrain. Ask once more for the chosen cell's room, then
-            // check that both cells are still the ones read above: cells are immutable, so a changed one is
-            // another object. If anything moved, the source stays and its next turn chooses again.
+            // The callbacks may change this grid or its terrain. Ask once more for the chosen cell's room and
+            // whether the way there is still open, then check that both cells are still the ones read above:
+            // cells are immutable, so a changed one is another object. If anything changed, the source stays
+            // and its next turn chooses again.
             int destinationCapacity = boundedCapacity(capacityAt.applyAsInt(destination.key));
             if ((long) destination.amount + source.amount > destinationCapacity
+                || !canTransfer.test(sourceKey, destination.key)
                 || cells.get(sourceKey) != source
                 || cells.get(destination.key) != destination) {
                 continue;

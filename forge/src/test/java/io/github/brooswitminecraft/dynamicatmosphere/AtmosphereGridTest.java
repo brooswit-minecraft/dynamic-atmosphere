@@ -756,6 +756,37 @@ class AtmosphereGridTest {
     }
 
     @Test
+    void cohesionStaysPutWhenTheWayToItsChoiceClosesBeforeTheMerge() {
+        var source = key(0, 0, 0);
+        var below = key(0, -1, 0);
+        var side = key(0, 0, 1);  // looked at after the cell below
+        long due = AtmosphereGridLayout.nextSimulationTick(1);
+        for (boolean closes : new boolean[] {false, true}) {
+            // The barrier below shuts while a side is asked for its room, or during the last check of the room below.
+            for (var askedAbout : List.of(side, below)) {
+                var grid = cohesive(5);
+                grid.set(source, 5, 1, 512);
+                grid.set(below, 30, due, 512);
+                grid.set(side, 20, due, 512);
+                var asked = new java.util.concurrent.atomic.AtomicInteger();
+                var open = new java.util.concurrent.atomic.AtomicBoolean(true);
+                int turn = askedAbout.equals(side) ? 2 : 3;
+                grid.spread(due, cell -> {
+                    if (cell.equals(askedAbout) && asked.incrementAndGet() == turn && closes) open.set(false);
+                    return grid.get(cell) == null ? -1 : 512;
+                }, ignored -> { }, ignored -> true, (from, to) -> to.y() >= from.y() || open.get());
+
+                assertEquals(!closes, open.get());
+                assertEquals(55, total(grid));
+                assertEquals(closes ? 30 : 35, amount(grid, below));
+                assertEquals(20, amount(grid, side));
+                if (closes) assertEquals(5, amount(grid, source));
+                else assertNull(grid.get(source));
+            }
+        }
+    }
+
+    @Test
     void cohesionNeverLosesOrOverfillsAnything() {
         for (int cohesion : List.of(0, 1, 5, 32, 64, 512)) {
             var random = new java.util.Random(cohesion);
