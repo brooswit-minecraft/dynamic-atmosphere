@@ -78,6 +78,8 @@ public final class AtmosphereGrid<D> {
     private final LongUnaryOperator nextSimulationTick;
     private final boolean stagger;
     private final int phaseSalt;
+    /** The largest amount that still merges whole into a fuller neighbor; 0 turns the merging off. */
+    private int cohesionUnits = TINY_CELL_AMOUNT;
     private java.util.function.BiConsumer<CellKey<D>, Boolean> membership;
     void observeMembership(java.util.function.BiConsumer<CellKey<D>, Boolean> listener) {
         membership = listener;
@@ -127,7 +129,10 @@ public final class AtmosphereGrid<D> {
     }
 
     static <D> AtmosphereGrid<D> staggered(LongUnaryOperator cadence, String material) {
-        return new AtmosphereGrid<>(cadence, true, material.hashCode());
+        var grid = new AtmosphereGrid<D>(cadence, true, material.hashCode());
+        // Thin vapor has to climb to become cloud; merging it down again held it near the ground.
+        if (material.equals("dynamicatmosphere:vapor")) grid.cohesionUnits = 0;
+        return grid;
     }
 
     private AtmosphereGrid(LongUnaryOperator cadence, boolean stagger, int phaseSalt) {
@@ -303,6 +308,7 @@ public final class AtmosphereGrid<D> {
         List<CellKey<D>> sources,
         BiPredicate<CellKey<D>, CellKey<D>> canTransfer
     ) {
+        if (cohesionUnits == 0) return 0;
         int moved = 0;
         Comparator<CellKey<D>> coordinateOrder = Comparator
             .comparingInt((CellKey<D> key) -> key.x)
@@ -311,7 +317,7 @@ public final class AtmosphereGrid<D> {
 
         for (CellKey<D> sourceKey : sources) {
             Cell<D> source = cells.get(sourceKey);
-            if (source == null || source.amount <= 0 || source.amount > TINY_CELL_AMOUNT) {
+            if (source == null || source.amount <= 0 || source.amount > cohesionUnits) {
                 continue;
             }
 

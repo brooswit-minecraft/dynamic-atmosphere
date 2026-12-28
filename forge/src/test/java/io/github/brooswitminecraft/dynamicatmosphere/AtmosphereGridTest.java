@@ -666,6 +666,26 @@ class AtmosphereGridTest {
     }
 
     @Test
+    void thinVaporStaysWhereItRoseWhileEveryOtherGasStillMergesDown() {
+        assertEquals(List.of(5, 4), eightBelowOneAbove("dynamicatmosphere:vapor"));
+        assertEquals(List.of(9, 0), eightBelowOneAbove("dynamicatmosphere:smoke"));
+        for (var material : AtmosphereMaterial.BUILT_INS)
+            assertEquals(List.of(9, 0), eightBelowOneAbove(material.key()), material.key());
+    }
+
+    /** The lower and upper amounts after one turn of a closed column that starts as 8 and 1. */
+    private static List<Integer> eightBelowOneAbove(String material) {
+        var grid = AtmosphereGrid.<String>staggered(tick -> tick, material);
+        var lower = key(0, 0, 0);
+        var upper = key(0, 1, 0);
+        grid.set(lower, 8, 0, 512);
+        grid.set(upper, 1, 0, 512);
+        grid.spread(10, capacities(Map.of(lower, 512, upper, 512)));
+        assertEquals(9, total(grid));
+        return List.of(amount(grid, lower), amount(grid, upper));
+    }
+
+    @Test
     void tinyCleanupRetainsSourceWhenOnlyLargerNeighborIsAbove() {
         AtmosphereGrid<String> grid = new AtmosphereGrid<>();
         var source = key(0, 0, 0);
