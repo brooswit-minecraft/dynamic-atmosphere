@@ -108,6 +108,36 @@ class ForgeMaterialStorageProductionChunkTest {
         ForgeMaterialStorage.registerForTesting();
     }
 
+    @Test void thermalAttachmentRoundTripsSignedEnergyAndSaveBarrierIsOwned() {
+        ForgeThermalStorage.registerForTesting();
+        var chunk=newChunk(-1,2);var hot=new ThermalChunkData.Cell(-4,0,8,64,ThermalField.energy(4,64));
+        var cold=new ThermalChunkData.Cell(-3,-1,8,16,ThermalField.energy(-2,16));
+        ForgeThermalStorage.write(chunk,List.of(cold,hot));
+        var original=ForgeThermalStorage.read(chunk);assertEquals(List.of(hot,cold),original);
+        var reloaded=newChunk(-1,2);reloaded.readAttachmentsFromNBT(RegistryAccess.EMPTY,chunk.writeAttachmentsToNBT(RegistryAccess.EMPTY));
+        assertEquals(original,ForgeThermalStorage.read(reloaded));
+        var root=new CompoundTag();var attachments=new CompoundTag();attachments.putString("another:mod","unchanged");
+        root.put(net.neoforged.neoforge.attachment.AttachmentHolder.ATTACHMENTS_NBT_KEY,attachments);
+        AtmosphereSaveBarrier.replace(root,AtmosphereSaveBarrier.Kind.THERMAL,ForgeThermalStorage.saveSnapshot(chunk));
+        assertEquals("unchanged",attachments.getString("another:mod"));
+        ForgeThermalStorage.write(chunk,List.of());AtmosphereSaveBarrier.replace(root,AtmosphereSaveBarrier.Kind.THERMAL,ForgeThermalStorage.saveSnapshot(chunk));
+        assertFalse(attachments.contains(AtmosphereSaveBarrier.Kind.THERMAL.key));assertEquals("unchanged",attachments.getString("another:mod"));
+    }
+
+    @Test void thermalFutureOrMalformedDataIsPreservedAndNeverOverwritten() {
+        ForgeThermalStorage.registerForTesting();var chunk=newChunk(0,0);
+        var bad=new CompoundTag();bad.putInt("version",99);bad.putInt("cell_size",4);bad.putLongArray("cells",new long[]{0,0,0,64,123});
+        var arr=new CompoundTag();arr.put(AtmosphereSaveBarrier.Kind.THERMAL.key,bad);
+        chunk.readAttachmentsFromNBT(RegistryAccess.EMPTY,arr);
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,()->ForgeThermalStorage.read(chunk));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,()->ForgeThermalStorage.write(chunk,List.of()));
+        assertEquals(bad,ForgeThermalStorage.saveSnapshot(chunk));
+        bad.putInt("version",ThermalChunkData.VERSION);bad.putLongArray("cells",new long[]{0,0,0,64,Long.MIN_VALUE});
+        var other=newChunk(0,0);other.readAttachmentsFromNBT(RegistryAccess.EMPTY,arr);
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,()->ForgeThermalStorage.read(other));
+        assertEquals(bad,ForgeThermalStorage.saveSnapshot(other));
+    }
+
     private static ChunkAccess newChunk(int x, int z) {
         return new ProtoChunk(new ChunkPos(x, z), UpgradeData.EMPTY, height, biomeRegistry, null);
     }

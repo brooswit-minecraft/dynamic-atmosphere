@@ -242,7 +242,7 @@ public final class AtmosphereClientCache {
             for (Update update : updates) {
                 if (knownAuthoritative.contains(chunk(update.cell())) || cells.containsKey(update.cell())) continue;
                 int material = Math.clamp(update.amount(), 0, io.github.brooswitminecraft.dynamicatmosphere.AtmosphereGrid.MAX_STORED_AMOUNT);
-                int capacity = Math.clamp(update.capacity(), 0, io.github.brooswitminecraft.dynamicatmosphere.AtmosphereGrid.MAX_AMOUNT);
+                int capacity = Math.clamp(update.capacity(), 0, io.github.brooswitminecraft.dynamicatmosphere.AtmosphereGrid.MAX_EFFECTIVE_CAPACITY);
                 float fullness = capacity == 0 ? 0 : Math.min(1000, material * 1000.0f / capacity);
                 if (material > 0) {
                     put(update.cell(), new Amount(fullness, fullness, tick, material, capacity), true);
@@ -295,7 +295,7 @@ public final class AtmosphereClientCache {
         revision++;
         for (Update update : updates) {
             int material = Math.clamp(update.amount(), 0, io.github.brooswitminecraft.dynamicatmosphere.AtmosphereGrid.MAX_STORED_AMOUNT);
-            int capacity = Math.clamp(update.capacity(), 0, io.github.brooswitminecraft.dynamicatmosphere.AtmosphereGrid.MAX_AMOUNT);
+            int capacity = Math.clamp(update.capacity(), 0, io.github.brooswitminecraft.dynamicatmosphere.AtmosphereGrid.MAX_EFFECTIVE_CAPACITY);
             float target = capacity == 0 ? 0 : Math.min(1000, material * 1000.0f / capacity);
             Amount old = previous.get(update.cell());
             if (old == null && material == 0) {

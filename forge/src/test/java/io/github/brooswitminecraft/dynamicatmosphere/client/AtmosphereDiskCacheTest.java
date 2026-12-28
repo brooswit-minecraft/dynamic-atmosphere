@@ -22,6 +22,16 @@ class AtmosphereDiskCacheTest {
         assertFalse(key.contains("server"));
     }
 
+    @Test void coldCapacityAbovePhysicalCellSurvivesDiskRoundtrip() throws Exception {
+        var disk = new AtmosphereDiskCache(root);
+        String key = disk.namespace("server", UUID.randomUUID(), "overworld");
+        var cold = new AtmosphereClientCache.Update(new AtmosphereClientCache.Cell(1,12,0),900,1024);
+        var hot = new AtmosphereClientCache.Update(new AtmosphereClientCache.Cell(2,12,0),512,8);
+        var original = List.of(cold,hot);
+        disk.save(key,original);
+        assertEquals(original,new AtmosphereDiskCache(root).load(key));
+    }
+
     @Test void unchangedChunksAreNotRewrittenAndEmptyDataClearsThem() throws Exception {
         var disk = new AtmosphereDiskCache(root);
         String key = disk.namespace("server", UUID.randomUUID(), "overworld");
