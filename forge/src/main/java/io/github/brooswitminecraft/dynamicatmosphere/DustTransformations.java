@@ -56,7 +56,7 @@ public final class DustTransformations {
         double mudRoll = rolls.getAsDouble();
         if (mudRoll >= 0 && mudRoll < mudChance(state.amount(), state.capacity())) {
             BlockPos water = find(origin, level, true);
-            if (water != null) {
+            if (water != null && LoadedWriteNeighborhood.ready(level,water)) {
                 var previous = level.getBlockState(water);
                 int cost = mudCost(state.amount());
                 if (cost > 0 && level.setBlock(water, Blocks.MUD.defaultBlockState(), Block.UPDATE_ALL)) {
@@ -94,6 +94,7 @@ public final class DustTransformations {
         var choice = DirtLayerDeposition.firstEligible(size * size * size,
             index -> {
                 BlockPos pos = positionAt(origin, index, size);
+                if (!LoadedWriteNeighborhood.ready(level,pos)) return Optional.empty();
                 return LayerExchange.side(level, pos, level.getBlockState(pos), dirtLayer, LayerMath.MAX_LAYERS);
             });
         if (choice.isEmpty()) return false;
