@@ -338,6 +338,17 @@ final class WeatheringFixture {
                 int vapor = amountAndCapacity(level, cell.pos(), VAPOR)[0];
                 if (vapor != cell.vapor()) wrong.add(vapor + " vapor instead of " + cell.vapor());
             }
+            if (!wrong.isEmpty() && RefusingBlock.refusals > 0) for (int x = -8; x <= 8; x += 4) for (int y = -8; y <= 8; y += 4) for (int z = -8; z <= 8; z += 4) {
+                var at = cell.origin().offset(x, y, z);
+                var holds = amountAndCapacity(level, at, rule.material());
+                if (holds[0] == 0 && holds[1] == 0) continue;
+                var other = new StringBuilder();
+                for (var pos : BlockPos.betweenClosed(at, at.offset(3, 3, 3))) {
+                    var state = level.getBlockState(pos);
+                    if (state != WEB && state != BEDROCK) other.append(' ').append(pos.toShortString()).append('=').append(BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath());
+                }
+                com.mojang.logging.LogUtils.getLogger().info("NEAR {} {} at {}: {} of {}, {}", cell.kind(), cell.origin(), at, holds[0], holds[1], other.length() > 300 ? "a room" : other);
+            }
             if (!wrong.isEmpty()) problems.add(cell.kind() + " " + cell.before()[cell.at()] + " with " + cell.vapor() + " vapor: " + String.join("; ", wrong));
             else switch (cell.kind()) {
                 case CONVERT -> converted++;
