@@ -235,7 +235,8 @@ final class AtmosphericActionExecutor {
         @Override
         public boolean placeBlock(ResourceLocation id, BlockPos target) {
             Block block = BuiltInRegistries.BLOCK.get(id);
-            return level.setBlockAndUpdate(target, block.defaultBlockState());
+            return LoadedWriteNeighborhood.ready(level,target)
+                && level.setBlockAndUpdate(target, block.defaultBlockState());
         }
 
         @Override
