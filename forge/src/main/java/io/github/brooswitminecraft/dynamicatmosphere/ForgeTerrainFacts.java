@@ -32,6 +32,8 @@ public final class ForgeTerrainFacts {
 
     public static void blockChanged(LevelChunk chunk, BlockPos pos, BlockState previous, BlockState next) {
         if (previous == null || chunk.getLevel().isClientSide) return;
+        if (ForgeThermalTerrain.source(previous)!=ForgeThermalTerrain.source(next))
+            DynamicAtmosphereMod.thermalSourceChanged(chunk,pos);
         var cache = chunk.getExistingDataOrNull(CACHE.get());
         if (cache != null) cache.blockChanged(pos.getX(), pos.getY(), pos.getZ(),
             ForgeCapacityBlockClassifier.isEmptySpace(previous), ForgeCapacityBlockClassifier.isEmptySpace(next),

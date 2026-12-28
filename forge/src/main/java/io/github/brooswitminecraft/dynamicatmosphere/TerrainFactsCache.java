@@ -43,6 +43,9 @@ final class TerrainFactsCache {
     /** Monotonically increasing; never decreases. Only equality/inequality is meaningful. */
     long generation() { return generation; }
 
+    /** Temperature can change effective capacity without any terrain/amount change. */
+    void thermalCapacityChanged() { generation++; }
+
     /** -1 means unknown and needs a terrain scan. */
     int emptyBlockCount(int x, int y, int z) {
         int index = index(x, y, z);

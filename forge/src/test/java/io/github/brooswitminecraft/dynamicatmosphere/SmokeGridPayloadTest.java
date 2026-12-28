@@ -26,6 +26,7 @@ class SmokeGridPayloadTest {
         assertThrows(IllegalArgumentException.class,
             () -> new SmokeGridPayload.Cell(0, 0, 0, -1, 512));
         assertThrows(IllegalArgumentException.class,
-            () -> new SmokeGridPayload.Cell(0, 0, 0, 1, 513));
+            () -> new SmokeGridPayload.Cell(0, 0, 0, 1, AtmosphereGrid.MAX_EFFECTIVE_CAPACITY + 1));
+        assertEquals(513, new SmokeGridPayload.Cell(0, 0, 0, 1, 513).capacity());
     }
 }

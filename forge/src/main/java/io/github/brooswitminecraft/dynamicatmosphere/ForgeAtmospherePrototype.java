@@ -80,6 +80,9 @@ final class ForgeAtmospherePrototype {
     private static final int UNKNOWN_VIEW_RADIUS = -1;
 
     private long serverTicks;
+    private final ThermalField<ResourceKey<Level>> thermal = new ThermalField<>();
+    private static final int THERMAL_CELLS_PER_TICK = 64;
+    private ThermalEnvironment thermalEnvironment;
     private final PlayerWindSender playerWind = new PlayerWindSender();
     private long producerCycles;
     private long producerChecks;
@@ -749,6 +752,7 @@ final class ForgeAtmospherePrototype {
         packRules.tick(server,serverTicks);
         packRules.seedGeneratedChunks(server);
         processFans(server);
+        thermal.advance(serverTicks, THERMAL_CELLS_PER_TICK, thermalEnvironment(server));
         advanceScheduledSimulations(server);
         flushDirtyChunks(null, DIRTY_KEYS_PER_GRID_PER_TICK);
         flushSmokeDirtyChunks(null, DIRTY_KEYS_PER_GRID_PER_TICK);
@@ -916,6 +920,8 @@ final class ForgeAtmospherePrototype {
         smokePayloadsSent = 0;
         materialPayloadsSent = 0;
         worldId = null;
+        thermal.clear();
+        thermalEnvironment = null;
         grid.clear();
         grid.clearDirtyKeys();
         smokeGrid.clear();
@@ -2861,6 +2867,81 @@ final class ForgeAtmospherePrototype {
         return worldId;
     }
 
+    private int thermalCapacity(ServerLevel level, AtmosphereGrid.CellKey<ResourceKey<Level>> key, int base) {
+        if (base < 0) return -1;
+        double temperature = thermal.temperature(key, base / AtmosphereGridLayout.UNITS_PER_BLOCK,
+            serverTicks, thermalEnvironment(level.getServer()));
+        return ThermalCapacity.DEFAULT.apply(base, temperature);
+    }
+
+    void thermalSourceChanged(ServerLevel level,BlockPos pos) {
+        int x=AtmosphereGrid.cellCoordinate(pos.getX()), y=AtmosphereGrid.cellCoordinate(pos.getY()),
+            z=AtmosphereGrid.cellCoordinate(pos.getZ());
+        thermal.invalidateSource(new AtmosphereGrid.CellKey<>(level.dimension(),x,y,z));
+        // The one-block shell only touches face neighbors. No new thermal cell is created by block edits.
+        for (int[] d:ThermalField.FACES)
+            thermal.invalidateSource(new AtmosphereGrid.CellKey<>(level.dimension(),x+d[0],y+d[1],z+d[2]));
+    }
+
+    /** Shared authoritative local temperature; no day/night adjustment by consumers. */
+    java.util.OptionalDouble localTemperature(ServerLevel level, BlockPos pos) {
+        if (!level.getServer().isSameThread() || !level.isInWorldBounds(pos)) return java.util.OptionalDouble.empty();
+        var key = new AtmosphereGrid.CellKey<>(level.dimension(),AtmosphereGrid.cellCoordinate(pos.getX()),
+            AtmosphereGrid.cellCoordinate(pos.getY()),AtmosphereGrid.cellCoordinate(pos.getZ()));
+        var env = thermalEnvironment(level.getServer());
+        int volume = env.volume(key);
+        double temperature = thermal.temperature(key,volume,serverTicks,env);
+        return Double.isFinite(temperature) ? java.util.OptionalDouble.of(temperature) : java.util.OptionalDouble.empty();
+    }
+
+    private ThermalEnvironment thermalEnvironment(MinecraftServer server) {
+        if (thermalEnvironment == null || thermalEnvironment.server != server) thermalEnvironment = new ThermalEnvironment(server);
+        return thermalEnvironment;
+    }
+
+    private final class ThermalEnvironment implements ThermalField.Environment<ResourceKey<Level>> {
+        private final MinecraftServer server;
+        ThermalEnvironment(MinecraftServer server) { this.server = server; }
+        private LevelChunk loaded(AtmosphereGrid.CellKey<ResourceKey<Level>> key) {
+            ServerLevel level = server.getLevel(key.dimension());
+            if (level == null) return null;
+            long originY = (long) key.y()*AtmosphereGrid.CELL_SIZE;
+            if (originY >= level.getMaxBuildHeight() || originY+AtmosphereGrid.CELL_SIZE<=level.getMinBuildHeight()) return null;
+            int x=AtmosphereGridLayout.chunkCoordinate(key.x()), z=AtmosphereGridLayout.chunkCoordinate(key.z());
+            ChunkState state=chunks.get(new ChunkKey(key.dimension(),x,z));
+            if (state==null || level.getChunkSource().getChunkNow(x,z)!=state.chunk) return null;
+            return state.chunk;
+        }
+        @Override public int volume(AtmosphereGrid.CellKey<ResourceKey<Level>> key) {
+            LevelChunk chunk=loaded(key);
+            if (chunk==null) return -1;
+            ServerLevel level=server.getLevel(key.dimension());
+            return ForgeTerrainFacts.get(chunk).emptyBlockCount(key.x(),key.y(),key.z(),
+                () -> scanCell(level,chunk,key.x(),key.y(),key.z(),AtmosphereGrid.CELL_SIZE));
+        }
+        @Override public ThermalField.Facts facts(AtmosphereGrid.CellKey<ResourceKey<Level>> key,int volume) {
+            LevelChunk chunk=loaded(key);
+            if (chunk==null) return null;
+            return ForgeThermalTerrain.scan(server.getLevel(key.dimension()),chunk,key.x(),key.y(),key.z(),volume);
+        }
+        @Override public double outdoor(AtmosphereGrid.CellKey<ResourceKey<Level>> key,double baseline) {
+            ServerLevel level=server.getLevel(key.dimension());
+            if (level==null) return baseline;
+            long time=level.dimensionType().fixedTime().orElse(level.getDayTime());
+            int phase=level.dimensionType().moonPhase(level.getDayTime());
+            double moon=1-Math.min(phase,8-phase)/4.;
+            return ThermalField.outdoorTarget(baseline,time,moon);
+        }
+        @Override public void capacityChanged(AtmosphereGrid.CellKey<ResourceKey<Level>> key) {
+            LevelChunk chunk=loaded(key);
+            if (chunk==null) return;
+            // Empty thermal cells have no visible material snapshot to invalidate.
+            if (grid.get(key)!=null || smokeGrid.get(key)!=null
+                || materialGrids.values().stream().anyMatch(material -> material.get(key)!=null))
+                ForgeTerrainFacts.get(chunk).thermalCapacityChanged();
+        }
+    }
+
     /** Negative means unknown, including loaded chunks whose import is budget-deferred. */
     private int capacityAt(ServerLevel level, AtmosphereGrid.CellKey<ResourceKey<Level>> key) {
         if (level == null || !level.dimension().equals(key.dimension())) {
@@ -2874,9 +2955,10 @@ final class ForgeAtmospherePrototype {
             AtmosphereGridLayout.chunkCoordinate(key.z()));
         if (state == null) return -1;
         var facts = ForgeTerrainFacts.get(state.chunk);
-        return sharedCapacity(state.readable, facts, key.x(), key.y(), key.z(),
+        int base = sharedCapacity(state.readable, facts, key.x(), key.y(), key.z(),
             () -> scanCell(level, state.chunk, key.x(), key.y(), key.z(), AtmosphereGrid.CELL_SIZE),
             AtmosphereGridLayout::capacityForAirBlocks);
+        return thermalCapacity(level,key,base);
     }
 
     private int smokeCapacityAt(ServerLevel level, AtmosphereGrid.CellKey<ResourceKey<Level>> key) {
@@ -2888,9 +2970,10 @@ final class ForgeAtmospherePrototype {
             SmokeGridLayout.chunkCoordinate(key.z()));
         if (state == null) return -1;
         var facts = ForgeTerrainFacts.get(state.chunk);
-        return sharedCapacity(state.smokeReadable, facts, key.x(), key.y(), key.z(),
+        int base = sharedCapacity(state.smokeReadable, facts, key.x(), key.y(), key.z(),
             () -> scanCell(level, state.chunk, key.x(), key.y(), key.z(), SmokeGridLayout.CELL_SIZE),
             SmokeGridLayout::capacityForAirBlocks);
+        return thermalCapacity(level,key,base);
     }
 
     private int materialCapacityAt(
@@ -2905,9 +2988,10 @@ final class ForgeAtmospherePrototype {
         ChunkState state = ensureImported(level, material.chunkCoordinate(key.x()), material.chunkCoordinate(key.z()));
         if (state == null) return -1;
         var facts = ForgeTerrainFacts.get(state.chunk);
-        return sharedCapacity(state.materialReadable.contains(material), facts, key.x(), key.y(), key.z(),
+        int base = sharedCapacity(state.materialReadable.contains(material), facts, key.x(), key.y(), key.z(),
             () -> scanCell(level, state.chunk, key.x(), key.y(), key.z(), size),
             material::capacityForAirBlocks);
+        return thermalCapacity(level,key,base);
     }
 
     /**
@@ -3428,6 +3512,7 @@ final class ForgeAtmospherePrototype {
      * currently-loaded chunks, the same as {@code chunks} itself.
      */
     private void dropSharedChunkCellCache(ChunkKey key) {
+        thermal.removeChunk(key.dimension(),key.x(),key.z());
         chunkCellCache.remove(key);
         smokeChunkCellCache.remove(key);
         for (AtmosphereMaterial material : AtmosphereMaterial.values()) {

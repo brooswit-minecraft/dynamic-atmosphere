@@ -149,6 +149,18 @@ public class DynamicAtmosphereMod {
 
     static AtmosphereRuleRunner packRules() { return prototype.packRules; }
 
+    static void thermalSourceChanged(net.minecraft.world.level.chunk.LevelChunk chunk, BlockPos pos) {
+        ForgeAtmospherePrototype current=prototype;
+        if (current!=null && chunk.getLevel() instanceof ServerLevel level && level.getServer().isSameThread())
+            current.thermalSourceChanged(level,pos);
+    }
+
+    /** Server-thread local air temperature; empty for solid, unknown or unloaded cells. */
+    public static java.util.OptionalDouble localTemperature(ServerLevel level, BlockPos pos) {
+        ForgeAtmospherePrototype current = prototype;
+        return current == null ? java.util.OptionalDouble.empty() : current.localTemperature(level,pos);
+    }
+
     /** Loaded-only live query for gameplay policy; unknown cells are never treated as dense. */
     public static boolean isVaporMoreThanHalfFull(ServerLevel level, BlockPos pos) {
         ForgeAtmospherePrototype current = prototype;

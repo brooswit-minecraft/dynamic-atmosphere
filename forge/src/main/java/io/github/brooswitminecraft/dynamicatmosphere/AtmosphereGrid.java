@@ -37,6 +37,8 @@ public final class AtmosphereGrid<D> {
     public static final int CELL_SIZE = AtmosphereGridLayout.CELL_SIZE;
     public static final int MAX_AMOUNT = AtmosphereGridLayout.FULL_CELL;
     public static final int MAX_STORED_AMOUNT = MAX_AMOUNT * 1000;
+    /** Temperature changes available volume, not mass units or the storage ceiling. */
+    public static final int MAX_EFFECTIVE_CAPACITY = 2 * MAX_AMOUNT;
     public static final int MAX_SOURCES_PER_SPREAD = 2048;
     public static final int MAX_OVERFLOW_VISITS = 512;
     public static final int TINY_CELL_AMOUNT = 5;
@@ -882,7 +884,7 @@ public final class AtmosphereGrid<D> {
     }
 
     private static int boundedCapacity(int capacity) {
-        return Math.max(0, Math.min(MAX_AMOUNT, capacity));
+        return Math.max(0, Math.min(MAX_EFFECTIVE_CAPACITY, capacity));
     }
 
     private static int weightedTarget(long totalAmount, int capacity, int totalCapacity) {

@@ -82,8 +82,8 @@ public record AtmosphereGridPayload(
         );
 
         public Cell {
-            if (capacity < 0 || capacity > AtmosphereGrid.MAX_AMOUNT) {
-                throw new IllegalArgumentException("atmosphere capacity must be between 0 and 512");
+            if (capacity < 0 || capacity > AtmosphereGrid.MAX_EFFECTIVE_CAPACITY) {
+                throw new IllegalArgumentException("atmosphere capacity must be between 0 and " + AtmosphereGrid.MAX_EFFECTIVE_CAPACITY);
             }
             if (amount < 0 || amount > AtmosphereGrid.MAX_STORED_AMOUNT) {
                 throw new IllegalArgumentException("atmosphere amount must be between 0 and " + AtmosphereGrid.MAX_STORED_AMOUNT);

@@ -10,7 +10,7 @@ import java.util.*;
 
 /** Disposable visual data only. No server simulation state is read from this directory. */
 public final class AtmosphereDiskCache {
-    private static final int MAGIC = 0x44414336;
+    private static final int MAGIC = 0x44414337;
     private static final int MAX_CHUNK_CELLS = 32768;
     private static final int MAX_LOADED_CELLS = 200000;
     private static final long MAX_BYTES = 64L * 1024 * 1024;
@@ -21,7 +21,7 @@ public final class AtmosphereDiskCache {
 
     public String namespace(String server, UUID world, String dimension) {
         try {
-            byte[] identity = (server + "\n" + world + "\n" + dimension + "\n" + AtmosphereGridLayout.CELL_SIZE)
+            byte[] identity = (server + "\n" + world + "\n" + dimension + "\n" + AtmosphereGridLayout.CELL_SIZE + "\nthermal-capacity-v1")
                 .getBytes(StandardCharsets.UTF_8);
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(identity));
         } catch (NoSuchAlgorithmException impossible) {
@@ -52,7 +52,7 @@ public final class AtmosphereDiskCache {
                         int amount = in.readInt(), capacity = in.readInt();
                         if (AtmosphereGridLayout.chunkCoordinate(cell.x()) != chunkX
                             || AtmosphereGridLayout.chunkCoordinate(cell.z()) != chunkZ
-                            || amount <= 0 || amount > io.github.brooswitminecraft.dynamicatmosphere.AtmosphereGrid.MAX_STORED_AMOUNT || capacity < 0 || capacity > io.github.brooswitminecraft.dynamicatmosphere.AtmosphereGrid.MAX_AMOUNT
+                            || amount <= 0 || amount > io.github.brooswitminecraft.dynamicatmosphere.AtmosphereGrid.MAX_STORED_AMOUNT || capacity < 0 || capacity > io.github.brooswitminecraft.dynamicatmosphere.AtmosphereGrid.MAX_EFFECTIVE_CAPACITY
                             || !coordinates.add(cell)) throw new IOException("Invalid visual cache cell");
                         chunk.add(new AtmosphereClientCache.Update(cell, amount, capacity));
                     }
