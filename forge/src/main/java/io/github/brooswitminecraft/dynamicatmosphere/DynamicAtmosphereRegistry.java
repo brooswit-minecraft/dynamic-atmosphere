@@ -40,6 +40,13 @@ public final class DynamicAtmosphereRegistry {
         id -> net.minecraft.world.entity.EntityType.Builder.<FallingCondensation>of(FallingCondensation::new, net.minecraft.world.entity.MobCategory.MISC)
             .sized(0.25F, 0.25F).fireImmune().noSummon().clientTrackingRange(4).updateInterval(20).build(id.toString()));
 
+    private static final DeferredRegister<net.minecraft.core.particles.ParticleType<?>> PARTICLE_TYPES =
+        DeferredRegister.create(net.minecraft.core.registries.Registries.PARTICLE_TYPE, DynamicAtmosphereMod.MODID);
+    /** Client-local wisps use a neutral original sprite; no server particle packet is sent. */
+    public static final net.neoforged.neoforge.registries.DeferredHolder<net.minecraft.core.particles.ParticleType<?>,
+        net.minecraft.core.particles.SimpleParticleType> MATERIAL_WISP = PARTICLE_TYPES.register("material_wisp",
+        () -> new net.minecraft.core.particles.SimpleParticleType(false));
+
     static boolean declaresBlock(net.minecraft.resources.ResourceLocation id) {
         return BLOCKS.getEntries().stream().anyMatch(entry -> entry.getId().equals(id));
     }
@@ -56,6 +63,7 @@ public final class DynamicAtmosphereRegistry {
         BLOCKS.register(modEventBus);
         ITEMS.register(modEventBus);
         ENTITY_TYPES.register(modEventBus);
+        PARTICLE_TYPES.register(modEventBus);
         modEventBus.addListener(DynamicAtmosphereRegistry::addCreativeItems);
     }
 }

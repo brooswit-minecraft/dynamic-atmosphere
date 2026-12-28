@@ -1158,3 +1158,5 @@ The optional `biome` field accepts a biome tag such as `"#minecraft:is_ocean"`. 
 [Atmosphere-triggered encounters and habitat rules](docs/atmosphere-spawns.md)
 
 [Atmospheric exposure and potion-effect presets](docs/atmosphere-effects.md)
+
+Local atmospheric wisps are the default momentum particle style; set momentumParticleStyle=DEBUG for white vectors. momentumParticleQuality controls their local budget. Shaded fog remains unchanged.
