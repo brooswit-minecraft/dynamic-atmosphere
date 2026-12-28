@@ -19,7 +19,8 @@ record SourceChange(Block becomes, double chance, TagKey<Block> only) {
 
     /** Emits and changes the block together, or does neither. A block that can't be put back counts as changed. */
     boolean emit(ForgeAtmospherePrototype runtime, ServerLevel level, BlockPos pos, BlockState state, String material, BlockPos target, int units) {
-        if (level.getBlockState(pos) != state || !level.hasChunksAt(pos.offset(-1, 0, -1), pos.offset(1, 0, 1))) return false;
+        if (level.getBlockState(pos) != state || !level.hasChunksAt(pos.offset(-1, 0, -1), pos.offset(1, 0, 1))
+            || !LoadedWriteNeighborhood.ready(level, pos)) return false;
         var next = becomes.defaultBlockState();
         // All of it has to fit, so that taking it back takes back exactly what was added.
         if (!next.canSurvive(level, pos)

@@ -123,7 +123,8 @@ record FlowerEcology(Action action, TagKey<Block> species, Block grass, double g
 
     private boolean canGrow(ServerLevel level, BlockPos pos, Block flower, Block replaced) {
         if (!level.isInWorldBounds(pos) || !level.isInWorldBounds(pos.above())
-            || !level.hasChunksAt(pos.offset(-nearbyRadius, 0, -nearbyRadius), pos.offset(nearbyRadius, 0, nearbyRadius))) return false;
+            || !level.hasChunksAt(pos.offset(-nearbyRadius, 0, -nearbyRadius), pos.offset(nearbyRadius, 0, nearbyRadius))
+            || !LoadedWriteNeighborhood.ready(level, pos)) return false;
         var old = level.getBlockState(pos);
         if (replaced == null ? !old.isAir() : !old.is(replaced)) return false;
         if (flower instanceof DoublePlantBlock && !level.getBlockState(pos.above()).isAir()) return false;

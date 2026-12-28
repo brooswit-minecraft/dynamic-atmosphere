@@ -21,10 +21,11 @@ final class ExactChange {
 
     /**
      * {@code above} is what the block above has to become, or null to leave that block alone. Returns
-     * false only when both blocks were seen to be exactly what they were before.
+     * false only when both blocks were seen to be exactly what they were before, which includes a place
+     * whose surroundings aren't loaded far enough for a block change yet.
      */
     static boolean apply(ServerLevel level, BlockPos pos, BlockState state, BlockState above) {
-        return apply(level::getBlockState, level::setBlock, pos, state, above);
+        return LoadedWriteNeighborhood.ready(level, pos) && apply(level::getBlockState, level::setBlock, pos, state, above);
     }
 
     static boolean apply(Function<BlockPos, BlockState> world, Writer writer, BlockPos pos, BlockState state, BlockState above) {
