@@ -15,6 +15,7 @@
     "FarmWaterConsumptionMixin",
     "BreedingWaterConsumptionMixin",
     "ConcreteWaterConsumptionMixin",
+    "PlacementWaterConsumptionMixin",
     "CreateStressAccess",
     "BiomeRainMixin",
     "LocalRainMixin",

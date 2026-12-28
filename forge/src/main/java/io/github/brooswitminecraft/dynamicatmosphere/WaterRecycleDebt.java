@@ -11,6 +11,7 @@ import java.util.function.IntFunction;
 import java.util.function.IntUnaryOperator;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 
 /** Chunk-owned, exact water units still awaiting a lower vapor cell. */
@@ -57,7 +58,20 @@ record WaterRecycleDebt(List<Entry> entries) {
     static Stored decode(Tag raw,int chunkX,int chunkZ,int minBlockY,int maxBlockY) {
         try {
             if (!(raw instanceof CompoundTag tag) || !tag.contains("version",Tag.TAG_INT) || tag.getInt("version")!=VERSION
-                || !tag.contains("entries",Tag.TAG_LIST)) throw new IllegalArgumentException("invalid debt format");
+                || !tag.contains("entries",Tag.TAG_LIST)
+                || !tag.getAllKeys().equals(Set.of("version","entries"))) throw new IllegalArgumentException("invalid debt format");
+            int bottom=AtmosphereGridLayout.cellCoordinate(minBlockY), top=AtmosphereGridLayout.cellCoordinate(maxBlockY-1);
+            ListTag entries=(ListTag)tag.get("entries");
+            if (entries.size()>16L*(top-bottom+1L)) throw new IllegalArgumentException("too many recycle source cells");
+            // NbtOps numeric codecs coerce other numeric tag kinds, potentially narrowing corrupt
+            // long coordinates or fractional units. Require our exact persisted representation.
+            for (Tag rawEntry:entries) {
+                if (!(rawEntry instanceof CompoundTag e) || !e.getAllKeys().equals(Set.of("x","y","z","units"))
+                    || !e.contains("x",Tag.TAG_INT) || !e.contains("y",Tag.TAG_INT)
+                    || !e.contains("z",Tag.TAG_INT) || !e.contains("units",Tag.TAG_LONG)) {
+                    throw new IllegalArgumentException("invalid recycle source fields");
+                }
+            }
             var debt=CODEC.parse(NbtOps.INSTANCE,tag.get("entries")).getOrThrow();
             return Stored.readable(debt.validate(chunkX,chunkZ,minBlockY,maxBlockY));
         } catch (RuntimeException malformed) {
@@ -71,6 +85,12 @@ record WaterRecycleDebt(List<Entry> entries) {
         tag.putInt("version",VERSION);
         tag.put("entries",CODEC.encodeStart(NbtOps.INSTANCE,stored.debt()).getOrThrow());
         return tag;
+    }
+
+    boolean canAdd(int x,int y,int z,long units) {
+        if (units<0) return false;
+        for (Entry e:entries) if (e.sameCell(x,y,z)) return e.units()<=Long.MAX_VALUE-units;
+        return true;
     }
 
     WaterRecycleDebt add(int x, int y, int z, int units) {

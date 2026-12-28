@@ -3,6 +3,7 @@ package io.github.brooswitminecraft.dynamicatmosphere;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.ListTag;
 import org.junit.jupiter.api.Test;
 import java.util.HashSet;
 import java.util.List;
@@ -65,6 +66,25 @@ final class WaterRecycleDebtTest {
         }
         var partial=new WaterRecycleDebt(List.of(new WaterRecycleDebt.Entry(0,-16,0,1),new WaterRecycleDebt.Entry(0,79,0,2)));
         assertEquals(partial,partial.validate(0,0,-64,320));
+    }
+
+    @Test void quarantinesNumericCoercionAndRefusesOverflow() {
+        var correct=WaterRecycleDebt.EMPTY.add(0,0,0,8);
+        CompoundTag raw=(CompoundTag)WaterRecycleDebt.encode(WaterRecycleDebt.Stored.readable(correct));
+        for (int kind=0;kind<3;kind++) {
+            CompoundTag malformed=raw.copy();
+            var entry=(CompoundTag)((ListTag)malformed.get("entries")).get(0);
+            if(kind==0) entry.putLong("x",4294967296L); // would narrow to 0
+            if(kind==1) entry.putDouble("units",1.5); // would truncate
+            if(kind==2) entry.putString("unknown","preserve");
+            var saved=WaterRecycleDebt.decode(malformed,0,0,-64,320);
+            assertNull(saved.debt());
+            assertEquals(malformed,WaterRecycleDebt.encode(saved));
+        }
+        var huge=new WaterRecycleDebt(List.of(new WaterRecycleDebt.Entry(0,0,0,Long.MAX_VALUE-1)));
+        assertTrue(huge.canAdd(0,0,0,1));
+        assertFalse(huge.canAdd(0,0,0,2));
+        assertTrue(huge.canAdd(0,1,0,8));
     }
 
     @Test void selectsOnlyEligibleStrictlyBelowAndUniform() {
