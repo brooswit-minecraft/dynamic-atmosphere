@@ -35,6 +35,22 @@ public final class AtmosphereClient {
         }
         return sessions;
     }
+    // Refresh only on a palette update, not on every particle sample. Sessions may swap caches
+    // on world changes, so resolve the current cache at each bounded lookup.
+    private static java.util.List<AtmosphereRenderMaterial> wispMaterials = wispMaterialOrder();
+    private static java.util.List<AtmosphereRenderMaterial> wispMaterialOrder() {
+        var order = new java.util.ArrayList<AtmosphereRenderMaterial>(MATERIALS.size() + 1);
+        order.add(AtmosphereRenderMaterial.VAPOR);
+        order.addAll(MATERIALS.keySet());
+        return java.util.List.copyOf(order);
+    }
+    static java.util.List<AtmosphereRenderMaterial> wispMaterials() { return wispMaterials; }
+    static int liveWispAmount(AtmosphereRenderMaterial material, AtmosphereClientCache.Cell cell) {
+        if (material == AtmosphereRenderMaterial.VAPOR) return SESSION.cache().liveWispAmount(cell);
+        var session = MATERIALS.get(material);
+        return session == null ? 0 : session.cache().liveWispAmount(cell);
+    }
+
     private static final java.util.Map<String, AtmosphereRenderMaterial> palette = new java.util.HashMap<>();
 
     private static void receivePalette(MaterialPalettePayload packet, Connection connection) {
@@ -58,6 +74,8 @@ public final class AtmosphereClient {
         previous.forEach((id, visual) -> {
             if (!palette.containsKey(id) && visual.ordinal() < 0) MATERIALS.remove(visual);
         });
+        wispMaterials = wispMaterialOrder();
+        MomentumParticles.clear();
         AtmosphereVolumeRenderer.close();
         WaterRainRenderer.clear();
     }
@@ -89,6 +107,12 @@ public final class AtmosphereClient {
         public static void registerRenderers(net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterRenderers event) {
             event.registerEntityRenderer(io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereRegistry.FALLING_CONDENSATION.get(),
                 FallingCondensationRenderer::new);
+        }
+
+        @SubscribeEvent
+        public static void registerParticleProviders(net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent event) {
+            event.registerSpriteSet(io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereRegistry.MATERIAL_WISP.get(),
+                sprites -> (type, level, x, y, z, vx, vy, vz) -> new MaterialWispParticle(level, x, y, z, sprites));
         }
 
         @SubscribeEvent
@@ -179,6 +203,7 @@ public final class AtmosphereClient {
             drainRestoreBatch();
             SESSION.cache().advance();
             MATERIALS.values().forEach(session -> session.cache().advance());
+            MomentumParticles.tick(observedLevel);
             if (++saveTicks >= DynamicAtmosphereClientConfig.cacheSaveIntervalTicks()) {
                 saveTicks = 0;
                 checkpoint();
@@ -209,6 +234,7 @@ public final class AtmosphereClient {
         VaporRain.clientRules(java.util.List.of());
         palette.clear();
         MATERIALS.keySet().removeIf(material -> material.ordinal() < 0);
+        wispMaterials = wispMaterialOrder();
         for (var material : AtmosphereRenderMaterial.values()) material.override = null;
         clear();
     }
@@ -241,6 +267,7 @@ public final class AtmosphereClient {
                 SESSION.clear();
                 MATERIALS.values().forEach(MaterialClientSession::clear);
             }
+            MomentumParticles.clear();
             AtmosphereVolumeRenderer.close();
             observedLevel = current;
             SESSION.world(currentDimension);
@@ -257,6 +284,7 @@ public final class AtmosphereClient {
         unloadedLevel = null;
         SESSION.clear();
         MATERIALS.values().forEach(MaterialClientSession::clear);
+        MomentumParticles.clear();
         AtmosphereVolumeRenderer.close();
     }
 

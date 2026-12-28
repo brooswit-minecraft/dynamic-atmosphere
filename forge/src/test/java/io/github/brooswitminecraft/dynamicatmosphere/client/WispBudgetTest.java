@@ -1,0 +1,47 @@
+package io.github.brooswitminecraft.dynamicatmosphere.client;
+
+import org.junit.jupiter.api.Test;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Random;
+import static org.junit.jupiter.api.Assertions.*;
+
+class WispBudgetTest {
+    @Test void absentMaterialNeverSpawnsAndHardBudgetCannotBeExceeded() {
+        var rng = new Random(37);
+        var absent = List.of(new WispBudget.Weighted<>("zero",0),new WispBudget.Weighted<>("bad",-100));
+        assertTrue(WispBudget.select(absent,1,100,rng::nextDouble).isEmpty());
+        var over = List.of(new WispBudget.Weighted<>("full",Integer.MAX_VALUE),new WispBudget.Weighted<>("zero",0));
+        for (int i=0;i<100;i++) {
+            var picked = WispBudget.select(over,100,6,rng::nextDouble);
+            assertEquals(6,picked.size());
+            assertTrue(picked.stream().allMatch("full"::equals));
+        }
+        assertTrue(WispBudget.select(over,1,0,rng::nextDouble).isEmpty());
+    }
+
+    @Test void countsFollowAbsoluteAmountEvenAtTraceDensity() {
+        var rng = new Random(18);
+        var demand = List.of(new WispBudget.Weighted<>("zero",0), new WispBudget.Weighted<>("trace",1),
+            new WispBudget.Weighted<>("medium",32), new WispBudget.Weighted<>("full",512));
+        var counts = new HashMap<String,Integer>();
+        for (int i=0;i<100000;i++) for (String material: WispBudget.select(demand,.65,12,rng::nextDouble))
+            counts.merge(material,1,Integer::sum);
+        assertEquals(0,counts.getOrDefault("zero",0));
+        assertTrue(counts.getOrDefault("trace",0)>80 && counts.get("trace")<180,counts.toString());
+        assertTrue(counts.get("medium")>3700 && counts.get("medium")<4400,counts.toString());
+        assertTrue(counts.get("full")>63500 && counts.get("full")<66500,counts.toString());
+    }
+
+    @Test void saturatedSharedBudgetPreservesRelativeMaterialAmount() {
+        var rng = new Random(55);
+        var demand = List.of(new WispBudget.Weighted<>("green",512),new WispBudget.Weighted<>("red",128));
+        int green=0,red=0;
+        for (int i=0;i<10000;i++) {
+            var picked=WispBudget.select(demand,30,6,rng::nextDouble);
+            assertEquals(6,picked.size());
+            for(String s:picked)if(s.equals("green"))green++;else red++;
+        }
+        assertTrue(green/(double)red>3.8 && green/(double)red<4.2,green+" : "+red);
+    }
+}

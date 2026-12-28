@@ -427,6 +427,13 @@ public final class AtmosphereClientCache {
             level,center,amount.material(),amount.capacity());
     }
 
+    /** Raw committed live authority only, never disk-restored historical vapor or a partial snapshot. */
+    int liveWispAmount(Cell cell) {
+        if (!hasSnapshot || snapshot != null
+            || (!wholeWorldAuthoritative && !knownAuthoritative.contains(chunk(cell)))) return 0;
+        return storedAmount(cell);
+    }
+
     int storedAmount(Cell cell) {
         Amount amount = cells.get(cell);
         return amount == null ? 0 : amount.material();

@@ -22,6 +22,16 @@ public final class DynamicAtmosphereClientConfig {
     private static final IntOption TRANSITION_TICKS;
     private static final IntOption CACHE_SAVE_INTERVAL;
     private static final BooleanOption MOMENTUM_PARTICLES;
+    public enum MomentumParticleStyle { WISPS, DEBUG }
+    public enum MomentumParticleQuality { SIMPLE, NORMAL, FANCY }
+    private static final ModConfigSpec.EnumValue<MomentumParticleStyle> MOMENTUM_PARTICLE_STYLE;
+    private static final ModConfigSpec.EnumValue<MomentumParticleQuality> MOMENTUM_PARTICLE_QUALITY;
+    public static MomentumParticleStyle momentumParticleStyle() {
+        try { return MOMENTUM_PARTICLE_STYLE.get(); } catch (IllegalStateException ignored) { return MomentumParticleStyle.WISPS; }
+    }
+    public static MomentumParticleQuality momentumParticleQuality() {
+        try { return MOMENTUM_PARTICLE_QUALITY.get(); } catch (IllegalStateException ignored) { return MomentumParticleQuality.NORMAL; }
+    }
     public static boolean momentumParticles() { return ENABLED.get() && MOMENTUM_PARTICLES.get(); }
     public static int cacheSaveIntervalTicks() { return CACHE_SAVE_INTERVAL.get(); }
     private static final IntOption SELECTION_WORK;
@@ -116,6 +126,10 @@ public final class DynamicAtmosphereClientConfig {
         builder.push("rendering");
         ENABLED = bool(builder, "enabled", true);
         MOMENTUM_PARTICLES = bool(builder, "momentumParticles", true);
+        builder.comment("WISPS draws subtle material-colored particles; DEBUG shows the old white current tracers.");
+        MOMENTUM_PARTICLE_STYLE = builder.defineEnum("momentumParticleStyle", MomentumParticleStyle.WISPS);
+        builder.comment("Independent local wisp budget; respects Minecraft's particle setting. No effect on fog.");
+        MOMENTUM_PARTICLE_QUALITY = builder.defineEnum("momentumParticleQuality", MomentumParticleQuality.NORMAL);
         SLICES_PER_BASE_CELL = integer(builder, "slicesPerBaseCell", 4, 1, 64);
         CACHE_SAVE_INTERVAL = integer(builder, "cacheSaveIntervalTicks", 200, 1, Integer.MAX_VALUE);
         TRANSITION_TICKS = integer(builder, "transitionTicks", 10, 0, 1200);
