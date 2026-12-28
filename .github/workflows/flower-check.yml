@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: [edge, edge_old]
+        run: [edge, edge_old, rules]
     steps:
       - uses: actions/checkout@v4
         with:

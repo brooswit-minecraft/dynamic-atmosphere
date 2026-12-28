@@ -39,7 +39,8 @@ final class FlowerCheck {
         if (MODE.isEmpty() || stage == 99) return;
         try {
             ticks++;
-            if (MODE.startsWith("edge")) edge(p, server, server.overworld());
+            if (MODE.startsWith("edge") && stage >= 10) loading(p, server, server.overworld());
+            else if (MODE.startsWith("edge")) edge(p, server, server.overworld());
             else if (MODE.equals("rules")) rules(p, server, server.overworld());
             else meadow(p, server, server.overworld());
         } catch (Throwable t) {
@@ -69,8 +70,12 @@ final class FlowerCheck {
         new Edge("red", FlowerEcology.Action.FLOWER_FROM_GRASS, 13, 9, Blocks.SHORT_GRASS),   // looks 4 around: 9 to 17
         new Edge("blue", FlowerEcology.Action.FLOWER_FROM_GRASS, 9, 8, Blocks.SHORT_GRASS),   // looks 8 around: 1 to 17
         new Edge("red", FlowerEcology.Action.SPREAD, 15, 9, Blocks.CORNFLOWER),               // every spot within 3 looks past 15
-        new Edge("blue", FlowerEcology.Action.SPREAD, 11, 8, Blocks.POPPY));
-    static final int TRIALS = 12;
+        new Edge("blue", FlowerEcology.Action.SPREAD, 11, 8, Blocks.POPPY),
+        new Edge("source", null, 15, 8, Blocks.POPPY),                                        // turns to grass as it emits
+        new Edge("exact", null, 15, 8, Blocks.WHITE_WOOL));                                   // the change wool uses
+    static final int TRIALS = 18, LOADS = 6;
+    static int scans, load;
+    static boolean seenLoading, listening;
     static int trial, waits, unfinished, stalls;
     static double worst;
 
@@ -83,6 +88,20 @@ final class FlowerCheck {
     static Map<BlockPos, BlockState> once(ForgeAtmospherePrototype p, ServerLevel level, Edge e, BlockPos pos, BlockPos corner, int spent) {
         var before = new HashMap<BlockPos, BlockState>();
         for (var at : BlockPos.betweenClosed(corner.offset(0, 0, 0), corner.offset(15, 4, 15))) before.put(at.immutable(), level.getBlockState(at));
+        if (e.action == null) {
+            long start = System.nanoTime();
+            var red = "dynamicatmosphere:red_essence";
+            var state = level.getBlockState(pos);
+            boolean done = e.color.equals("source") ? new SourceChange(Blocks.SHORT_GRASS, 1, WILD).emit(p, level, pos, state, red, pos, 4)
+                : ExactChange.apply(level, pos, Blocks.RED_WOOL.defaultBlockState(), null);
+            if (spent == 0) worst = Math.max(worst, (System.nanoTime() - start) / 1e6);
+            want(done == (spent > 0), "cost", e + " said " + done);
+            if (e.color.equals("source")) {
+                want(gas(p, red, pos) == (done ? 4 : 0), "cost", e + " gave off " + gas(p, red, pos));
+                p.checkGrid(red).remove(p.checkKey(pos));
+            }
+            return changes(level, before);
+        }
         var rule = rule(e.color, e.action);
         var grid = p.checkGrid(rule.material());
         var key = p.checkKey(pos);
@@ -130,7 +149,7 @@ final class FlowerCheck {
                     unfinished++;
                     var changed = once(p, level, e, pos, corner, 0);
                     want(changed.isEmpty(), "unfinished grew", e + " " + changed);
-                    if (level.getChunkSource().getChunkNow(cx + 3, cz) != null) { stalls++; fail("unfinished waited", e + " finished the chunk on the spot"); stage = 4; }
+                    if (level.getChunkSource().getChunkNow(cx + 3, cz) != null) { stalls++; fail(e.action == null ? "unfinished change waited" : "unfinished waited", e + " finished the chunk on the spot"); stage = 4; }
                 }
                 return;
             }
@@ -139,7 +158,7 @@ final class FlowerCheck {
         } else if (stage == 3) {
             var changed = once(p, level, e, pos, corner, 2);
             // a child may land in the chunk that is finished now, so there only the cost counts
-            if (e.action == FlowerEcology.Action.FLOWER_FROM_GRASS) want(changed.containsKey(pos), "finished", e + " didn't grow");
+            if (e.action != FlowerEcology.Action.SPREAD) want(changed.containsKey(pos), "finished", e + " didn't grow");
             say("EDGE " + e.color + " " + e.action + " looks=" + (e.color.equals("red") ? 4 : 8) + " ticks_with_an_unfinished_chunk=" + unfinished + " then_grew=" + !changed.isEmpty() + " longest_ms=" + String.format("%.2f", worst));
             want(unfinished > 0, "witness", "never saw the unfinished chunk");
             stage = 4;
@@ -150,9 +169,60 @@ final class FlowerCheck {
             stage = 0;
             if (++trial < TRIALS) return;
             say("EDGE stalls=" + stalls + " of " + TRIALS + " longest_ms=" + String.format("%.2f", worst));
-            end(server);
+            stage = 10;
         }
     }
+
+    // ---- the cell's own chunk is still being loaded: getChunkNow gives it out already, its future isn't done
+
+    static Edge loadEdge() { return EDGES.get(load % 4 == 1 || load % 4 == 3 ? 3 : 1); }
+    static ChunkPos loadChunk() { return new ChunkPos(700 + 12 * load, 100); }
+
+    static void onLoad(ForgeAtmospherePrototype p, net.neoforged.neoforge.event.level.ChunkEvent.Load event) {
+        if (stage != 11 || seenLoading || !(event.getLevel() instanceof ServerLevel level) || level.dimension() != Level.OVERWORLD
+            || !event.getChunk().getPos().equals(loadChunk())) return;
+        seenLoading = true;
+        var e = loadEdge();
+        var at = loadChunk();
+        var corner = at.getBlockAt(0, FLOOR, 0);
+        var pos = corner.offset(9, 1, 9);
+        for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) event.getChunk().setBlockState(corner.offset(x, 0, z), Blocks.GRASS_BLOCK.defaultBlockState(), false);
+        event.getChunk().setBlockState(pos, e.block.defaultBlockState(), false);
+        want(level.getChunkSource().getChunkNow(at.x, at.z) == event.getChunk(), "witness", "the loading chunk isn't given out");
+        want(!level.getChunkSource().chunkMap.getVisibleChunkIfPresent(at.toLong()).getFullChunkFuture().isDone(), "witness", "the chunk was finished");
+        scans = 0;
+        want(once(p, level, e, pos, corner, 0).isEmpty(), "loading grew", e.toString());
+        int through = scans;
+        var rule = rule(e.color, e.action);
+        want(!rule.flowers().attempt(level, new BlockPos(pos.getX() & ~3, pos.getY() & ~3, pos.getZ() & ~3), colors(), rule.material()), "loading paid", e.toString());
+        want(scans == 0, "loading read", scans + " blocks read, " + through + " of them through the cell rule");
+        say("LOADING " + e.color + " " + e.action + " blocks_read_while_loading=" + scans);
+    }
+
+    static void loading(ForgeAtmospherePrototype p, MinecraftServer server, ServerLevel level) {
+        if (!listening) {
+            listening = true;
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST,
+                (net.neoforged.neoforge.event.level.ChunkEvent.Load event) -> onLoad(p, event));
+        }
+        var at = loadChunk();
+        if (stage == 10) {
+            seenLoading = false;
+            waits = 0;
+            stage = 11;
+            level.getChunkSource().addRegionTicket(net.minecraft.server.level.TicketType.FORCED, at, 3, at);
+        } else if (seenLoading && all(level, at.x - 1, at.z) && all(level, at.x, at.z) && all(level, at.x + 1, at.z) && ++waits >= 40) {
+            var e = loadEdge();
+            var corner = at.getBlockAt(0, FLOOR, 0);
+            scans = 0;
+            boolean grew = !once(p, level, e, corner.offset(9, 1, 9), corner, 2).isEmpty();
+            want(grew && scans > 0, "loaded", e + " grew=" + grew + " read=" + scans);
+            level.getChunkSource().removeRegionTicket(net.minecraft.server.level.TicketType.FORCED, at, 3, at);
+            stage = 10;
+            if (++load == LOADS) end(server);
+        } else if (++waitedLoading > 6000) { fail("witness", "the chunk never loaded"); end(server); }
+    }
+    static int waitedLoading;
 
     // ---- rules mode: every rule driven thousands of times on a small stage, then real gas in a closed room
 

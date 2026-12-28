@@ -79,5 +79,5 @@ print(f"SUMMARY result={result} seconds={time.monotonic() - began:.0f} suspiciou
 for l in bad[:10]:
     print("SUSPICIOUS", l.strip())
 if mode == "edge_old":  # the control: without the fix the look has to finish chunks on the spot
-    sys.exit(0 if result and "unfinished waited" in result[0] and not bad else 1)
+    sys.exit(0 if result and all(k in result[0] for k in ("unfinished waited", "unfinished change waited", "loading read")) and not bad else 1)
 sys.exit(0 if result == ["PASS"] and not bad else 1)

@@ -29,3 +29,11 @@ body = body[:close] + "\n        FlowerCheck.tick(this, server);" + body[close:]
 
 """
 main.write_text(text[:start] + body + text[end:])
+
+flowers = pkg / "FlowerEcology.java"
+text = flowers.read_text()
+for old in ("            var state = level.getBlockState(pos);\n            if (state.is(species) && !upperHalf(state) && level.random",
+            "            if (!level.getBlockState(pos).is(grass)) continue;"):
+    assert text.count(old) == 1
+    text = text.replace(old, "            FlowerCheck.scans++;\n" + old)
+flowers.write_text(text)
