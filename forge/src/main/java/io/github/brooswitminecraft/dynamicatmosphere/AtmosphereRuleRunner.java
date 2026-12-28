@@ -446,6 +446,7 @@ final class AtmosphereRuleRunner {
         }
         if (rule.item() != null) return rule.item().drop(level, origin);
         if (rule.spawn() != null) return rule.spawn().attempt(level, origin, BuiltInRegistries.ENTITY_TYPE.get(rule.target()));
+        if (!LoadedWriteNeighborhood.sourceReady(level,origin)) return false;
         int start = level.random.nextInt(64);
         // All 64 positions share one vapor cell, so it is looked up at most once.
         var vapor = com.google.common.base.Suppliers.memoize(() -> DynamicAtmosphereMod.vaporFullness(level,origin));
@@ -460,6 +461,7 @@ final class AtmosphereRuleRunner {
                 boolean settles = deposition.maxLayers() > 0;
                 if (!(deposition.matchesInput(state, rule.match()) || settles && LayerExchange.isLayer(state, (LayeredBlock) block))
                     || !level.hasChunksAt(pos.offset(-1,-1,-1),pos.offset(1,1,1))
+                    || !LoadedWriteNeighborhood.ready(level,pos)
                     || !deposition.matchesSite(level,pos,vapor::get)) continue;
                 if (settles) {
                     // A place that can't take a layer leaves the look at the rest of the cell; a refused one ends it.
