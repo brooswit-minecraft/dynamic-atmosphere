@@ -68,6 +68,35 @@ public final class ForgeAtmosphereStorage {
         return AttachmentType.builder(() -> 0).serialize(com.mojang.serialization.Codec.INT).build();
     }
 
+    private static final Supplier<AttachmentType<WaterRecycleDebt.Stored>> RECYCLED_WATER =
+        TYPES.register("recycled_water_debt", () -> AttachmentType.builder(() -> WaterRecycleDebt.Stored.readable(WaterRecycleDebt.EMPTY))
+            .serialize(new IAttachmentSerializer<Tag,WaterRecycleDebt.Stored>() {
+                @Override
+                public WaterRecycleDebt.Stored read(IAttachmentHolder holder,Tag tag,HolderLookup.Provider provider) {
+                    if (!(holder instanceof ChunkAccess chunk)) return WaterRecycleDebt.Stored.quarantine(tag);
+                    return WaterRecycleDebt.decode(tag,chunk.getPos().x,chunk.getPos().z,
+                        chunk.getMinBuildHeight(),chunk.getMaxBuildHeight());
+                }
+                @Override
+                public Tag write(WaterRecycleDebt.Stored stored,HolderLookup.Provider provider) {
+                    return WaterRecycleDebt.encode(stored);
+                }
+            }).build());
+
+    /** Null means corrupt/unknown debt: preserve it and never spend or overwrite it. */
+    static WaterRecycleDebt waterDebt(LevelChunk chunk) {
+        WaterRecycleDebt.Stored stored=chunk.getExistingDataOrNull(RECYCLED_WATER.get());
+        return stored==null?WaterRecycleDebt.EMPTY:stored.debt();
+    }
+
+    static void waterDebt(LevelChunk chunk, WaterRecycleDebt debt) {
+        if (waterDebt(chunk)==null) throw new IllegalStateException("quarantined recycled water debt");
+        debt.validate(chunk.getPos().x,chunk.getPos().z,chunk.getMinBuildHeight(),chunk.getMaxBuildHeight());
+        if (debt.entries().isEmpty()) chunk.removeData(RECYCLED_WATER.get());
+        else chunk.setData(RECYCLED_WATER.get(),WaterRecycleDebt.Stored.readable(debt));
+        chunk.setUnsaved(true);
+    }
+
     static Integer seedCursor(ChunkAccess chunk) {
         return chunk.getExistingDataOrNull(SEED_CURSOR.get());
     }
