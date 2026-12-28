@@ -1,0 +1,21 @@
+{
+  "values": [
+    "#c:ores/quartz",
+    {
+      "id": "#c:ores/tin",
+      "required": false
+    },
+    {
+      "id": "#c:ores/salt",
+      "required": false
+    },
+    {
+      "id": "#c:ores/niter",
+      "required": false
+    },
+    {
+      "id": "#c:ores/certus_quartz",
+      "required": false
+    }
+  ]
+}

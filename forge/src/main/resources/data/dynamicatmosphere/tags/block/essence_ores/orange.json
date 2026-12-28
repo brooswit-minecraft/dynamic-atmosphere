@@ -1,0 +1,13 @@
+{
+  "values": [
+    "#c:ores/copper",
+    {
+      "id": "#c:ores/topaz",
+      "required": false
+    },
+    {
+      "id": "#c:ores/thorium",
+      "required": false
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "blocks": [
+    "#dynamicatmosphere:essence_ores/black"
+  ],
+  "material": "dynamicatmosphere:black_essence",
+  "on": "ongoing",
+  "placement": "at_block",
+  "chance_per_check": 0.05,
+  "amount": 8,
+  "max_fullness": 0.03,
+  "check_interval_ticks": 2400
+}

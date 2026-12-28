@@ -108,6 +108,8 @@ Both gases look like Glow Gas and Slime and affect creatures the same way, but a
 
 There is one deliberate way from free gas to a block: thick, warm Slime still rains slimeballs, as it did before, and nine of them craft into a slime block, like those a slime drops. Set `slimePrecipitation.rainChance` to `0` to turn that off.
 
+Ore blocks do as well, as a slow trace source that never uses up the ore: see [ore essences](ore-essences.md).
+
 ### Ambient Nether sources
 
 Natural Nether ground and organic blocks emit a gentle, color-matched atmosphere through shared `ongoing` rules grouped by color family. Every rule uses `biome: "#minecraft:is_nether"`, so it works in the Nether dimension and in any other dimension that places Nether biomes, such as the Nether Depths overlay below Y=0, while Overworld builds made of the same blocks stay quiet. Floors emit only from an exposed top face into the air above. All rules run on the shared 300-tick recurring pass and stop at a low `max_fullness`.

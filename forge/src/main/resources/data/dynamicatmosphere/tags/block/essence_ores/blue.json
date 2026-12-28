@@ -1,0 +1,13 @@
+{
+  "values": [
+    "#c:ores/lapis",
+    {
+      "id": "#c:ores/sapphire",
+      "required": false
+    },
+    {
+      "id": "#c:ores/cobalt",
+      "required": false
+    }
+  ]
+}

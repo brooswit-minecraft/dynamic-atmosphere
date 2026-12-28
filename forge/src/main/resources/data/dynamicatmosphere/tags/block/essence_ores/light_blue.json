@@ -1,0 +1,17 @@
+{
+  "values": [
+    "#c:ores/diamond",
+    {
+      "id": "#c:ores/osmium",
+      "required": false
+    },
+    {
+      "id": "#c:ores/aquamarine",
+      "required": false
+    },
+    {
+      "id": "#c:ores/aluminum",
+      "required": false
+    }
+  ]
+}

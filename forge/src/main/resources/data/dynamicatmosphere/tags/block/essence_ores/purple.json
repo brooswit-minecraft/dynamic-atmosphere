@@ -1,0 +1,12 @@
+{
+  "values": [
+    {
+      "id": "#c:ores/amethyst",
+      "required": false
+    },
+    {
+      "id": "#c:ores/iolite",
+      "required": false
+    }
+  ]
+}
