@@ -24,7 +24,7 @@ abstract class PlacementWaterConsumptionMixin {
     }
 
     @WrapOperation(method="onPlaceItemIntoWorld", at=@At(value="INVOKE",
-        target="Lnet.neoforged.neoforge.event.EventHooks;onBlockPlace(Lnet/minecraft/world/entity/Entity;Lnet/neoforged/neoforge/common/util/BlockSnapshot;Lnet/minecraft/core/Direction;)Z"))
+        target="Lnet/neoforged/neoforge/event/EventHooks;onBlockPlace(Lnet/minecraft/world/entity/Entity;Lnet/neoforged/neoforge/common/util/BlockSnapshot;Lnet/minecraft/core/Direction;)Z"))
     private static boolean dynamicAtmosphere$placeDecision(Entity player,BlockSnapshot snapshot,Direction side,
                                                            Operation<Boolean> original) {
         boolean canceled=original.call(player,snapshot,side);
@@ -33,7 +33,7 @@ abstract class PlacementWaterConsumptionMixin {
     }
 
     @WrapOperation(method="onPlaceItemIntoWorld", at=@At(value="INVOKE",
-        target="Lnet.neoforged.neoforge.event.EventHooks;onMultiBlockPlace(Lnet/minecraft/world/entity/Entity;Ljava/util/List;Lnet/minecraft/core/Direction;)Z"))
+        target="Lnet/neoforged/neoforge/event/EventHooks;onMultiBlockPlace(Lnet/minecraft/world/entity/Entity;Ljava/util/List;Lnet/minecraft/core/Direction;)Z"))
     private static boolean dynamicAtmosphere$multiPlaceDecision(Entity player,List<BlockSnapshot> snapshots,Direction side,
                                                                 Operation<Boolean> original) {
         boolean canceled=original.call(player,snapshots,side);
