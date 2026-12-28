@@ -14,6 +14,8 @@ final class LoadedWriteNeighborhood {
     @FunctionalInterface
     interface FullChunkReady { boolean test(int chunkX, int chunkZ); }
 
+    static final int WRITE_RADIUS = 2;
+
     // This is an additional Sable compatibility requirement, not a change to vanilla write readiness.
     private static boolean needsPhysicsMargin() {
         var mods = ModList.get();
@@ -32,6 +34,14 @@ final class LoadedWriteNeighborhood {
         if (!level.getServer().isSameThread()) return false;
         return allReady(pos.getX(), pos.getZ(), (cx, cz) -> chunkReady(level, cx, cz));
     }
+    /**
+     * Whether every block up to {@code radius} away can be read without waiting for a chunk. With or without Sable:
+     * a chunk that only has its ticket answers yes to hasChunksAt, but reading a block in it generates it on the spot.
+     */
+    static boolean readable(ServerLevel level, BlockPos pos, int radius) {
+        return level.getServer().isSameThread()
+            && allReady(pos.getX(), pos.getZ(), radius, (cx, cz) -> chunkReady(level, cx, cz));
+    }
     // The aligned four-block atmosphere cell fits in one Minecraft chunk.
     static boolean sourceReady(ServerLevel level, BlockPos origin) {
         return !needsPhysicsMargin()
@@ -48,8 +58,11 @@ final class LoadedWriteNeighborhood {
         } catch (CompletionException | CancellationException ex) { return false; }
     }
     static boolean allReady(int x, int z, FullChunkReady ready) {
-        for (int cx = (x - 2) >> 4; cx <= (x + 2) >> 4; cx++) {
-            for (int cz = (z - 2) >> 4; cz <= (z + 2) >> 4; cz++) {
+        return allReady(x, z, WRITE_RADIUS, ready);
+    }
+    static boolean allReady(int x, int z, int radius, FullChunkReady ready) {
+        for (int cx = (x - radius) >> 4; cx <= (x + radius) >> 4; cx++) {
+            for (int cz = (z - radius) >> 4; cz <= (z + radius) >> 4; cz++) {
                 if (!ready.test(cx, cz)) return false;
             }
         }
