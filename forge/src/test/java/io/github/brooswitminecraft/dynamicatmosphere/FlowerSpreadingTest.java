@@ -155,6 +155,11 @@ class FlowerSpreadingTest {
                 assertEquals(inside, LoadedWriteNeighborhood.allReady(x, z, reads, onlyOne), radius + " at " + x + ", " + z);
             }
         }
+        // Reading the cell itself needs its own chunk and no other one, and not before that chunk is finished.
+        for (int x = 0; x < 16; x += 4) for (int z = 0; z < 16; z += 4) {
+            assertTrue(LoadedWriteNeighborhood.allReady(x, z, 0, onlyOne));
+            assertFalse(LoadedWriteNeighborhood.allReady(x, z, 0, (cx, cz) -> cx != 0 || cz != 0));
+        }
         // Radius 4 at x = 12 and radius 8 at x = 8: enough for the change itself, not for the count.
         assertTrue(LoadedWriteNeighborhood.allReady(12, 8, onlyOne));
         assertFalse(LoadedWriteNeighborhood.allReady(12, 8, 4, onlyOne));
