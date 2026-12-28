@@ -68,7 +68,7 @@ class BootLayeredBlocksTest(unittest.TestCase):
         dry = pairs["dust_covers_grass"] + pairs["dust_smooths_stone"]
         mud = pairs["dust_mud"]
         self.assertEqual(boot.WEATHERING_CONVERTED, states(old) + states(dry) + states(mud) + 2 + len(mud))
-        self.assertEqual(boot.WEATHERING_UNCHANGED, len(old) * 5 + len(dry + mud) * 4 + 2 + 11 + 1 + 18)
+        self.assertEqual(boot.WEATHERING_UNCHANGED, len(old) * 5 + len(dry + mud) * 4 + 2 + 11 + 1 + 18 + 4)
 
     def test_the_weathering_pack_leaves_on_the_rules_the_flower_and_wool_checks_read(self):
         files, shipped = self.packed(boot.weathering_pack)

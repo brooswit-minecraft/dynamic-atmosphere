@@ -81,25 +81,25 @@ class DirtLayerDepositionTest {
             Spot.air(Anchor.CEILING),            // ceiling spot: first eligible
             Spot.air(Anchor.FLOOR));
         List<Integer> read = new ArrayList<>();
-        Optional<Choice> choice = DirtLayerDeposition.firstEligible(cell.size(), index -> {
+        Optional<Choice<Placement>> choice = DirtLayerDeposition.firstEligible(cell.size(), index -> {
             read.add(index);
-            return cell.get(index);
+            return DirtLayerDeposition.placementAt(cell.get(index));
         });
-        assertEquals(Optional.of(new Choice(3, NEW_CEILING)), choice);
+        assertEquals(Optional.of(new Choice<>(3, NEW_CEILING)), choice);
         assertEquals(List.of(0, 1, 2, 3), read);
     }
 
     @Test
     void stackingIsChosenWhenTheMatchingLayerComesFirst() {
         List<Spot> cell = List.of(Spot.dirtLayer(Anchor.FLOOR, 4, Anchor.FLOOR), Spot.air(Anchor.FLOOR));
-        assertEquals(Optional.of(new Choice(0, new Placement(Anchor.FLOOR, 5, true))),
-            DirtLayerDeposition.firstEligible(cell.size(), cell::get));
+        assertEquals(Optional.of(new Choice<>(0, new Placement(Anchor.FLOOR, 5, true))),
+            DirtLayerDeposition.firstEligible(cell.size(), index -> DirtLayerDeposition.placementAt(cell.get(index))));
     }
 
     @Test
     void cellWithNoEligiblePositionDepositsNothing() {
         List<Spot> cell = List.of(Spot.other(), Spot.air(null), Spot.dirtLayer(Anchor.FLOOR, 16, Anchor.FLOOR));
-        assertEquals(Optional.empty(), DirtLayerDeposition.firstEligible(cell.size(), cell::get));
+        assertEquals(Optional.empty(), DirtLayerDeposition.firstEligible(cell.size(), index -> DirtLayerDeposition.placementAt(cell.get(index))));
     }
 
     @Test

@@ -294,6 +294,9 @@ final class ForgeAtmospherePrototype {
             (rule.kinetics() == null ? pass.burning : pass.kinetic).add(rule);
         }
         recurringPasses.addAll(passes.values());
+        grid.cohesionUnits(snapshot.cohesion("dynamicatmosphere:vapor"));
+        smokeGrid.cohesionUnits(snapshot.cohesion("dynamicatmosphere:smoke"));
+        materialGrids.forEach((material, target) -> target.cohesionUnits(snapshot.cohesion(material.key())));
         for (var entry : chunks.entrySet()) {
             var state=entry.getValue();
             state.materialReadable.retainAll(active);
@@ -2265,6 +2268,9 @@ final class ForgeAtmospherePrototype {
         ToIntFunction<AtmosphereGrid.CellKey<ResourceKey<Level>>> capacity) {
         var cell = target.get(key);
         if (level == null || cell == null || cell.amount() < AtmospherePlantGrowth.minimumCost()) return;
+        // Gas stays a moment longer than its chunk; reading a block there would load the chunk again.
+        if (level.getChunkSource().getChunkNow(AtmosphereGridLayout.chunkCoordinate(key.x()),
+            AtmosphereGridLayout.chunkCoordinate(key.z())) == null) return;
         BlockPos origin = new BlockPos(key.x() * size, key.y() * size, key.z() * size);
         java.util.function.IntFunction<BlockPos> position = index ->
             origin.offset(index % size, index / (size * size), index / size % size);
