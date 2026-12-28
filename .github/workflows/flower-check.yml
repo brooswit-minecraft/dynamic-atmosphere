@@ -1,0 +1,42 @@
+name: Flower spreading server check
+
+# Throwaway check. This branch is never merged and nothing here releases anything.
+on:
+  push:
+    branches: [claude/flower-spreading-edge-check]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flower-spreading-edge-check
+  cancel-in-progress: true
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [edge, edge_old, rules]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Build with the throwaway driver
+        run: |
+          set -euo pipefail
+          # edge_old: the same check with the look at the surroundings as it was before the fix
+          if [ "${{ matrix.run }}" = edge_old ]; then python3 check/old.py; fi
+          python3 check/instrument.py .
+          ./gradlew :forge:assemble --no-daemon -q
+          mkdir jars
+          cp "$(ls forge/build/libs/dynamicatmosphere-*.jar | grep -v sources | head -n1)" jars/da.jar
+      - run: |
+          mode=${{ matrix.run }}
+          python3 check/run.py . "$RUNNER_TEMP/server" jars/da.jar "$mode" 30
