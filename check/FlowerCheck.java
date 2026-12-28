@@ -186,7 +186,7 @@ final class FlowerCheck {
                 if (!possible) empty++;
                 int grewHere = 0;
                 for (int i = 0; i < 40; i++) {
-                    boolean spent = AtmosphereRuleRunner.perform(level, ORIGIN, rule);
+                    boolean spent = perform(level, ORIGIN, rule);
                     var changed = changes(level, before);
                     if (spent) paid++;
                     want(spent || changed.isEmpty(), "spread unpaid", parent + " " + influence);
@@ -210,7 +210,7 @@ final class FlowerCheck {
     static void none(ServerLevel level, String kind, BlockPos origin, FlowerEcology.Action action) {
         var before = snapshot(level);
         for (var influence : colors().colors()) for (int i = 0; i < 25; i++) {
-            boolean spent = AtmosphereRuleRunner.perform(level, origin, rule(influence, action));
+            boolean spent = perform(level, origin, rule(influence, action));
             want(!spent, "refusal " + kind, "spent " + influence);
             var changed = changes(level, before);
             if (!changed.isEmpty()) { fail("refusal " + kind, influence + " changed " + changed.values()); restore(level, before, changed.keySet()); }
@@ -242,7 +242,7 @@ final class FlowerCheck {
         for (int i = 0; i < 4; i++) plant(level, ORIGIN.offset(1 + i % 2, 0, 1 + i / 2), Blocks.POPPY);
         var before = snapshot(level);
         for (int i = 0; i < 400; i++) {
-            AtmosphereRuleRunner.perform(level, ORIGIN, rule("red", spread));
+            perform(level, ORIGIN, rule("red", spread));
             for (var pos : changes(level, before).keySet()) {
                 int near = 0;
                 for (int k = 0; k < 4; k++) if (Math.abs(pos.getX() - ORIGIN.getX() - 1 - k % 2) <= 4 && Math.abs(pos.getZ() - ORIGIN.getZ() - 1 - k / 2) <= 4) near++;
@@ -252,7 +252,7 @@ final class FlowerCheck {
         }
         say("REFUSED crowded");
         level.setBlock(DARK.offset(1, 1, 1), Blocks.POPPY.defaultBlockState(), QUIET);
-        for (int i = 0; i < 200; i++) want(!AtmosphereRuleRunner.perform(level, DARK.above(), rule("red", spread)), "refusal dark", "grew in the dark");
+        for (int i = 0; i < 200; i++) want(!perform(level, DARK.above(), rule("red", spread)), "refusal dark", "grew in the dark");
         int dark = 0;
         for (var pos : BlockPos.betweenClosed(DARK.offset(-4, 1, -4), DARK.offset(7, 3, 7))) if (!level.getBlockState(pos).isAir()) dark++;
         want(dark == 1, "refusal dark", dark + " plants");
@@ -276,7 +276,7 @@ final class FlowerCheck {
             var before = snapshot(level);
             boolean possible = !Set.of("black", "gray", "light_blue").contains(color);
             for (int i = 0; i < 40; i++) {
-                boolean spent = AtmosphereRuleRunner.perform(level, ORIGIN, rule(color, action));
+                boolean spent = perform(level, ORIGIN, rule(color, action));
                 var changed = changes(level, before);
                 want(spent == possible && spent == !changed.isEmpty(), "grass", color + " spent=" + spent + " changed=" + changed);
                 if (changed.isEmpty()) continue;
@@ -309,7 +309,7 @@ final class FlowerCheck {
                 int vain = 0;
                 for (int i = 0; i < 6000; i++) {
                     long began = System.nanoTime();
-                    boolean spent = AtmosphereRuleRunner.perform(level, ORIGIN, rule);
+                    boolean spent = perform(level, ORIGIN, rule);
                     long took = System.nanoTime() - began;
                     if (spent) { restore(level, before, changes(level, before).keySet()); continue; }
                     if (i < 2000) continue;
@@ -506,5 +506,9 @@ final class FlowerCheck {
         double chunks = (2 * IN + 1) * (2 * IN + 1);
         say(String.format("DAY %d flowers=%d per_chunk=%.1f species=%d colors=%d short_grass=%d tall_grass=%d ms_per_tick=%.3f %s", day, flowers, flowers / chunks,
             species.size(), byColor.size(), grass, tall, ticks == started ? 0 : (System.nanoTime() - clock) / 1e6 / (ticks - started), byColor));
+    }
+
+    private static boolean perform(ServerLevel level, BlockPos origin, AtmospherePack.Rule rule) {
+        return AtmosphereRuleRunner.perform(level, origin, rule, 0);
     }
 }
