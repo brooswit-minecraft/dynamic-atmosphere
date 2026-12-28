@@ -41,11 +41,11 @@ final class PlayerWindSender {
             player.getAbilities().flying, player.onGround());
     }
 
-    /** The current this player should feel now, after the config scale and mode exemptions. */
+    /** The current this player should feel now, after the config scale, mode and submersion exemptions. */
     private double[] target(ServerPlayer player, ServerLevel level, PlayerWind.Mode mode) {
         double scale = DynamicAtmosphereServerConfig.playerPush()
             ? DynamicAtmosphereServerConfig.playerPushStrength() : 0;
-        if (!(scale > 0) || !PlayerWind.pushes(mode)) return new double[] {0, 0};
+        if (!(scale > 0) || !PlayerWind.pushes(mode) || EntityWindTargets.submerged(player)) return new double[] {0, 0};
         double[] wind = sample(player, level);
         return new double[] {wind[0] * scale, wind[1] * scale};
     }
@@ -57,7 +57,7 @@ final class PlayerWindSender {
             if (level.isOutsideBuildHeight(y)) return null;
             var chunk = level.getChunkSource().getChunkNow(x >> 4, z >> 4);
             if (chunk == null) return null;
-            var v = AtmosphereMomentum.current(chunk, AtmosphereMomentum.index(x, y, z));
+            var v = EffectiveCurrent.at(chunk, cellX, cellY, cellZ);
             return new double[] {v.x, v.y, v.z};
         };
         return PlayerWind.sampleHorizontal(world,

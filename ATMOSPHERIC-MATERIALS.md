@@ -88,11 +88,20 @@ target direction nor the quantity formula. The actual transfer is limited by
 remaining source material, destination spare capacity, loaded/readable terrain,
 and the same liquid/bedrock edge rules.
 
-Each block holding fluid adds `0.5 / 64` of upward current to its cell, so a cell
-full of water or lava adds 0.5. The sum with the cell's own current never exceeds
-full strength (1). Every gas in the cell reads the same current. It only changes how
-an outgoing amount is split between neighbors, so a cell with fluid and no gas moves
-nothing. It is not stored, and entity wind and current particles do not include it.
+Each block holding fluid adds `1 / 64` of upward current to its cell, so a cell full
+of water or lava adds 1. It is summed with the cell's stored current into one combined
+direction of at most full strength (1). Every gas, entity and tracer in the cell reads
+that one direction. The sum is never stored.
+
+For gas, the direction only changes how an outgoing amount is split between neighbors,
+so a cell with fluid and no gas moves nothing. With strength `s` and a face's part of the
+direction `a`, a face's fair share counts `(1 + a) * (1 - s + s * (1 + a)^3)` times. That is
+1 for every face in still air. At full strength it is 16 ahead, 1 to each side and 0 behind.
+A side can be offered at most its fair share. The face ahead can be offered up to its free
+room. What a face can't take is shared again between the other faces.
+
+Entities whose eyes are under a fluid feel no wind. Floating boats and items, and anyone
+wading or swimming with their head out, still do.
 
 ## Producers and Effects
 
