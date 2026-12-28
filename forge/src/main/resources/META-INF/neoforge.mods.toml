@@ -47,3 +47,11 @@ description='''A persistent, chunk-owned 4-block fog grid with fullness-based sp
     versionRange="[${layeredslopes_min_version},)"
     ordering="AFTER"
     side="BOTH"
+
+# Takes the items away that atmosphere_to_item rules drop. Without it those rules drop and spend nothing.
+[[dependencies.dynamicatmosphere]]
+    modId="dynamicdespawn"
+    type="optional"
+    versionRange="[${dynamicdespawn_min_version},)"
+    ordering="AFTER"
+    side="BOTH"
