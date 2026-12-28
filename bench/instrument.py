@@ -5,7 +5,9 @@ import sys
 
 root = Path(sys.argv[1])
 pkg = root / "forge/src/main/java/io/github/brooswitminecraft/dynamicatmosphere"
-for name in ("BenchTimer.java", "BenchLedger.java"):
+# The wind check needs the liquid lift's own classes.
+wind = (pkg / "EffectiveCurrent.java").exists()
+for name in ("BenchTimer.java", "BenchLedger.java") + (("BenchWind.java",) if wind else ()):
     shutil.copy2(Path(__file__).parent / name, pkg / name)
 
 
@@ -64,7 +66,7 @@ body = body[:close] + """
             + ",\\"material_pending\\":" + materialProducerSchedules.values().stream().mapToInt(s -> s.pending()).sum()
             + (BenchTimer.closing() ? BenchLedger.vapor(grid) + ",\\"other_cells\\":"
                 + (smokeGrid.size() + materialGrids.values().stream().mapToInt(g -> g.size()).sum()) : ""));
-        BenchLedger.tick(server, grid, serverTicks);""" + body[close:]
+        BenchLedger.tick(server, grid, serverTicks);""" + ("\n        BenchWind.tick(server, this, grid);" if wind else "") + body[close:]
 main.write_text(text[:start] + body + text[end:])
 
 edit(pkg / "AtmosphereRuleRunner.java", [(
@@ -75,3 +77,7 @@ edit(pkg / "BoundedChunkScanner.java", [(
     "            if (source.mayMatch(sectionIndex)) {\n",
     "            BenchTimer.sectionsChecked++;\n            if (source.mayMatch(sectionIndex)) {\n"
     "                BenchTimer.sectionsWalked++;\n")])
+
+# "wide" is the same code with a larger share of work per tick, to see what that limit costs.
+if len(sys.argv) > 2 and sys.argv[2] == "wide":
+    edit(main, [("    static final int SPREAD_SLICE = 64;", "    static final int SPREAD_SLICE = 256;")])
