@@ -65,6 +65,8 @@ record FlowerEcology(Action action, TagKey<Block> species, Block grass, double g
 
     /** Returns true when the essence is spent, which includes the attempts that come to nothing by {@code grow_chance}. */
     boolean attempt(ServerLevel level, BlockPos origin, ColorGraph colors, String essence) {
+        // The cell's own chunk can already be handed out while it is still being loaded. Then nothing in it is read yet.
+        if (!LoadedWriteNeighborhood.readable(level, origin, 0)) return false;
         var influence = colors.colorOf(essence);
         if (influence == null) return false;
         return action == Action.SPREAD ? spread(level, origin, colors, influence) : flowerFromGrass(level, origin, influence);
