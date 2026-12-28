@@ -289,6 +289,9 @@ final class ForgeAtmospherePrototype {
             (rule.kinetics() == null ? pass.burning : pass.kinetic).add(rule);
         }
         recurringPasses.addAll(passes.values());
+        grid.cohesionUnits(snapshot.cohesion("dynamicatmosphere:vapor"));
+        smokeGrid.cohesionUnits(snapshot.cohesion("dynamicatmosphere:smoke"));
+        materialGrids.forEach((material, target) -> target.cohesionUnits(snapshot.cohesion(material.key())));
         for (var entry : chunks.entrySet()) {
             var state=entry.getValue();
             state.materialReadable.retainAll(active);

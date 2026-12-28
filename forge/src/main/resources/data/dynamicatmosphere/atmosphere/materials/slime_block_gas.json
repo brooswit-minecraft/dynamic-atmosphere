@@ -2,6 +2,7 @@
   "paid_only": true,
   "color": "#00FF00",
   "optical_density": 4,
+  "cohesion_units": 64,
   "preferred_height": "64",
   "temperature_heights": [
     {

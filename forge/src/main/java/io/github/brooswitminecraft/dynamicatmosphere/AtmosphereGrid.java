@@ -41,13 +41,9 @@ public final class AtmosphereGrid<D> {
     public static final int MAX_EFFECTIVE_CAPACITY = 2 * MAX_AMOUNT;
     public static final int MAX_SOURCES_PER_SPREAD = 2048;
     public static final int MAX_OVERFLOW_VISITS = 512;
-    public static final int TINY_CELL_AMOUNT = 5;
 
     private static final int[][] NEIGHBOR_OFFSETS = {
         {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}
-    };
-    private static final int[][] TINY_CELL_DESTINATION_OFFSETS = {
-        {1, 0, 0}, {-1, 0, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}
     };
 
     private final AtmosphereSections<D> cells = new AtmosphereSections<>();
@@ -80,8 +76,11 @@ public final class AtmosphereGrid<D> {
     private final LongUnaryOperator nextSimulationTick;
     private final boolean stagger;
     private final int phaseSalt;
-    /** The largest amount that still merges whole into a fuller neighbor; 0 turns the merging off. */
-    private int cohesionUnits = TINY_CELL_AMOUNT;
+    private int cohesionUnits;
+
+    /** Sets the largest amount that still merges whole into a fuller neighbor; 0 turns the merging off. */
+    void cohesionUnits(int units) { cohesionUnits = units; }
+
     private java.util.function.BiConsumer<CellKey<D>, Boolean> membership;
     void observeMembership(java.util.function.BiConsumer<CellKey<D>, Boolean> listener) {
         membership = listener;
@@ -131,10 +130,7 @@ public final class AtmosphereGrid<D> {
     }
 
     static <D> AtmosphereGrid<D> staggered(LongUnaryOperator cadence, String material) {
-        var grid = new AtmosphereGrid<D>(cadence, true, material.hashCode());
-        // Thin vapor has to climb to become cloud; merging it down again held it near the ground.
-        if (material.equals("dynamicatmosphere:vapor")) grid.cohesionUnits = 0;
-        return grid;
+        return new AtmosphereGrid<>(cadence, true, material.hashCode());
     }
 
     private AtmosphereGrid(LongUnaryOperator cadence, boolean stagger, int phaseSalt) {
@@ -286,7 +282,7 @@ public final class AtmosphereGrid<D> {
         for (CellKey<D> source : sources) beforeSpread.accept(source);
         int moved = spreadOneHop(tick, capacityAt, sources, canTransfer);
         SpreadResult<D> overflow = redistributeOverflowInternal(tick, capacityAt, sources, canTransfer);
-        int consolidated = consolidateTinySources(tick, capacityAt, sources, canTransfer);
+        int consolidated = consolidateThinSources(tick, capacityAt, sources, canTransfer);
         for (CellKey<D> source : sources) afterSpread.accept(source);
         for (CellKey<D> source : dueSources) {
             if (cells.containsKey(source)) {
@@ -303,8 +299,8 @@ public final class AtmosphereGrid<D> {
         );
     }
 
-    /** Consolidates tiny selected sources without scanning the full grid or creating cells. */
-    private int consolidateTinySources(
+    /** Merges thin selected sources whole into a fuller neighbor on any face, without creating cells. */
+    private int consolidateThinSources(
         long tick,
         ToIntFunction<CellKey<D>> capacityAt,
         List<CellKey<D>> sources,
@@ -324,8 +320,7 @@ public final class AtmosphereGrid<D> {
             }
 
             Cell<D> destination = null;
-            int destinationCapacity = 0;
-            for (CellKey<D> neighborKey : tinyCellDestinations(sourceKey)) {
+            for (CellKey<D> neighborKey : neighbors(sourceKey)) {
                 if (!canTransfer.test(sourceKey, neighborKey)) {
                     continue;
                 }
@@ -346,10 +341,18 @@ public final class AtmosphereGrid<D> {
                     || (neighbor.amount == destination.amount
                         && coordinateOrder.compare(neighbor.key, destination.key) < 0)) {
                     destination = neighbor;
-                    destinationCapacity = capacity;
                 }
             }
-            if (destination == null) {
+            if (destination == null) continue;
+            // The callbacks may change this grid or its terrain. Ask once more for the chosen cell's room and
+            // whether the way there is still open, then check that both cells are still the ones read above:
+            // cells are immutable, so a changed one is another object. If anything changed, the source stays
+            // and its next turn chooses again.
+            int destinationCapacity = boundedCapacity(capacityAt.applyAsInt(destination.key));
+            if ((long) destination.amount + source.amount > destinationCapacity
+                || !canTransfer.test(sourceKey, destination.key)
+                || cells.get(sourceKey) != source
+                || cells.get(destination.key) != destination) {
                 continue;
             }
 
@@ -892,16 +895,8 @@ public final class AtmosphereGrid<D> {
     }
 
     private static <D> List<CellKey<D>> neighbors(CellKey<D> key) {
-        return offsetNeighbors(key, NEIGHBOR_OFFSETS);
-    }
-
-    private static <D> List<CellKey<D>> tinyCellDestinations(CellKey<D> key) {
-        return offsetNeighbors(key, TINY_CELL_DESTINATION_OFFSETS);
-    }
-
-    private static <D> List<CellKey<D>> offsetNeighbors(CellKey<D> key, int[][] offsets) {
-        List<CellKey<D>> neighbors = new ArrayList<>(offsets.length);
-        for (int[] offset : offsets) {
+        List<CellKey<D>> neighbors = new ArrayList<>(NEIGHBOR_OFFSETS.length);
+        for (int[] offset : NEIGHBOR_OFFSETS) {
             neighbors.add(new CellKey<>(
                 key.dimension,
                 key.x + offset[0],
