@@ -65,7 +65,7 @@ public record MomentumTracers(ResourceLocation dimension, BlockPos center, List<
                 for (int dy = -1; dy <= 1; dy++) {
                     int y = (center.getY() + dy) * 4;
                     if (level.isOutsideBuildHeight(y)) continue;
-                    var v = AtmosphereMomentum.current(chunk, AtmosphereMomentum.index(x, y, z));
+                    var v = EffectiveCurrent.at(chunk, x >> 2, y >> 2, z >> 2);
                     if (v.lengthSqr() < 1.0e-8) continue;
                     if (flows == null) flows = new ArrayList<>(27);
                     flows.add(new Flow(slot(dx, dy, dz), (float)v.x, (float)v.y, (float)v.z));

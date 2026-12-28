@@ -52,6 +52,36 @@ class TerrainFactsCacheTest {
     }
 
     @Test
+    void liquidCountIsCachedWithTheScanAndDroppedWhenItCouldChange() {
+        var cache = new TerrainFactsCache(-64, 320);
+        assertEquals(-1, cache.liquidBlockCount(0, 0, 0), "unknown before the first scan");
+        for (int liquid : new int[] {0, 1, 32, 64}) {
+            cache.clear();
+            cache.emptyBlockCount(0, 0, 0, () -> new TerrainFactsCache.Scan(64, liquid > 0, liquid));
+            assertEquals(liquid, cache.liquidBlockCount(0, 0, 0));
+        }
+        long generation = cache.generation();
+
+        // A liquid block changing level or flow keeps the count.
+        cache.blockChanged(0, 0, 0, true, true, true, true, true, true);
+        assertEquals(64, cache.liquidBlockCount(0, 0, 0));
+        assertEquals(generation, cache.generation());
+
+        // Draining one block drops the whole cell's facts, so the next scan recounts it.
+        cache.blockChanged(0, 0, 0, true, true, true, false, true, false);
+        assertEquals(-1, cache.liquidBlockCount(0, 0, 0));
+
+        // Bedrock swapped for a waterlogged block changes neither room nor barrier, only liquid.
+        cache.put(0, 0, 0, 0, true, 0);
+        cache.blockChanged(0, 0, 0, false, false, true, true, false, true);
+        assertEquals(-1, cache.liquidBlockCount(0, 0, 0));
+        assertEquals(-1, cache.emptyBlockCount(0, 0, 0));
+
+        assertEquals(-1, cache.liquidBlockCount(0, 80, 0), "above the world");
+        assertThrows(IllegalArgumentException.class, () -> cache.put(0, 0, 0, 64, true, 65));
+    }
+
+    @Test
     void repeatedViewsReuseFactsUntilAirOccupancyChanges() {
         var cache = new TerrainFactsCache(-64, 320);
         var reads = new AtomicInteger();

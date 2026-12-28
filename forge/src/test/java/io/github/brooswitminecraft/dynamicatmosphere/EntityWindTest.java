@@ -134,4 +134,13 @@ class EntityWindTest {
         assertFalse(EntityWind.HEAVY.resyncsClient());
         assertFalse(EntityWind.profile(EntityWind.Kind.MOB, 1, true).resyncsClient());
     }
+
+    @Test
+    void onlyEyesBelowTheFluidSurfaceCountAsSubmerged() {
+        double surface = 8.0 / 9;
+        assertTrue(EntityWind.submerged(62.5, 62, surface));
+        assertTrue(EntityWind.submerged(-3.5, -4, 1), "a block with fluid above it is full");
+        assertFalse(EntityWind.submerged(62.9, 62, surface), "a floating item's eyes are above the surface");
+        assertFalse(EntityWind.submerged(62 + surface, 62, surface));
+    }
 }
