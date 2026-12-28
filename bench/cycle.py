@@ -6,7 +6,7 @@ walls are a whole gas cell thick, so no gas gets out. Everything that makes vapo
 clouds, dark ground, rain, high terrain, still cave water) and the moss rule, which uses vapor up, is off,
 so water + vapor + falling drops must stay the same.
 
-Usage: cycle.py <helpers dir> <work dir> <days> name=jar
+Usage: cycle.py <helpers dir> <work dir> <days> name=jar <shafts, up to 9>
 """
 import importlib.util
 import json
@@ -38,6 +38,7 @@ exec(compile(source[:source.index("work.mkdir(parents=True)")], "run.py", "exec"
 sys.argv = old
 
 SIDE, POOL = 3, 768 * 8
+shafts = int(sys.argv[5])
 work.mkdir(parents=True)
 root = work / "server"
 bench["prepare"](root, Path(jar).resolve())
@@ -62,7 +63,7 @@ for rule in ("doMobSpawning false", "doWeatherCycle false", "spawnChunkRadius 0"
 edge = (2 * SIDE - 1) * 16 + 31
 server.send("weather clear", f"forceload add -32 -32 {edge} {edge}")
 time.sleep(20)
-corners = [(32 * i, 32 * j) for i in range(SIDE) for j in range(SIDE)]
+corners = [(32 * i, 32 * j) for i in range(SIDE) for j in range(SIDE)][:shafts]
 for x, z in corners:
     for x0, z0 in ((x - 4, z - 4),):
         server.send(f"fill {x0} 56 {z0} {x0 + 23} 319 {z0 + 23} minecraft:smooth_stone",
@@ -77,7 +78,7 @@ started = time.monotonic()
 while len(rows) < days * 120:
     line = server.wait(lambda l: "DALEDGER {" in l, 600)
     row = json.loads(line[line.index("DALEDGER ") + 9:])
-    if not rows and sum(row["water"]) < POOL * SIDE * SIDE * 0.9:
+    if not rows and sum(row["water"]) < POOL * shafts * 0.9:
         continue
     rows.append(row)
 print(f"SPRINT {days} days in {time.monotonic() - started:.0f} s", flush=True)
@@ -85,7 +86,7 @@ server.send("tick sprint stop", "dynamicatmosphere status")
 status = server.wait(lambda l: "dropsFormed" in l, 60)
 server.stop()
 
-n = SIDE * SIDE
+n = shafts
 want = POOL * n
 totals = [r["total"] for r in rows]
 lines = [f"SUMMARY {name}, {days} days, {n} chambers of {POOL} units",

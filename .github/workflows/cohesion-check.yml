@@ -52,7 +52,7 @@ jobs:
           mapfile -t jars < jars.txt
           first="src-${jars[0]%%=*}"
           if [ "$GITHUB_JOB" = water-cycle ]; then
-            python3 tools/bench/cycle.py "$first" "$RUNNER_TEMP/cycle" 12 "${jars[0]}"
+            python3 tools/bench/cycle.py "$first" "$RUNNER_TEMP/cycle" 8 "${jars[0]}" 3
           else
             python3 tools/bench/run.py "$first" "$RUNNER_TEMP/bench" out no "${jars[@]}"
           fi
