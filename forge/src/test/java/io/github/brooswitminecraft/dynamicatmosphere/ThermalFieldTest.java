@@ -12,9 +12,10 @@ class ThermalFieldTest {
         final Map<CellKey<String>,Integer> volumes = new HashMap<>();
         final Map<CellKey<String>,ThermalField.Facts> facts = new HashMap<>();
         int changes, scans, probes;
+        final Map<CellKey<String>,Integer> perKeyProbes=new HashMap<>();
         long time=6000;
         double moon;
-        public int volume(CellKey<String> k) { probes++; return volumes.getOrDefault(k,-1); }
+        public int volume(CellKey<String> k) { probes++;perKeyProbes.merge(k,1,Integer::sum);return volumes.getOrDefault(k,-1); }
         public ThermalField.Facts facts(CellKey<String> k,int v) { scans++; return facts.get(k); }
         public double outdoor(CellKey<String> k,double baseline) { return ThermalField.outdoorTarget(baseline,time,moon); }
         public void capacityChanged(CellKey<String> k) { changes++; }
@@ -259,6 +260,31 @@ class ThermalFieldTest {
         }
         long expected=initial+Math.round(6*(1-Math.pow(.96,20))*ThermalField.ENERGY_SCALE);
         assertEquals(expected,field.totalEnergy(),"only external reservoir changes signed ledger");
+    }
+
+    @Test void duplicateCapacityQueriesAndBlockedFrontierDoNotRepeatWork() {
+        var world=new World();var field=new ThermalField<String>();
+        world.put(A,64,.5,0,8,0);world.put(B,0,.5,0,0,0);
+        for(int i=0;i<10000;i++)assertEquals(512,field.capacity(A,512,0,world));
+        assertEquals(0,world.scans);assertEquals(0,world.probes);assertEquals(1,field.pendingSize());
+        field.advance(0,0,world);
+        for(int t=1;t<=19;t++)field.advance(t,8,world);
+        assertTrue(world.perKeyProbes.getOrDefault(B,0)<=2,"known solid frontier repeatedly probed");
+        int before=field.capacity(A,512,20,world);
+        for(int i=0;i<10000;i++)assertEquals(before,field.capacity(A,512,20,world));
+        world.put(B,64,.5,0,0,0); field.geometryChanged(B);
+        field.advance(20,8,world);field.advance(21,8,world);
+        assertTrue(field.verified(B),"opened frontier invalidated negative hint");
+        assertTrue(field.capacity(A,512,22,world)<512,"cached capacity follows energy rather than freezing");
+    }
+
+    @Test void failedFrontierAcquisitionCannotConsumeReservoirServiceBudget() {
+        var world=new World();var field=new ThermalField<String>();
+        world.put(A,64,.5,0,8,0);field.temperature(A,64,0,world);field.advance(0,0,world);
+        for(int i=0;i<4000;i++)field.temperature(new CellKey<>("test",100+i*3,0,0),64,0,world);
+        field.advance(1,64,world);
+        assertTrue(field.actualTemperature(A,64,1,world)>.5,"source not serviced after unknown frontier backlog");
+        assertTrue(field.volumeProbes()<=ThermalField.MAX_VOLUME_PROBES);
     }
 
     @Test void existingPressureRelievesThermalExpansionWithoutCreatingOrDestroyingGas() {

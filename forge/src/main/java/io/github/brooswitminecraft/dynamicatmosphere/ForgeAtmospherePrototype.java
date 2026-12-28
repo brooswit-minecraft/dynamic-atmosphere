@@ -2904,9 +2904,12 @@ final class ForgeAtmospherePrototype {
 
     private int thermalCapacity(ServerLevel level, AtmosphereGrid.CellKey<ResourceKey<Level>> key, int base) {
         if (base < 0) return -1;
-        double temperature = thermal.temperature(key, base / AtmosphereGridLayout.UNITS_PER_BLOCK,
-            serverTicks, thermalEnvironment(level.getServer()));
-        return ThermalCapacity.DEFAULT.apply(base, temperature);
+        return thermal.capacity(key,base,serverTicks,thermalEnvironment(level.getServer()));
+    }
+
+    void thermalGeometryChanged(ServerLevel level,BlockPos pos) {
+        thermal.geometryChanged(new AtmosphereGrid.CellKey<>(level.dimension(),AtmosphereGrid.cellCoordinate(pos.getX()),
+            AtmosphereGrid.cellCoordinate(pos.getY()),AtmosphereGrid.cellCoordinate(pos.getZ())));
     }
 
     void thermalSourceChanged(ServerLevel level,BlockPos pos) {

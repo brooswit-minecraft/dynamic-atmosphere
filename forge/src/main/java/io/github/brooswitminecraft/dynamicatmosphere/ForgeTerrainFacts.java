@@ -32,12 +32,14 @@ public final class ForgeTerrainFacts {
     static long generation(LevelChunk chunk) { return get(chunk).generation(); }
 
     public static void blockChanged(LevelChunk chunk, BlockPos pos, BlockState previous, BlockState next) {
-        if (previous == null || chunk.getLevel().isClientSide) return;
+        if (previous == null || previous == next || chunk.getLevel().isClientSide) return;
+        boolean beforeEmpty=ForgeCapacityBlockClassifier.isEmptySpace(previous), afterEmpty=ForgeCapacityBlockClassifier.isEmptySpace(next);
+        if (beforeEmpty!=afterEmpty) DynamicAtmosphereMod.thermalGeometryChanged(chunk,pos);
         if (ForgeThermalTerrain.source(previous)!=ForgeThermalTerrain.source(next))
             DynamicAtmosphereMod.thermalSourceChanged(chunk,pos);
         var cache = chunk.getExistingDataOrNull(CACHE.get());
         if (cache != null) cache.blockChanged(pos.getX(), pos.getY(), pos.getZ(),
-            ForgeCapacityBlockClassifier.isEmptySpace(previous), ForgeCapacityBlockClassifier.isEmptySpace(next),
+            beforeEmpty, afterEmpty,
             ForgeCapacityBlockClassifier.blocksDownwardTransfer(previous),
             ForgeCapacityBlockClassifier.blocksDownwardTransfer(next));
     }

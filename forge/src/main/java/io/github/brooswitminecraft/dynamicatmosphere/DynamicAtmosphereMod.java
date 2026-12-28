@@ -149,6 +149,12 @@ public class DynamicAtmosphereMod {
 
     static AtmosphereRuleRunner packRules() { return prototype.packRules; }
 
+    static void thermalGeometryChanged(net.minecraft.world.level.chunk.LevelChunk chunk, BlockPos pos) {
+        ForgeAtmospherePrototype current=prototype;
+        if (current!=null && chunk.getLevel() instanceof ServerLevel level && level.getServer().isSameThread())
+            current.thermalGeometryChanged(level,pos);
+    }
+
     static void thermalSourceChanged(net.minecraft.world.level.chunk.LevelChunk chunk, BlockPos pos) {
         ForgeAtmospherePrototype current=prototype;
         if (current!=null && chunk.getLevel() instanceof ServerLevel level && level.getServer().isSameThread())

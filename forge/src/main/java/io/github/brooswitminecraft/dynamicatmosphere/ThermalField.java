@@ -8,11 +8,13 @@ final class ThermalField<D> {
     static final double REFERENCE = .5;
     static final int ENERGY_SCALE = 4096;
     static final int FACTS_PERIOD = 100;
-    static final int MAX_FACT_SCANS = 32, MAX_VOLUME_PROBES = 256;
+    static final int MAX_FACT_SCANS = 16, MAX_VOLUME_PROBES = 128, MAX_ACQUIRE_PROBES=32;
     static final int MAX_ACTIVE = 8192, MAX_PENDING = 8192, MAX_AMBIENT = 8192;
     static final int MAX_SOURCE_PENDING=2048, MAX_DIRECT_PENDING=1024,
         MAX_ORDINARY_PENDING=MAX_PENDING-MAX_SOURCE_PENDING-MAX_DIRECT_PENDING;
     static final int IDLE_TICKS = 200;
+    private static final int BLOCKED_TTL=20, MAX_BLOCKED=8192;
+    private static final boolean PROFILE=Boolean.getBoolean("dynamicatmosphere.thermalProfile");
     static final int[][] FACES = {{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}};
 
     interface Environment<D> {
@@ -31,8 +33,9 @@ final class ThermalField<D> {
     private record Chunk<D>(D dimension, int x, int z) {}
     private record Edge<D>(CellKey<D> first, CellKey<D> second) {}
     private static final class Entry {
-        long energy, refresh, lastReservoirTick, lastTouch;
-        int volume;
+        long energy, refresh, lastReservoirTick, lastTouch, lastQueryTick=Long.MIN_VALUE, lastExplicitTick=Long.MIN_VALUE;
+        int volume, cachedVolume=-1, cachedCapacity;
+        long cachedEnergy;
         boolean material, geometryKnown=true;
         Facts facts;
         Entry(int volume, Facts facts, long tick) {
@@ -41,7 +44,13 @@ final class ThermalField<D> {
             energy=energy(facts.baseline(),volume);
         }
         double temperature() { return REFERENCE + (double) energy/(volume*ENERGY_SCALE); }
-        int capacity() { return ThermalCapacity.DEFAULT.apply(volume*AtmosphereGridLayout.UNITS_PER_BLOCK,temperature()); }
+        int capacity() {
+            if(cachedVolume!=volume||cachedEnergy!=energy){
+                cachedVolume=volume;cachedEnergy=energy;
+                cachedCapacity=ThermalCapacity.DEFAULT.apply(volume*AtmosphereGridLayout.UNITS_PER_BLOCK,temperature());
+            }
+            return cachedCapacity;
+        }
         boolean source() { return facts.lava()>0 || facts.ice()>0; }
         boolean gradient() { return Math.abs(temperature()-facts.baseline())>.015; }
         boolean ambient() { return geometryKnown && !source() && !material && energy==energy(facts.baseline(),volume); }
@@ -53,6 +62,19 @@ final class ThermalField<D> {
         ordinaryDue=new LinkedHashSet<>(), nonSourceDue=new LinkedHashSet<>();
     private final LinkedHashSet<CellKey<D>> pending=new LinkedHashSet<>(), urgent=new LinkedHashSet<>(), sourcePending=new LinkedHashSet<>(), directPending=new LinkedHashSet<>();
     private final Map<Chunk<D>,Set<CellKey<D>>> byChunk=new HashMap<>();
+    // Short-lived no-transfer hints, not thermal state. Mutations and actual positive queries invalidate.
+    private final LinkedHashMap<CellKey<D>,Long> blocked=new LinkedHashMap<>();
+    private long queryCalls,queryNanos,queryHits,materialCalls,materialNanos,advanceCalls,advanceNanos,
+        acquireNanos,factCalls,factNanos,probeCalls,probeNanos,reservoirNanos,pairNanos,bookkeepingNanos,
+        pairTransfers,negativeHits;
+    record Profile(long queryCalls,long queryNanos,long queryHits,long materialCalls,long materialNanos,
+        long advanceCalls,long advanceNanos,long acquireNanos,long factCalls,long factNanos,long probeCalls,
+        long probeNanos,long reservoirNanos,long pairNanos,long bookkeepingNanos,long pairTransfers,long negativeHits){}
+    Profile profile(){return new Profile(queryCalls,queryNanos,queryHits,materialCalls,materialNanos,advanceCalls,
+        advanceNanos,acquireNanos,factCalls,factNanos,probeCalls,probeNanos,reservoirNanos,pairNanos,
+        bookkeepingNanos,pairTransfers,negativeHits);}
+    private static long startProfile(){return PROFILE?System.nanoTime():0;}
+    private static long endProfile(long start){return PROFILE?System.nanoTime()-start:0;}
     private long budgetTick=Long.MIN_VALUE;
     // Signed energy exchange with the structural reservoir: displaced or added free volume.
     // This is separate from pair conduction and outdoor/lava/ice reservoirs.
@@ -105,10 +127,30 @@ final class ThermalField<D> {
     }
     void clear() {
         cells.clear();due.clear();sourceDue.clear();gradientDue.clear();ordinaryDue.clear();nonSourceDue.clear();ambient.clear();pending.clear();urgent.clear();sourcePending.clear();directPending.clear();
-        byChunk.clear();budgetTick=Long.MIN_VALUE;factScans=volumeProbes=0;structuralExchange=0;
+        byChunk.clear();blocked.clear();budgetTick=Long.MIN_VALUE;factScans=volumeProbes=0;structuralExchange=0;
+    }
+    private boolean recentlyBlocked(CellKey<D> key) {
+        Long until=blocked.get(key);
+        if(until==null)return false;
+        if(budgetTick>=until){blocked.remove(key);return false;}
+        if(PROFILE)negativeHits++;
+        return true;
+    }
+    private void rememberBlocked(CellKey<D> key) {
+        blocked.remove(key);blocked.put(key,budgetTick+BLOCKED_TTL);
+        while(blocked.size()>MAX_BLOCKED)blocked.remove(blocked.keySet().iterator().next());
+    }
+    /** Structural edits invalidate only known field/frontier state, never acquire facts on the hook. */
+    void geometryChanged(CellKey<D> key) {
+        blocked.remove(key);
+        Entry e=cells.get(key);
+        if(e!=null){
+            e.geometryKnown=false;e.refresh=0;park(key);ambient.remove(key);
+            if(e.source())requestSource(key);else request(key,e.material||e.gradient());
+        }
     }
     private void request(CellKey<D> key,boolean priority) {
-        if(urgent.contains(key)||sourcePending.contains(key)||directPending.contains(key))return;
+        if(recentlyBlocked(key)||urgent.contains(key)||sourcePending.contains(key)||directPending.contains(key))return;
         if(priority) {
             pending.remove(key);
             if(pending.size()+urgent.size()>=MAX_ORDINARY_PENDING) {
@@ -119,23 +161,29 @@ final class ThermalField<D> {
         } else if(pending.size()+urgent.size()<MAX_ORDINARY_PENDING)pending.add(key);
     }
     private void requestSource(CellKey<D> key) {
+        blocked.remove(key);
         if(sourcePending.contains(key)||sourcePending.size()>=MAX_SOURCE_PENDING)return;
         pending.remove(key);urgent.remove(key);directPending.remove(key);
         sourcePending.add(key);
     }
     /** Explicit local consumers cannot starve behind bulk capacity probes or material replay. */
     private void requestDirect(CellKey<D> key) {
+        blocked.remove(key);
         if(sourcePending.contains(key)||directPending.contains(key)||directPending.size()>=MAX_DIRECT_PENDING)return;
         pending.remove(key);urgent.remove(key);
         directPending.add(key);
     }
     void materialChanged(CellKey<D> key,boolean present,long tick) {
-        Entry e=cells.get(key);
-        if(e==null){if(present)request(key,true);return;}
-        e.material=present;
-        if(present)e.lastTouch=tick;
-        touchAmbient(key,e,present);
-        if(cells.containsKey(key))activate(key,e,tick);
+        long started=startProfile();
+        try {
+            if(present)blocked.remove(key);
+            Entry e=cells.get(key);
+            if(e==null){if(present)request(key,true);return;}
+            e.material=present;
+            if(present)e.lastTouch=tick;
+            touchAmbient(key,e,present);
+            if(cells.containsKey(key))activate(key,e,tick);
+        } finally {if(PROFILE){materialCalls++;materialNanos+=endProfile(started);}}
     }
     /** A real source change schedules the own/face cells, never scans or loads from the mutation hook. */
     void invalidateSource(CellKey<D> key) {
@@ -185,40 +233,62 @@ final class ThermalField<D> {
         if(tick>=e.refresh){if(e.source())requestSource(key);else request(key,e.gradient()||e.material);}
     }
     /** Ordinary physics uses a neutral provisional capacity, preserving producer grants. No facts/probes here. */
+    private Entry resolve(CellKey<D> key,int volume,long tick,Environment<D> env) {
+        long started=startProfile();
+        try {
+            Entry e=cells.get(key);
+            if(volume<0){if(e!=null)parkUnknown(key);return null;}
+            if(volume==0){if(e!=null)clearSolid(key);return null;}
+            // A verified positive structural volume supersedes any stale negative hint.
+            if(e==null||!e.geometryKnown)blocked.remove(key);
+            if(e==null){request(key,env.materialPresent(key));return null;}
+            if(e.geometryKnown&&e.volume==volume&&e.lastQueryTick==tick){
+                if(PROFILE)queryHits++;
+                return e;
+            }
+            e.lastQueryTick=tick;
+            e.material=env.materialPresent(key);
+            updateVolume(key,e,volume,tick,env);
+            if(e.material)e.lastTouch=tick;
+            touchAmbient(key,e,e.material);
+            if(cells.containsKey(key))activate(key,e,tick);
+            return e;
+        } finally {if(PROFILE){queryCalls++;queryNanos+=endProfile(started);}}
+    }
     double temperature(CellKey<D> key,int volume,long tick,Environment<D> env) {
-        if(volume<0){parkUnknown(key);return Double.NaN;}
-        if(volume==0){clearSolid(key);return Double.NaN;}
-        Entry e=cells.get(key);
-        boolean material=env.materialPresent(key);
-        if(e==null){request(key,material);return REFERENCE;}
-        e.material=material;
-        updateVolume(key,e,volume,tick,env);
-        if(material)e.lastTouch=tick;
-        touchAmbient(key,e,material);
-        if(cells.containsKey(key))activate(key,e,tick);
-        return e.temperature();
+        Entry e=resolve(key,volume,tick,env);
+        return e!=null?e.temperature():volume>0?REFERENCE:Double.NaN;
+    }
+    /** Hot path: the curve is evaluated only when verified energy or volume actually changes. */
+    int capacity(CellKey<D> key,int base,long tick,Environment<D> env) {
+        int volume=base<0?-1:base/AtmosphereGridLayout.UNITS_PER_BLOCK;
+        Entry e=resolve(key,volume,tick,env);
+        if(e==null)return base;
+        return base==volume*AtmosphereGridLayout.UNITS_PER_BLOCK?e.capacity():ThermalCapacity.DEFAULT.apply(base,e.temperature());
     }
     /** Actual temperature consumers and destructive pressure require verified field state. */
     boolean verified(CellKey<D> key){Entry e=cells.get(key);return e!=null&&e.geometryKnown;}
     static int pressureCapacity(int ordinary,boolean verified){return ordinary>0&&!verified?-1:ordinary;}
     double actualTemperature(CellKey<D> key,int volume,long tick,Environment<D> env) {
-        double t=temperature(key,volume,tick,env);
-        Entry e=cells.get(key);
+        Entry e=resolve(key,volume,tick,env);
         if(e==null){if(volume>0)requestDirect(key);return Double.NaN;}
         if(!e.geometryKnown)return Double.NaN;
-        e.lastTouch=tick;
-        touchAmbient(key,e,true);
-        if(cells.containsKey(key))activate(key,e,tick);
-        return t;
+        if(e.lastExplicitTick!=tick){
+            e.lastExplicitTick=tick;e.lastTouch=tick;
+            touchAmbient(key,e,true);
+            if(cells.containsKey(key))activate(key,e,tick);
+        }
+        return e.temperature();
     }
     private int probe(CellKey<D> key,Environment<D> env) {
         if(volumeProbes>=MAX_VOLUME_PROBES)return Integer.MIN_VALUE;
         volumeProbes++;
-        return env.volume(key);
+        long started=startProfile();
+        try{return env.volume(key);}finally{if(PROFILE){probeCalls++;probeNanos+=endProfile(started);}}
     }
     private void acquireFacts(long tick,Environment<D> env) {
         int sources=0,direct=0,priorities=0;
-        while(factScans<MAX_FACT_SCANS && volumeProbes<MAX_VOLUME_PROBES && pendingSize()>0) {
+        while(factScans<MAX_FACT_SCANS && volumeProbes<MAX_ACQUIRE_PROBES && pendingSize()>0) {
             var queue=!sourcePending.isEmpty()&&sources<MAX_FACT_SCANS/2?sourcePending
                 :!directPending.isEmpty()&&direct<MAX_FACT_SCANS/4?directPending
                 :!urgent.isEmpty()&&priorities<MAX_FACT_SCANS/8?urgent
@@ -230,14 +300,16 @@ final class ThermalField<D> {
             if(queue==directPending)direct++;
             if(queue==urgent)priorities++;
             int volume=probe(key,env);
-            if(volume<0){parkUnknown(key);continue;}
-            if(volume==0){clearSolid(key);continue;}
+            if(volume<0){parkUnknown(key);rememberBlocked(key);continue;}
+            if(volume==0){clearSolid(key);rememberBlocked(key);continue;}
             if(volume>64)throw new IllegalArgumentException("invalid free volume");
             Entry e=cells.get(key);
             if(e!=null && e.geometryKnown && e.volume==volume && tick<e.refresh)continue;
             factScans++;
+            long started=startProfile();
             Facts facts=env.facts(key,volume);
-            if(facts==null){parkUnknown(key);continue;}
+            if(PROFILE){factCalls++;factNanos+=endProfile(started);}
+            if(facts==null){parkUnknown(key);rememberBlocked(key);continue;}
             if(e==null) {
                 e=new Entry(volume,facts,tick);cells.put(key,e);
                 byChunk.computeIfAbsent(chunk(key),ignored->new HashSet<>()).add(key);
@@ -270,8 +342,11 @@ final class ThermalField<D> {
     }
     /** One bounded pass; external reservoir relaxation precedes conservative simultaneous pair transfers. */
     int advance(long tick,int budget,Environment<D> env) {
+        long advanceStarted=startProfile(),stage=startProfile();
         if(tick!=budgetTick){budgetTick=tick;factScans=volumeProbes=0;}
         acquireFacts(tick,env);
+        if(PROFILE)acquireNanos+=endProfile(stage);
+        stage=startProfile();
         prune(tick,budget);
         int count=Math.min(budget,due.size());
         var selected=new ArrayList<CellKey<D>>(count);
@@ -282,12 +357,14 @@ final class ThermalField<D> {
         while(selected.size()<count)selected.add(select(due));
         var valid=new LinkedHashSet<CellKey<D>>();
         Map<CellKey<D>,Integer> oldCapacity=new LinkedHashMap<>();
+        if(PROFILE)bookkeepingNanos+=endProfile(stage);
+        stage=startProfile();
         for(var key:selected) {
             Entry e=cells.get(key);if(e==null)continue;
             int volume=probe(key,env);
             if(volume==Integer.MIN_VALUE){activate(key,e,tick);continue;}
-            if(volume<0){parkUnknown(key);continue;}
-            if(volume==0){clearSolid(key);continue;}
+            if(volume<0){parkUnknown(key);rememberBlocked(key);continue;}
+            if(volume==0){clearSolid(key);rememberBlocked(key);continue;}
             e.material=env.materialPresent(key);
             if(e.material)e.lastTouch=tick;
             updateVolume(key,e,volume,tick,env);
@@ -306,6 +383,8 @@ final class ThermalField<D> {
                 e.energy+=shift>0?Math.min(shift,Math.max(0,targetEnergy-e.energy)):Math.max(shift,Math.min(0,targetEnergy-e.energy));
             }
         }
+        if(PROFILE)reservoirNanos+=endProfile(stage);
+        stage=startProfile();
         Map<CellKey<D>,Long> delta=new LinkedHashMap<>();
         Set<Edge<D>> edges=new HashSet<>();
         Map<CellKey<D>,Integer> knownVolumes=new HashMap<>();
@@ -316,13 +395,16 @@ final class ThermalField<D> {
             boolean expand=a.source()||a.gradient()||tick-a.lastTouch<=IDLE_TICKS;
             for(int[] offset:FACES) {
                 var other=new CellKey<>(key.dimension(),key.x()+offset[0],key.y()+offset[1],key.z()+offset[2]);
-                if(!expand&&!cells.containsKey(other))continue;
-                int volume=knownVolumes.computeIfAbsent(other,k->probe(k,env));
-                if(volume==Integer.MIN_VALUE)continue;
-                if(volume<0){parkUnknown(other);continue;}
-                if(volume==0){clearSolid(other);continue;}
                 Entry b=cells.get(other);
-                if(b==null){request(other,a.source()||a.gradient());continue;}
+                // An unverified neighbor cannot exchange energy yet: enqueue once, then let the
+                // acquisition budget probe it. Do not synchronously probe it here as well.
+                if(b==null){if(expand)request(other,a.source()||a.gradient());continue;}
+                Integer found=knownVolumes.get(other);
+                int volume=found==null?probe(other,env):found;
+                if(found==null)knownVolumes.put(other,volume);
+                if(volume==Integer.MIN_VALUE)continue;
+                if(volume<0){parkUnknown(other);rememberBlocked(other);continue;}
+                if(volume==0){clearSolid(other);rememberBlocked(other);continue;}
                 updateVolume(other,b,volume,tick,env);
                 var edge=compare(key,other)<0?new Edge<>(key,other):new Edge<>(other,key);
                 if(!edges.add(edge))continue;
@@ -330,10 +412,13 @@ final class ThermalField<D> {
                 // Truncate toward zero: cannot overshoot even at one fixed-point unit.
                 long flow=(long)(equilibrium/12);
                 if(flow==0)continue;
+                if(PROFILE)pairTransfers++;
                 oldCapacity.putIfAbsent(other,b.capacity());
                 delta.merge(key,-flow,Long::sum);delta.merge(other,flow,Long::sum);
             }
         }
+        if(PROFILE)pairNanos+=endProfile(stage);
+        stage=startProfile();
         for(var change:delta.entrySet()){
             Entry e=cells.get(change.getKey());if(e!=null)e.energy+=change.getValue();
         }
@@ -343,6 +428,7 @@ final class ThermalField<D> {
             touchAmbient(change.getKey(),e,false);
             if(cells.containsKey(change.getKey()))activate(change.getKey(),e,tick);
         }
+        if(PROFILE){bookkeepingNanos+=endProfile(stage);advanceCalls++;advanceNanos+=endProfile(advanceStarted);}
         return count;
     }
     int size(){return cells.size();}
