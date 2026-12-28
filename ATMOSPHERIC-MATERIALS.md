@@ -72,6 +72,8 @@ barrier for its source cell. Bedrock is also a downward barrier. These barriers 
 not block sideways or upward transfer. Ordinary equalization, overflow searches,
 small-cell consolidation, and fan transport retain material when a destination is
 unavailable. Unknown unloaded boundaries never authorize destruction or loss.
+Small-cell consolidation moves an amount of 5 or less whole into a fuller cell beside
+or below it. Vapor never does this, so thin Vapor keeps the height it has reached.
 
 When Create is installed, each rotating Encased Fan found inside a processed
 source cell requests movement one cell in its facing direction. The requested

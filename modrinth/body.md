@@ -151,7 +151,8 @@ Pressure shares four attempts per sampling interval. A successful break uses
 vanilla drops and adds 1 material unit at the broken cell before fresh relief.
 Closed unbreakable surroundings leave excess blocked, not deleted. Small-cell
 consolidation remains side/down only, into an existing fuller neighbor with
-enough room; it never creates pressure overflow.
+enough room; it never creates pressure overflow. Vapor is left out, so thin
+Vapor can keep climbing.
 
 ## Rendering and Visual Cache
 
