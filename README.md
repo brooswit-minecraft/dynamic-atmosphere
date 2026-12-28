@@ -24,7 +24,7 @@ Put one JSON file per material or interaction in `data/<namespace>/atmosphere/<d
 For example, create `data/sickos/atmosphere/materials/spore_haze.json`:
 
 ```json
-{"color":"#9A795D","optical_density":1.4,"preferred_height":"dimension_floor","propagation_interval_ticks":100}
+{"color":"#9A795D","optical_density":1.4,"cohesion_units":8,"preferred_height":"dimension_floor","propagation_interval_ticks":100}
 ```
 
 Create `data/sickos/atmosphere/block_to_atmosphere/mushrooms.json` in the same pack:
@@ -32,6 +32,8 @@ Create `data/sickos/atmosphere/block_to_atmosphere/mushrooms.json` in the same p
 ```json
 {"material":"sickos:spore_haze","block":"minecraft:red_mushroom","on":"sampled","amount":12,"check_interval_ticks":40}
 ```
+
+`cohesion_units` is a whole number from 0 to 512, and 0 when left out. A cell holding that much or less of the material merges into a fuller neighbor that already holds it, so a high value keeps the material in thick clumps and 0 lets it thin out freely.
 
 `sampled` checks one random surface column per loaded chunk per opportunity. `sampled_volume` checks one random block in the chunk. The event alternatives are `placed` and `removed`. Living entity sources accept `tick`, `moving` and `sprinting`. Event emissions can set `cooldown_ticks` per source and rule. Timed checks accept `check_interval_ticks` and `chance_per_check`. Cell rules also accept `min_fullness`, `cost_on_success`, and `cost_capacity_fraction` (the greater cost applies). Block rules select the old block with `replace`. Potion rules use `duration_ticks` and a zero-based `amplifier`. All intervals are positive whole game ticks. Scheduled work can wait for a processing budget. Natural spawning has an optional per-entity definition. For example, `data/minecraft/atmosphere/natural_spawn/skeleton.json` can contain:
 

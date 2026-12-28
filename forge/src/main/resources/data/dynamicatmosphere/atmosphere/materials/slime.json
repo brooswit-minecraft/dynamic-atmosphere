@@ -1,6 +1,7 @@
 {
   "color": "#00FF00",
   "optical_density": 4,
+  "cohesion_units": 64,
   "preferred_height": "legacy",
   "temperature_heights": [
     {
