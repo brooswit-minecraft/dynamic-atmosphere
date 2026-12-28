@@ -4,6 +4,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.IntSupplier;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -13,6 +14,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.material.Fluid;
+import net.neoforged.neoforge.common.util.BlockSnapshot;
 
 /**
  * Scope known biological/recipe consumers, then the exact FF helper and its direct write site.
@@ -24,11 +26,27 @@ public final class WaterConsumptionHooks {
     private static final ThreadLocal<ArrayDeque<Request>> REQUESTS = new ThreadLocal<>();
     private static final ThreadLocal<ArrayDeque<Placement>> PLACEMENTS = new ThreadLocal<>();
 
-    private record Credit(LevelChunk chunk,BlockPos pos,int units) {}
+    private static final class Credit {
+        final LevelChunk chunk;
+        final BlockPos pos;
+        final int units;
+        final BlockSnapshot snapshot;
+        int restored;
+        Credit(LevelChunk chunk,BlockPos pos,int units,BlockSnapshot snapshot) {
+            this.chunk=chunk;this.pos=pos;this.units=units;this.snapshot=snapshot;
+        }
+        int outstanding() { return units-restored; }
+    }
+    private static final class Restore {
+        final BlockSnapshot snapshot;
+        boolean observed;
+        Restore(BlockSnapshot snapshot) { this.snapshot=snapshot; }
+    }
     private static final class Placement {
         final ServerLevel level;
         final List<Credit> staged=new ArrayList<>();
-        boolean resolved;
+        boolean resolved,canceled;
+        Restore restoring;
         Placement(ServerLevel level){this.level=level;}
     }
 
@@ -82,26 +100,76 @@ public final class WaterConsumptionHooks {
             T result=action.get();
             // A non-consuming item result may have actual writes but NeoForge does not restore
             // its snapshots in that branch. Credit only those unreverted observed writes.
-            if (!p.resolved) resolve(p,false);
+            if (!p.resolved) resolve(p);
             return result;
         } finally {
-            stack.pop();
-            if (stack.isEmpty()) PLACEMENTS.remove();
+            // Even an exceptional interruption of a canceled rollback has actual per-snapshot
+            // restoration receipts; retain only its unreverted direct loss, rather than inventing
+            // a full rollback. Never infer a restoration from a later net source amount.
+            try { if (p.canceled && !p.resolved) resolve(p); }
+            finally { stack.pop(); if (stack.isEmpty()) PLACEMENTS.remove(); }
         }
     }
 
     /** Called exactly after the synchronous NeoForge place event returns, before restore/notifications. */
     public static void placementDecision(boolean canceled) {
         var stack=PLACEMENTS.get();
-        if (stack!=null && !stack.isEmpty()) resolve(stack.peek(),canceled);
+        if (stack==null || stack.isEmpty()) return;
+        Placement p=stack.peek();
+        if (canceled) p.canceled=true;
+        else resolve(p);
     }
 
-    private static void resolve(Placement placement,boolean canceled) {
-        if (placement.resolved) return;
-        placement.resolved=true;
-        if (!canceled) for (Credit credit:placement.staged)
-            DynamicAtmosphereMod.recordConsumedWater(placement.level,credit.chunk(),credit.pos(),credit.units());
-        placement.staged.clear();
+    private static void resolve(Placement p) {
+        if (p.resolved) return;
+        p.resolved=true;
+        for (Credit credit:p.staged) {
+            int units=credit.outstanding();
+            if (units>0) DynamicAtmosphereMod.recordConsumedWater(p.level,credit.chunk,credit.pos,units);
+        }
+        p.staged.clear();
+    }
+
+    /** A direct palette receipt belongs to the exact BlockSnapshot the Level write appended. */
+    private static BlockSnapshot capturedSnapshot(ServerLevel level,BlockPos pos,BlockState previous) {
+        if (level.capturedBlockSnapshots.isEmpty()) return null;
+        BlockSnapshot snapshot=level.capturedBlockSnapshots.getLast();
+        return snapshot.getPos().equals(pos) && snapshot.getState()==previous ? snapshot : null;
+    }
+
+    /** Wrap the actual CommonHooks cancellation-loop restore call, not arbitrary later block writes. */
+    public static boolean restorePlacementSnapshot(BlockSnapshot snapshot,BooleanSupplier original) {
+        if (!(snapshot.getLevel() instanceof ServerLevel level)) return original.getAsBoolean();
+        Placement p=placement(level);
+        if (p==null || !p.canceled) return original.getAsBoolean();
+        var previous=p.restoring;
+        var restore=new Restore(snapshot);p.restoring=restore;
+        // The boolean can claim success without actually restoring a block. Only the matching
+        // palette receipt is a refund; a custom restore bypassing the palette path is not proof.
+        try { return original.getAsBoolean(); }
+        finally { p.restoring=previous; }
+    }
+
+    private static void observeRestoration(ServerLevel level,LevelChunk chunk,BlockPos pos,
+                                           BlockState previous,BlockState next) {
+        Placement p=placement(level);
+        if (p==null || !p.canceled || p.restoring==null || p.restoring.observed
+            || !p.restoring.snapshot.getPos().equals(pos)) return;
+        Restore restore=p.restoring;
+        restore.observed=true;
+        if (restore.snapshot.getState()!=next) return;
+        // The palette call is authoritative even if the enclosing restore() reports false after
+        // reentrant callbacks. Count only positive water really restored by this exact snapshot.
+        applyRestoration(p,restore.snapshot,chunk,Math.max(0,waterAmount(next)-waterAmount(previous)));
+    }
+
+    private static void applyRestoration(Placement p,BlockSnapshot snapshot,LevelChunk chunk,int units) {
+        for (Credit credit:p.staged) {
+            if (units<=0) return;
+            if (credit.snapshot!=snapshot || credit.chunk!=chunk) continue;
+            int refunded=Math.min(units,credit.outstanding());
+            credit.restored+=refunded;units-=refunded;
+        }
     }
 
     private static boolean accepts(ServerLevel level,LevelChunk chunk,BlockPos at,int maxActual) {
@@ -114,11 +182,11 @@ public final class WaterConsumptionHooks {
             Placement placement=placement(level);
             if (placement==null) return false; // unknown snapshot owner: never mutate unaccountably
             for (Credit credit:placement.staged) {
-                BlockPos pos=credit.pos();
-                if (credit.chunk()==chunk && AtmosphereGridLayout.cellCoordinate(pos.getX())==cx
+                BlockPos pos=credit.pos;
+                if (credit.chunk==chunk && AtmosphereGridLayout.cellCoordinate(pos.getX())==cx
                     && AtmosphereGridLayout.cellCoordinate(pos.getY())==cy && AtmosphereGridLayout.cellCoordinate(pos.getZ())==cz) {
-                    if (Long.MAX_VALUE-outstanding<credit.units()) return false;
-                    outstanding+=credit.units();
+                    if (Long.MAX_VALUE-outstanding<credit.units) return false;
+                    outstanding+=credit.units;
                 }
             }
         }
@@ -172,6 +240,10 @@ public final class WaterConsumptionHooks {
 
     /** Called from the exact palette setter, with the original returned prior state, before callbacks. */
     public static boolean capturePalette(LevelChunk chunk, BlockPos pos, BlockState previous, BlockState next) {
+        if (chunk.getLevel() instanceof ServerLevel level && level.restoringBlockSnapshots) {
+            observeRestoration(level,chunk,pos,previous,next);
+            return false;
+        }
         if (AtmosphereFluidTransport.active()) return false;
         var stack=REQUESTS.get();
         if (stack == null || stack.isEmpty()) return false;
@@ -189,7 +261,7 @@ public final class WaterConsumptionHooks {
             if (request.level.captureBlockSnapshots) {
                 Placement placement=placement(request.level);
                 if (placement==null) throw new IllegalStateException("water consumed outside recognized snapshot transaction");
-                placement.staged.add(new Credit(chunk,request.pos,write.receipt().units()));
+                placement.staged.add(new Credit(chunk,request.pos,write.receipt().units(),capturedSnapshot(request.level,pos,previous)));
             } else DynamicAtmosphereMod.recordConsumedWater(request.level,chunk,request.pos,write.receipt().units());
         }
         return captured;

@@ -40,4 +40,9 @@ abstract class PlacementWaterConsumptionMixin {
         WaterConsumptionHooks.placementDecision(canceled);
         return canceled;
     }
+    @WrapOperation(method="onPlaceItemIntoWorld", at=@At(value="INVOKE",
+        target="Lnet/neoforged/neoforge/common/util/BlockSnapshot;restore(I)Z"))
+    private static boolean dynamicAtmosphere$restoredSnapshot(BlockSnapshot snapshot,int flags,Operation<Boolean> original) {
+        return WaterConsumptionHooks.restorePlacementSnapshot(snapshot,() -> original.call(snapshot,flags));
+    }
 }

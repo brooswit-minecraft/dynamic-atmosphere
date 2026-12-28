@@ -28,7 +28,8 @@ public final class AtmosphereWaterTransitions {
             return;
         }
         if (consumedWrite) return;
-        if (!(chunk.getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread()) return;
+        if (!(chunk.getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread()
+            || level.restoringBlockSnapshots) return;
         if (previous == null || !previous.getFluidState().is(FluidTags.WATER)
             || next.getFluidState().is(FluidTags.WATER)) return;
         // Read this loaded chunk only and snapshot climate before deferring the emission.
