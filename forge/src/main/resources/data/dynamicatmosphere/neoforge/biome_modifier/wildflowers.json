@@ -1,0 +1,6 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": "#dynamicatmosphere:has_wildflowers",
+  "features": "dynamicatmosphere:wildflowers",
+  "step": "vegetal_decoration"
+}

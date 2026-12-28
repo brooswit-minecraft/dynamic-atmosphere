@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "dynamicatmosphere:block/turquoise_puya"
+  }
+}

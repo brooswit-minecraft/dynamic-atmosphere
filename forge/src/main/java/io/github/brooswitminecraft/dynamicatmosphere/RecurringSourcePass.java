@@ -12,6 +12,7 @@ import net.minecraft.world.level.chunk.LevelChunkSection;
 /** Rules with the same cadence share a palette-gated section scan and a block-entity visit. */
 final class RecurringSourcePass {
     final int interval;
+    final boolean essence;
     final AtmosphereProducerSchedule<ForgeAtmospherePrototype.ChunkKey> schedule = new AtmosphereProducerSchedule<>();
     final Map<ForgeAtmospherePrototype.ChunkKey,Integer> cursors = new HashMap<>();
     final List<RecurringBlockSource> burning = new ArrayList<>(), kinetic = new ArrayList<>();
@@ -19,7 +20,11 @@ final class RecurringSourcePass {
     private BlockState lastState;
     private List<RecurringBlockSource> lastMatches = List.of();
 
-    RecurringSourcePass(int interval) { this.interval = interval; }
+    RecurringSourcePass(int interval) { this(interval, false); }
+    RecurringSourcePass(int interval, boolean essence) {
+        this.interval = interval;
+        this.essence = essence;
+    }
 
     /** A section walk asks this for every block, and neighbouring blocks are mostly the same state. */
     List<RecurringBlockSource> matches(BlockState state) {

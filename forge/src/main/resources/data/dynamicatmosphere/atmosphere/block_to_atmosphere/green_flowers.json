@@ -1,0 +1,13 @@
+{
+  "blocks": [
+    "#dynamicatmosphere:essence_flowers/green"
+  ],
+  "material": "dynamicatmosphere:green_essence",
+  "on": "ongoing",
+  "once_per_plant": true,
+  "placement": "at_block",
+  "chance_per_check": 0.0125,
+  "amount": 8,
+  "max_fullness": 0.05,
+  "check_interval_ticks": 300
+}

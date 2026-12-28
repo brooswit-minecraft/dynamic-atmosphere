@@ -1,5 +1,15 @@
 {
   "block.dynamicatmosphere.end_sand": "End Sand",
   "block.dynamicatmosphere.ash_layer": "Ash Layer",
+  "block.dynamicatmosphere.green_hellebore": "Green Hellebore",
+  "block.dynamicatmosphere.potted_green_hellebore": "Potted Green Hellebore",
+  "block.dynamicatmosphere.bells_of_ireland": "Bells of Ireland",
+  "block.dynamicatmosphere.potted_bells_of_ireland": "Potted Bells of Ireland",
+  "block.dynamicatmosphere.turquoise_puya": "Turquoise Puya",
+  "block.dynamicatmosphere.potted_turquoise_puya": "Potted Turquoise Puya",
+  "block.dynamicatmosphere.chocolate_cosmos": "Chocolate Cosmos",
+  "block.dynamicatmosphere.potted_chocolate_cosmos": "Potted Chocolate Cosmos",
+  "block.dynamicatmosphere.wild_violet": "Wild Violet",
+  "block.dynamicatmosphere.potted_wild_violet": "Potted Wild Violet",
   "entity.dynamicatmosphere.falling_condensation": "Falling Condensation"
 }
