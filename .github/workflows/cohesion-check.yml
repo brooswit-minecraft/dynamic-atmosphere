@@ -3,13 +3,13 @@ name: Cohesion and liquid lift measurements
 # Throwaway measurement. This branch is never merged and nothing here releases anything.
 on:
   push:
-    branches: [claude/cohesion-check]
+    branches: [claude/water-cycle-check]
 
 permissions:
   contents: read
 
 concurrency:
-  group: cohesion-check
+  group: water-cycle-check
   cancel-in-progress: true
 
 jobs:
@@ -20,7 +20,7 @@ jobs:
       fail-fast: false
       matrix:
         name: [main, vapor, cohesion, lift, all]
-    steps: &steps
+    steps:
       - uses: actions/checkout@v4
         with:
           path: tools
@@ -56,11 +56,3 @@ jobs:
           else
             python3 tools/bench/run.py "$first" "$RUNNER_TEMP/bench" out no "${jars[@]}"
           fi
-  tick-cost:
-    runs-on: ubuntu-latest
-    timeout-minutes: 150
-    strategy:
-      fail-fast: false
-      matrix:
-        name: ["main vapor cohesion", "main lift all"]
-    steps: *steps

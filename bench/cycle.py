@@ -1,9 +1,10 @@
 """Follows every unit of water through evaporation, cloud and rain in nine sealed chambers.
 
-An empty flat plains world holds nine stone chambers, each one chunk wide and 256 blocks tall, over a
-pool of 768 full water blocks (6144 units). The walls are a whole gas cell thick, so no gas gets out.
-The free vapor sources (dark ground, rain, high terrain) and the moss rule, which uses vapor up, are
-off, so water + vapor + falling drops must stay the same.
+An empty flat plains world holds nine stone shafts, each one chunk wide, over a pool of 768 full water
+blocks (6144 units). They are open to the sky, as evaporation needs, and end at the top of the world. The
+walls are a whole gas cell thick, so no gas gets out. Everything that makes vapor for free (generated
+clouds, dark ground, rain, high terrain, still cave water) and the moss rule, which uses vapor up, is off,
+so water + vapor + falling drops must stay the same.
 
 Usage: cycle.py <helpers dir> <work dir> <days> name=jar
 """
@@ -48,22 +49,27 @@ server.stop()
 boot.override_server_config(root, {"vapor": {"maxDarkGroundEmission": 0, "rainCloudEmission": 0,
                                              "highTerrainEmission": 0, "snowIceEmission": 0}})
 shutil.rmtree(root / "world")
-boot.install_pack(root, {"data/dynamicatmosphere/atmosphere/atmosphere_to_block/vapor_moss.json": {"enabled": False}})
+off = ["atmosphere_to_block/vapor_moss", "block_to_atmosphere/cave_water_vapor"]
+off += [f"{family}/{layer}" for family in ("worldgen_cloud_to_atmosphere", "block_to_cloud_atmosphere")
+        for layer in ("high_vapor", "ocean_vapor", "vapor_banks")]
+shipped = helpers / "forge/src/main/resources/data/dynamicatmosphere/atmosphere"
+boot.install_pack(root, {f"data/dynamicatmosphere/atmosphere/{rule}.json":
+                         dict(json.loads((shipped / f"{rule}.json").read_text()), enabled=False) for rule in off})
 (root / "user_jvm_args.txt").write_text(f"-Xms3G -Xmx3G\n-Ddabench.chambers={SIDE}\n")
 server = bench["Server"](root)
 for rule in ("doMobSpawning false", "doWeatherCycle false", "spawnChunkRadius 0", "commandModificationBlockLimit 1000000"):
     server.send(f"gamerule {rule}")
 edge = (2 * SIDE - 1) * 16 + 31
-server.send("weather clear", "time set 0", f"forceload add -32 -32 {edge} {edge}")
+server.send("weather clear", f"forceload add -32 -32 {edge} {edge}")
 time.sleep(20)
 corners = [(32 * i, 32 * j) for i in range(SIDE) for j in range(SIDE)]
 for x, z in corners:
     for x0, z0 in ((x - 4, z - 4),):
         server.send(f"fill {x0} 56 {z0} {x0 + 23} 319 {z0 + 23} minecraft:smooth_stone",
-                    f"fill {x} 63 {z} {x + 15} 315 {z + 15} minecraft:air")
+                    f"fill {x} 63 {z} {x + 15} 319 {z + 15} minecraft:air")
 for x, z in corners:
     server.send(f"fill {x} 60 {z} {x + 15} 62 {z + 15} minecraft:water")
-server.send("say chambers ready")
+server.send("time set 0", "say chambers ready")
 server.wait(lambda l: "chambers ready" in l, 600)
 server.send(f"tick sprint {days * 24000 + 4000}")
 rows, first = [], None

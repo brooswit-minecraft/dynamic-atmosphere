@@ -11,7 +11,7 @@ import net.minecraft.world.level.Level;
 final class BenchLedger {
     /** Chambers per side; chamber (i, j) fills chunk (2i, 2j). 0 turns this off. */
     private static final int SIDE = Integer.getInteger("dabench.chambers", 0);
-    private static final int EVERY = 200, FROM = 60, TO = 316, CLOUD = 224;
+    private static final int EVERY = 200, FROM = 60, TO = 320, CLOUD = 224;
 
     /** Vapor cells and their total, for every world. */
     static String vapor(AtmosphereGrid<ResourceKey<Level>> grid) {
