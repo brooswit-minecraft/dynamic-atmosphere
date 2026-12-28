@@ -772,6 +772,7 @@ final class ForgeAtmospherePrototype {
         if (event.getLevel() instanceof ServerLevel level && event.getChunk() instanceof LevelChunk chunk) {
             // Load may precede FULL promotion; defer all world queries to the tick.
             boolean newlyGenerated = event.isNewChunk();
+            if (newlyGenerated) ForgeAtmosphereStorage.beginGeneratedChunk(chunk);
             Runnable enqueue = () -> {
                 ChunkKey key = chunkKey(level, chunk);
                 pendingLoads.put(key, chunk);
@@ -813,6 +814,9 @@ final class ForgeAtmospherePrototype {
         boolean smoke = smokeGrid.hasDirtyChunk(dimension, key.x(), key.z());
         boolean materials = materialGrids.values().stream()
             .anyMatch(candidate -> candidate.hasDirtyChunk(dimension, key.x(), key.z()));
+        // The generation ledger and its credited vapor must describe the same save.
+        if (ForgeAtmosphereStorage.hasGenerationMarker(chunk))
+            AtmosphereSaveBarrier.replace(event.getData(), AtmosphereSaveBarrier.Kind.GENERATION, ForgeAtmosphereStorage.generationSnapshot(chunk));
         if (!(vapor || smoke || materials)) return;
         flushChunkBeforeEviction(key);
         if (vapor) AtmosphereSaveBarrier.replace(event.getData(), AtmosphereSaveBarrier.Kind.VAPOR,
@@ -2351,8 +2355,8 @@ final class ForgeAtmospherePrototype {
         return true;
     }
 
-    void seedChunkConditions(ServerLevel level, LevelChunk chunk, ChunkKey key) {
-        sampleAutomaticChunk(level.getServer(), key, new HashSet<>());
+    void seedChunkConditions(ServerLevel level, LevelChunk chunk, ChunkKey key, boolean legacyVapor) {
+        if (legacyVapor) sampleAutomaticChunk(level.getServer(), key, new HashSet<>());
         slimeGameplay.onLoadedChunkProducerCheck(level, chunk);
         voidGasGameplay.onLoadedChunkProducerCheck(level, chunk);
         sampleEndEnderGasChunk(level, chunk);
@@ -3088,7 +3092,8 @@ final class ForgeAtmospherePrototype {
 
     boolean readyForGeneration(ChunkKey key, LevelChunk chunk) {
         var state = chunks.get(key);
-        return state != null && state.chunk == chunk;
+        return state != null && state.chunk == chunk
+            && (ForgeAtmosphereStorage.generation(chunk) == null || state.readable);
     }
 
     private void importPendingChunks(MinecraftServer server) {
@@ -3236,6 +3241,12 @@ final class ForgeAtmospherePrototype {
         }
     }
 
+    void flushGenerationVapor(ServerLevel level, java.util.Set<BlockPos> credited) {
+        var keys = new java.util.HashSet<AtmosphereGrid.CellKey<ResourceKey<Level>>>();
+        for (var pos : credited) keys.add(cellKey(level,pos));
+        persistVaporCells(keys);
+    }
+
     private void flushChunkBeforeEviction(ChunkKey key) {
         flushDirtyChunks(key, Integer.MAX_VALUE);
         flushSmokeDirtyChunks(key, Integer.MAX_VALUE);
@@ -3254,7 +3265,11 @@ final class ForgeAtmospherePrototype {
     }
 
     private void flushDirtyChunks(ChunkKey only, int limit) {
-        var updates = collectChangedCells(takeDirty(grid, only, limit),
+        persistVaporCells(takeDirty(grid, only, limit));
+    }
+
+    private void persistVaporCells(java.util.Set<AtmosphereGrid.CellKey<ResourceKey<Level>>> dirty) {
+        var updates = collectChangedCells(dirty,
             key -> new ChunkKey(key.dimension(), AtmosphereGridLayout.chunkCoordinate(key.x()),
                 AtmosphereGridLayout.chunkCoordinate(key.z())),
             key -> {

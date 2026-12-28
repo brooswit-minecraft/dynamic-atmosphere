@@ -3,6 +3,7 @@ package io.github.brooswitminecraft.dynamicatmosphere.mixin;
 import io.github.brooswitminecraft.dynamicatmosphere.AtmosphereWaterTransitions;
 import io.github.brooswitminecraft.dynamicatmosphere.ForgeSmokeGameplay;
 import io.github.brooswitminecraft.dynamicatmosphere.ForgeTerrainFacts;
+import io.github.brooswitminecraft.dynamicatmosphere.ForgeAtmosphereStorage;
 import io.github.brooswitminecraft.dynamicatmosphere.VaporOverheadTerrain;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
@@ -25,6 +26,7 @@ abstract class LevelChunkWaterTransitionMixin {
         // Capacity invalidation must also run for transport mutations whose emissions are suppressed.
         ForgeTerrainFacts.blockChanged((LevelChunk) (Object) this, pos, callback.getReturnValue(), next);
         VaporOverheadTerrain.blockChanged((LevelChunk) (Object) this, pos, callback.getReturnValue(), next);
+        ForgeAtmosphereStorage.rememberGeneratedVapor((LevelChunk) (Object) this, pos, callback.getReturnValue(), next);
         AtmosphereWaterTransitions.observe((LevelChunk) (Object) this, pos, callback.getReturnValue(), next);
         ForgeSmokeGameplay.observeMutation((LevelChunk) (Object) this, pos, callback.getReturnValue(), next);
     }

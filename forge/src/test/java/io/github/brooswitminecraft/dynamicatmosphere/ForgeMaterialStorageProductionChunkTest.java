@@ -175,6 +175,53 @@ class ForgeMaterialStorageProductionChunkTest {
         assertEquals(50,ForgeMaterialStorage.read(targetReload,A).getFirst().amount());
     }
 
+    @Test void generationV2RealAttachmentRoundTripKeepsOriginalsDebtAndDoneMarker() {
+        ForgeAtmosphereStorage.registerGenerationForTesting();
+        var chunk=newChunk(-2,3);
+        assertFalse(ForgeAtmosphereStorage.hasGenerationMarker(chunk));
+        ForgeAtmosphereStorage.beginGeneratedChunk(chunk);
+        var seed=ForgeAtmosphereStorage.generation(chunk);
+        seed.finishClouds();
+        var top=new net.minecraft.core.BlockPos(-32,319,48);
+        var next=top.east();
+        assertEquals(0,WorldgenVaporSeed.index(chunk,top));
+        assertEquals(1,WorldgenVaporSeed.index(chunk,next));
+        int water=WorldgenVaporSeed.debtKey(chunk,top,8);
+        assertEquals(WorldgenVaporSeed.debtKey(chunk,next,8),water);
+        seed.remember(0,8,0);seed.remember(1,0,8);
+        seed.advance(0,0,water);
+        assertEquals(1,seed.drain(1,(key,n)->{assertEquals(8,n);return 3;}));
+        // The same production attachment encoder is also the post-serialization save barrier.
+        var nbt=new CompoundTag();String attachments=net.neoforged.neoforge.attachment.AttachmentHolder.ATTACHMENTS_NBT_KEY;
+        nbt.put(attachments,chunk.writeAttachmentsToNBT(RegistryAccess.EMPTY));
+        var marker=ForgeAtmosphereStorage.generationSnapshot(chunk);
+        nbt.getCompound(attachments).putString("another:mod","untouched");
+        AtmosphereSaveBarrier.replace(nbt,AtmosphereSaveBarrier.Kind.GENERATION,marker);
+        assertEquals("untouched",nbt.getCompound(attachments).getString("another:mod"));
+        var only=new CompoundTag();only.put(AtmosphereSaveBarrier.Kind.GENERATION.key,nbt.getCompound(attachments).getCompound(AtmosphereSaveBarrier.Kind.GENERATION.key));
+        var reloaded=newChunk(-2,3);reloaded.readAttachmentsFromNBT(RegistryAccess.EMPTY,only);
+        seed=ForgeAtmosphereStorage.generation(reloaded);
+        assertEquals(1,seed.cursor());assertTrue(seed.cloudsDone());
+        seed.advance(1,8,water);assertEquals(1,seed.drain(1,(key,n)->{assertEquals(5,n);return n;}));
+        seed.skip(reloaded.getSectionsCount()*4096);seed.finishBlocks();
+        var complete=newChunk(-2,3);complete.readAttachmentsFromNBT(RegistryAccess.EMPTY,reloaded.writeAttachmentsToNBT(RegistryAccess.EMPTY));
+        ForgeAtmosphereStorage.beginGeneratedChunk(complete); // repeated new-chunk event
+        assertTrue(ForgeAtmosphereStorage.generation(complete).complete());
+        assertEquals(0,ForgeAtmosphereStorage.generation(complete).drain(8,(k,n)->{throw new AssertionError("repeat credit");}));
+        // Old in-progress cursor is never reinterpreted as v2 natural provenance.
+        var legacy=newChunk(1,1);ForgeAtmosphereStorage.seedCursor(legacy,17);
+        ForgeAtmosphereStorage.beginGeneratedChunk(legacy);
+        assertFalse(ForgeAtmosphereStorage.hasGenerationMarker(legacy));
+        ForgeAtmosphereStorage.finishLegacyGeneration(legacy);ForgeAtmosphereStorage.beginGeneratedChunk(legacy);
+        assertTrue(ForgeAtmosphereStorage.generation(legacy).complete());
+        assertEquals(null,ForgeAtmosphereStorage.seedCursor(legacy));
+        // Unknown/corrupt marker is retained and never grants a replacement.
+        var corrupt=newChunk(0,0);var raw=new CompoundTag();raw.putInt("version",999);var bad=new CompoundTag();bad.put(AtmosphereSaveBarrier.Kind.GENERATION.key,raw);
+        corrupt.readAttachmentsFromNBT(RegistryAccess.EMPTY,bad);ForgeAtmosphereStorage.beginGeneratedChunk(corrupt);
+        assertTrue(ForgeAtmosphereStorage.hasGenerationMarker(corrupt));assertEquals(null,ForgeAtmosphereStorage.generation(corrupt));
+        assertEquals(raw,ForgeAtmosphereStorage.generationSnapshot(corrupt));
+    }
+
     /** Round trip: writeBatch, then read -- confirming exact stored amounts for every material in the batch. */
     @Test
     void incrementalChangesRoundTripInOrderWithoutMutatingPreviousReads() {

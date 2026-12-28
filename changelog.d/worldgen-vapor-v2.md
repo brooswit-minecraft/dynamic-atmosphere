@@ -1,0 +1,1 @@
+New chunks initialize vapor from actual naturally generated water units and one-time glow lichen and berry-bearing cave vines, with persistent exact credit and generation provenance. Thicker, varied vapor clouds include stratus, billows and high cirrus. Other ordinary water-cycle rules are unchanged pending the thermal overhaul.
