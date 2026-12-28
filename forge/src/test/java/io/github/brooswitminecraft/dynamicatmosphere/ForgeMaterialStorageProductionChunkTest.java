@@ -222,6 +222,40 @@ class ForgeMaterialStorageProductionChunkTest {
         assertEquals(raw,ForgeAtmosphereStorage.generationSnapshot(corrupt));
     }
 
+    @Test void firstRealSectionWriteWinsWhenCallbacksReplaceTheSamePosition() {
+        ForgeAtmosphereStorage.registerGenerationForTesting();
+        var chunk=newChunk(-2,3);
+        var section=chunk.getSection(chunk.getSectionsCount()-1);
+        var pos=new net.minecraft.core.BlockPos(-32,319,48);
+        var water=net.minecraft.world.level.block.Blocks.WATER.defaultBlockState();
+        var air=net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
+        var stone=net.minecraft.world.level.block.Blocks.STONE.defaultBlockState();
+        var lichen=net.minecraft.world.level.block.Blocks.GLOW_LICHEN.defaultBlockState();
+        section.setBlockState(0,15,0,water); // natural original before the generation marker
+        ForgeAtmosphereStorage.beginGeneratedChunk(chunk);
+        var seed=ForgeAtmosphereStorage.generation(chunk);seed.finishClouds();
+        int key=WorldgenVaporSeed.debtKey(chunk,pos,8);
+        // Actual LevelChunkSection palette writes in precisely the order of LevelChunk's
+        // old.onRemove/new.onPlace callbacks: nested replacement precedes outer return.
+        var old=section.setBlockState(0,15,0,stone);
+        ForgeAtmosphereStorage.recordGeneratedSectionWrite(chunk,pos,old,stone);
+        var nested=section.setBlockState(0,15,0,lichen);
+        ForgeAtmosphereStorage.recordGeneratedSectionWrite(chunk,pos,nested,lichen);
+        assertEquals(water,old);assertEquals(stone,nested);assertEquals(lichen,section.getBlockState(0,15,0));
+        // Outer's RETURN would be null (its block type no longer matches); a naive RETURN
+        // implementation would record stone as zero. The production pre-callback hook gave 8.
+        seed.advance(0,WorldgenVaporSeed.contribution(section.getBlockState(0,15,0)),key);
+        // Second position begins as air. No-op then nested postgeneration placement grants zero.
+        var next=pos.east();
+        ForgeAtmosphereStorage.recordGeneratedSectionWrite(chunk,next,section.setBlockState(1,15,0,air),air);
+        ForgeAtmosphereStorage.recordGeneratedSectionWrite(chunk,next,section.setBlockState(1,15,0,water),water);
+        ForgeAtmosphereStorage.recordGeneratedSectionWrite(chunk,next,section.setBlockState(1,15,0,lichen),lichen);
+        seed.advance(1,WorldgenVaporSeed.contribution(section.getBlockState(1,15,0)),key);
+        var restored=WorldgenVaporSeed.decode(seed.encode(),chunk.getSectionsCount()*4096);
+        assertEquals(1,restored.drain(9,(k,n)->{assertEquals(key,k);assertEquals(8,n);return n;}));
+        assertEquals(0,restored.drain(9,(k,n)->{throw new AssertionError("unexpected grant");}));
+    }
+
     /** Round trip: writeBatch, then read -- confirming exact stored amounts for every material in the batch. */
     @Test
     void incrementalChangesRoundTripInOrderWithoutMutatingPreviousReads() {

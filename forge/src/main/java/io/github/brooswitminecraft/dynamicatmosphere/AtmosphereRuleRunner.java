@@ -34,6 +34,10 @@ final class AtmosphereRuleRunner {
     private final LinkedHashMap<ForgeAtmospherePrototype.ChunkKey, LevelChunk> seedQueue =
         new LinkedHashMap<>();
     private static final net.minecraft.core.Direction[] FACES = net.minecraft.core.Direction.values();
+    // Each cold capacity lookup can visit every block of a 4^3 cell. A plant can probe
+    // its own cell and six neighbors; repeated reads of a selected cell are cached.
+    static final int GENERATION_DEBT_COST = (1+6)*64+16;
+    static int generationDebtAttempts(int remaining) { return Math.max(0,remaining)/GENERATION_DEBT_COST; }
     private final Map<net.minecraft.resources.ResourceLocation, WorldgenCloud> cloudLayers = new HashMap<>();
     private List<WorldgenCloud> clouds = List.of();
     private int first;
@@ -168,12 +172,16 @@ final class AtmosphereRuleRunner {
                 if (generation != null) { generation.finishClouds(); chunk.setUnsaved(true); }
                 spent += cost;
             }
-            // Charge the largest possible probe fanout (own cell plus six peers, with capacity checks).
+            boolean attemptedDebt=false, creditedDebt=false;
+            // Charge the worst-case cold terrain scans, not just one operation per callback.
             if (generation != null) {
-                int attempts = Math.min(64, (budget - spent) / 16);
+                int attempts = generationDebtAttempts(budget-spent);
                 var credited = new java.util.HashSet<BlockPos>();
-                spent += generation.drain(attempts, (debtKey, amount) ->
-                    creditGeneratedVapor(level, chunk, debtKey, amount, credited)) * 16;
+                int checked= generation.drain(attempts, (debtKey, amount) ->
+                    creditGeneratedVapor(level, chunk, debtKey, amount, credited));
+                attemptedDebt=checked>0;
+                creditedDebt=!credited.isEmpty();
+                spent += checked * GENERATION_DEBT_COST;
                 if (!credited.isEmpty()) {
                     // Snapshot only these credited cells, never all unrelated dirty work in the chunk.
                     runtime.flushGenerationVapor(level, credited);
@@ -212,7 +220,11 @@ final class AtmosphereRuleRunner {
                     generation.finishBlocks();
                     runtime.seedChunkConditions(level, chunk, key, false);
                 }
-                if (generation.active()) { generation.backoff(tick); seedQueue.put(key,chunk); }
+                if (generation.active()) {
+                    // Back off when destinations are blocked, not while useful debt is flowing.
+                    if (attemptedDebt && !creditedDebt) generation.backoff(tick);
+                    seedQueue.put(key,chunk);
+                }
                 if (position != initialPosition || cloudPending) chunk.setUnsaved(true);
             } else if (position < end && !blockSources.isEmpty()) {
                 ForgeAtmosphereStorage.seedCursor(chunk, position);

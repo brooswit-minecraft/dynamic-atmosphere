@@ -137,10 +137,17 @@ public final class ForgeAtmosphereStorage {
 
     static boolean hasGenerationMarker(ChunkAccess chunk) { return chunk.getExistingDataOrNull(GENERATION.get()) != null; }
 
-    /** Successful mutations after generation: capture the first original source amount, including zero. */
+    /** Successful section writes before block callbacks: capture the first original source amount, including zero. */
     public static void rememberGeneratedVapor(LevelChunk chunk, BlockPos pos, BlockState before, BlockState after) {
         if (before == null || !(chunk.getLevel() instanceof net.minecraft.server.level.ServerLevel level)
             || !level.getServer().isSameThread()) return;
+        recordGeneratedSectionWrite(chunk,pos,before,after);
+    }
+
+    // Shared with the real section/attachment regression; caller supplies the old state
+    // returned by a completed palette write, never a speculative or failed mutation.
+    static void recordGeneratedSectionWrite(ChunkAccess chunk, BlockPos pos, BlockState before, BlockState after) {
+        if (before == null || before == after) return;
         var seed = generation(chunk);
         if (seed == null || seed.finished()) return;
         int index = WorldgenVaporSeed.index(chunk,pos);

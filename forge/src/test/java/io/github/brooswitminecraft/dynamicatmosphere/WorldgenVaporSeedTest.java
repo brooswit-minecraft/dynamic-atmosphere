@@ -47,14 +47,14 @@ class WorldgenVaporSeedTest {
         seed.remember(2,-32,0);
         assertTrue(seed.hasOriginalsIn(0,4096));
         seed=WorldgenVaporSeed.decode(seed.encode(),4096);
-        seed.advance(0,7,0); seed.advance(1,3,0); seed.advance(2,0,0);
+        seed.advance(0,7,96); seed.advance(1,3,96); seed.advance(2,0,96);
         seed.remember(0,7,0); // already scanned: no second grant
         assertFalse(seed.hasOriginalsIn(0,4096));
         int[] credited={0};
-        assertEquals(1,seed.drain(1,(key,n)->{assertEquals(0,key);assertEquals(8,n);credited[0]+=3;return 3;}));
+        assertEquals(1,seed.drain(1,(key,n)->{assertEquals(96,key);assertEquals(8,n);credited[0]+=3;return 3;}));
         seed=WorldgenVaporSeed.decode(seed.encode(),4096);
         assertEquals(3,seed.cursor());assertTrue(seed.cloudsDone());
-        assertEquals(2,seed.drain(5,(key,n)->{assertEquals(key==0?5:32,n);credited[0]+=n;return n;}));
+        assertEquals(2,seed.drain(5,(key,n)->{assertEquals(key==96?5:32,n);credited[0]+=n;return n;}));
         assertEquals(40,credited[0]);
         seed.skip(4096);seed.finishBlocks();
         seed=WorldgenVaporSeed.decode(seed.encode(),4096);
@@ -65,13 +65,49 @@ class WorldgenVaporSeedTest {
 
     @Test void fullFloodedCellAndPlantsConserveAndRetryFairly() {
         var seed=new WorldgenVaporSeed();seed.finishClouds();
-        for(int i=0;i<64;i++)seed.advance(i,8,0);
-        for(int i=64;i<128;i++)seed.advance(i,-32,2);
-        assertEquals(1,seed.drain(1,(key,n)->{assertEquals(0,key);assertEquals(512,n);return 0;}));
+        // Actual top-down coordinates: these two cells span four rows on four Y levels.
+        for(int i=0;i<1024;i++) {
+            int x=i%16,z=i/16%16,y=15-i/256;
+            int key=((y/4*16+z/4*4+x/4)*2);
+            seed.advance(i,key==96?8:key==98?-32:0,key);
+        }
+        assertEquals(1,seed.drain(1,(key,n)->{assertEquals(96,key);assertEquals(512,n);return 0;}));
         seed=WorldgenVaporSeed.decode(seed.encode(),4096);
-        assertEquals(1,seed.drain(1,(key,n)->{assertEquals(3,key);assertEquals(2048,n);return n;}));
-        assertEquals(1,seed.drain(1,(key,n)->{assertEquals(0,key);assertEquals(512,n);return n;}));
+        assertEquals(1,seed.drain(1,(key,n)->{assertEquals(99,key);assertEquals(2048,n);return n;}));
+        assertEquals(1,seed.drain(1,(key,n)->{assertEquals(96,key);assertEquals(512,n);return n;}));
         assertEquals(0,seed.drain(1,(key,n)->{fail("double credit");return n;}));
+    }
+
+    @Test void impossibleDebtBeforeScanAndOverlappingSourcesAreRejected() {
+        var seed=new WorldgenVaporSeed();seed.finishClouds();
+        var bad=seed.encode();bad.putIntArray("debt",new int[]{96,1});
+        assertThrows(IllegalArgumentException.class,()->WorldgenVaporSeed.decode(bad,4096));
+        seed.advance(0,8,96);
+        var after=seed.encode();
+        after.putIntArray("debt",new int[]{0,1}); // bottom cell is not scanned
+        assertThrows(IllegalArgumentException.class,()->WorldgenVaporSeed.decode(after,4096));
+        after.putIntArray("debt",new int[]{96,9}); // only one source block seen
+        assertThrows(IllegalArgumentException.class,()->WorldgenVaporSeed.decode(after,4096));
+        after.putIntArray("debt",new int[]{96,8,97,32}); // same original cannot be water and plant
+        assertThrows(IllegalArgumentException.class,()->WorldgenVaporSeed.decode(after,4096));
+        after.putIntArray("debt",new int[]{96,5});
+        assertEquals(1,WorldgenVaporSeed.decode(after,4096).drain(1,(key,n)->n));
+        assertEquals(1,WorldgenVaporSeed.scannedBlocks(4096,1,48));
+        assertEquals(4,WorldgenVaporSeed.scannedBlocks(4096,16,48));
+        assertEquals(16,WorldgenVaporSeed.scannedBlocks(4096,256,48));
+        assertEquals(64,WorldgenVaporSeed.scannedBlocks(4096,1024,48));
+    }
+
+    @Test void coldDebtProbeBudgetCannotBeExceeded() {
+        int cost=AtmosphereRuleRunner.GENERATION_DEBT_COST;
+        assertTrue(cost>=7*64);
+        for(int budget=0;budget<=16384;budget++) {
+            int n=AtmosphereRuleRunner.generationDebtAttempts(budget);
+            assertTrue(n*cost<=budget);
+            assertTrue((n+1)*cost>budget);
+        }
+        assertEquals(8,AtmosphereRuleRunner.generationDebtAttempts(4096));
+        assertEquals(35,AtmosphereRuleRunner.generationDebtAttempts(16384));
     }
 
     @Test void cloudsHaveDistinctProfilesAndBoundedThickColumns() {

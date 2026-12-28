@@ -102,7 +102,10 @@ final class WorldgenVaporSeed {
             int n;
             try { n = credit.applyAsInt(entry.getKey(), entry.getValue()); }
             catch (RuntimeException failure) { debt.put(entry.getKey(),entry.getValue()); throw failure; }
-            if (n < 0 || n > entry.getValue()) throw new IllegalStateException("Invalid generation vapor credit");
+            if (n < 0 || n > entry.getValue()) {
+                debt.put(entry.getKey(),entry.getValue());
+                throw new IllegalStateException("Invalid generation vapor credit");
+            }
             if (n < entry.getValue()) debt.put(entry.getKey(), entry.getValue() - n);
         }
         return checks;
@@ -143,12 +146,34 @@ final class WorldgenVaporSeed {
             if (key < result.cursor || key >= blocks || n != -PLANT && (n < 0 || n > 8)
                 || result.originals.putIfAbsent(key,n) != null) throw new IllegalArgumentException("Invalid generation vapor provenance");
         }
+        // For every cell, debt must come only from blocks already passed by the top-down
+        // cursor. Water and luminous plants are disjoint sources, including partial credit.
+        var sourceCounts = new int[blocks/64];
         for (int i=0; i<pending.length; i+=2) {
             int key = pending[i], n = pending[i+1];
             int bound = (key & 1) == 0 ? 64*8 : 64*PLANT;
             if (key < 0 || key >= blocks/32 || n <= 0 || n > bound || result.debt.putIfAbsent(key,n) != null)
                 throw new IllegalArgumentException("Invalid generation vapor debt");
+            int perBlock = (key & 1) == 0 ? 8 : PLANT;
+            int used = (n+perBlock-1)/perBlock;
+            int cell = key/2;
+            sourceCounts[cell] += used;
+            if (sourceCounts[cell] > scannedBlocks(blocks,result.cursor,cell))
+                throw new IllegalArgumentException("Generation vapor debt precedes source scan");
         }
         return result;
+    }
+
+    /** The exact intersection of one bottom-indexed 4^3 cell with the top-down scan prefix. */
+    static int scannedBlocks(int blocks, int cursor, int cell) {
+        int firstX=(cell%4)*4, firstZ=((cell/4)%4)*4;
+        int topY=(cell/16)*4+3;
+        int startY=blocks/256-1-topY;
+        int count=0;
+        for (int y=0;y<4;y++) for (int z=0;z<4;z++) {
+            int row=(startY+y)*256+(firstZ+z)*16+firstX;
+            count+=Math.clamp(cursor-row,0,4);
+        }
+        return count;
     }
 }
