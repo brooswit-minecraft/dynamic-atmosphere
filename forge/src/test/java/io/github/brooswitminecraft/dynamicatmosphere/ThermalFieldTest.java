@@ -196,7 +196,7 @@ class ThermalFieldTest {
             var k=new CellKey<>("test",i*3,0,0);world.put(k,64,.5,0,0,0);
             assertEquals(.5,field.temperature(k,64,0,world));
         }
-        assertEquals(0,world.scans); assertEquals(ThermalField.MAX_PENDING,field.pendingSize());
+        assertEquals(0,world.scans); assertEquals(ThermalField.MAX_ORDINARY_PENDING,field.pendingSize());
         for(int t=1;t<=500;t++){
             field.advance(t,64,world);
             assertTrue(field.factScans()<=ThermalField.MAX_FACT_SCANS);
@@ -207,6 +207,25 @@ class ThermalFieldTest {
         }
         assertTrue(field.size()<ThermalField.MAX_AMBIENT);
         assertEquals(0,world.changes,"unchanged provisional/ambient capacity did not invalidate snapshots");
+    }
+
+    @Test void directConsumersAndSourcesHaveReservedAcquisitionDespiteSaturatedMaterialQueue() {
+        var world=new World(); var field=new ThermalField<String>();
+        // Material membership replay and ordinary capacity probes cannot fill explicit-consumer/source partitions.
+        for(int i=0;i<10000;i++){
+            var k=new CellKey<>("test",20+i*3,0,0);world.put(k,64,.5,0,0,0);
+            field.temperature(k,64,0,world);field.materialChanged(k,true,0);
+        }
+        assertEquals(ThermalField.MAX_ORDINARY_PENDING,field.pendingSize());
+        world.put(A,64,.5,0,8,0);world.put(C,64,.7,0,0,0);
+        field.invalidateSource(A);field.deferProbe(C,true);
+        assertEquals(0,world.scans);assertEquals(0,world.probes);
+        field.advance(1,0,world);
+        assertTrue(field.verified(A),"direct reservoir source priority");
+        assertTrue(field.verified(C),"explicit local query reserved acquisition");
+        assertEquals(.7,field.actualTemperature(C,64,1,world),.00001);
+        assertTrue(field.factScans()<=ThermalField.MAX_FACT_SCANS);
+        assertTrue(field.pendingSize()<=ThermalField.MAX_PENDING);
     }
 
     @Test void idleNonbaselineEnergyIsParkedNotDiscarded() {

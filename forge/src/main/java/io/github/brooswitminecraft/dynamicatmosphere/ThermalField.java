@@ -10,6 +10,8 @@ final class ThermalField<D> {
     static final int FACTS_PERIOD = 100;
     static final int MAX_FACT_SCANS = 32, MAX_VOLUME_PROBES = 256;
     static final int MAX_ACTIVE = 8192, MAX_PENDING = 8192, MAX_AMBIENT = 8192;
+    static final int MAX_SOURCE_PENDING=2048, MAX_DIRECT_PENDING=1024,
+        MAX_ORDINARY_PENDING=MAX_PENDING-MAX_SOURCE_PENDING-MAX_DIRECT_PENDING;
     static final int IDLE_TICKS = 200;
     static final int[][] FACES = {{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}};
 
@@ -49,7 +51,7 @@ final class ThermalField<D> {
     private final LinkedHashSet<CellKey<D>> due=new LinkedHashSet<>(), sourceDue=new LinkedHashSet<>(),
         gradientDue=new LinkedHashSet<>(), ambient=new LinkedHashSet<>(),
         ordinaryDue=new LinkedHashSet<>(), nonSourceDue=new LinkedHashSet<>();
-    private final LinkedHashSet<CellKey<D>> pending=new LinkedHashSet<>(), urgent=new LinkedHashSet<>(), sourcePending=new LinkedHashSet<>();
+    private final LinkedHashSet<CellKey<D>> pending=new LinkedHashSet<>(), urgent=new LinkedHashSet<>(), sourcePending=new LinkedHashSet<>(), directPending=new LinkedHashSet<>();
     private final Map<Chunk<D>,Set<CellKey<D>>> byChunk=new HashMap<>();
     private long budgetTick=Long.MIN_VALUE;
     // Signed energy exchange with the structural reservoir: displaced or added free volume.
@@ -70,7 +72,7 @@ final class ThermalField<D> {
     }
     private void park(CellKey<D> key) { due.remove(key); sourceDue.remove(key); gradientDue.remove(key); ordinaryDue.remove(key); nonSourceDue.remove(key); }
     private void remove(CellKey<D> key) {
-        pending.remove(key); urgent.remove(key); sourcePending.remove(key); park(key); ambient.remove(key);
+        pending.remove(key); urgent.remove(key); sourcePending.remove(key); directPending.remove(key); park(key); ambient.remove(key);
         if(cells.remove(key)==null)return;
         var keys=byChunk.get(chunk(key));
         if(keys!=null){keys.remove(key);if(keys.isEmpty())byChunk.remove(chunk(key));}
@@ -81,7 +83,7 @@ final class ThermalField<D> {
         remove(key);
     }
     private void parkUnknown(CellKey<D> key) {
-        pending.remove(key);urgent.remove(key);sourcePending.remove(key);
+        pending.remove(key);urgent.remove(key);sourcePending.remove(key);directPending.remove(key);
         park(key);ambient.remove(key);
         Entry e=cells.get(key);
         if(e!=null){e.geometryKnown=false;e.refresh=0;}
@@ -94,37 +96,38 @@ final class ThermalField<D> {
         park(key);ambient.remove(key);
         Entry e=cells.get(key);
         if(e!=null){e.geometryKnown=false;e.refresh=0;}
-        if(e!=null&&e.source())requestSource(key);else request(key,true);
+        if(e!=null&&e.source())requestSource(key);else requestDirect(key);
     }
     void removeChunk(D dimension,int x,int z) {
         var keys=byChunk.remove(new Chunk<>(dimension,x,z));
-        if(keys!=null)for(var key:keys){cells.remove(key);park(key);ambient.remove(key);pending.remove(key);urgent.remove(key);sourcePending.remove(key);}
+        if(keys!=null)for(var key:keys){cells.remove(key);park(key);ambient.remove(key);pending.remove(key);urgent.remove(key);sourcePending.remove(key);directPending.remove(key);}
         // Pending-only requests contain no thermal state: their loaded-only probe will discard stale coordinates.
     }
     void clear() {
-        cells.clear();due.clear();sourceDue.clear();gradientDue.clear();ordinaryDue.clear();nonSourceDue.clear();ambient.clear();pending.clear();urgent.clear();sourcePending.clear();
+        cells.clear();due.clear();sourceDue.clear();gradientDue.clear();ordinaryDue.clear();nonSourceDue.clear();ambient.clear();pending.clear();urgent.clear();sourcePending.clear();directPending.clear();
         byChunk.clear();budgetTick=Long.MIN_VALUE;factScans=volumeProbes=0;structuralExchange=0;
     }
     private void request(CellKey<D> key,boolean priority) {
-        if(urgent.contains(key)||sourcePending.contains(key))return;
+        if(urgent.contains(key)||sourcePending.contains(key)||directPending.contains(key))return;
         if(priority) {
             pending.remove(key);
-            if(pendingSize()>=MAX_PENDING) {
+            if(pending.size()+urgent.size()>=MAX_ORDINARY_PENDING) {
                 if(pending.isEmpty())return;
                 pending.remove(pending.iterator().next());
             }
             urgent.add(key);
-        } else if(pendingSize()<MAX_PENDING)pending.add(key);
+        } else if(pending.size()+urgent.size()<MAX_ORDINARY_PENDING)pending.add(key);
     }
     private void requestSource(CellKey<D> key) {
-        if(sourcePending.contains(key))return;
-        pending.remove(key);urgent.remove(key);
-        if(pendingSize()>=MAX_PENDING) {
-            if(!pending.isEmpty())pending.remove(pending.iterator().next());
-            else if(!urgent.isEmpty())urgent.remove(urgent.iterator().next());
-            else return;
-        }
+        if(sourcePending.contains(key)||sourcePending.size()>=MAX_SOURCE_PENDING)return;
+        pending.remove(key);urgent.remove(key);directPending.remove(key);
         sourcePending.add(key);
+    }
+    /** Explicit local consumers cannot starve behind bulk capacity probes or material replay. */
+    private void requestDirect(CellKey<D> key) {
+        if(sourcePending.contains(key)||directPending.contains(key)||directPending.size()>=MAX_DIRECT_PENDING)return;
+        pending.remove(key);urgent.remove(key);
+        directPending.add(key);
     }
     void materialChanged(CellKey<D> key,boolean present,long tick) {
         Entry e=cells.get(key);
@@ -201,7 +204,7 @@ final class ThermalField<D> {
     double actualTemperature(CellKey<D> key,int volume,long tick,Environment<D> env) {
         double t=temperature(key,volume,tick,env);
         Entry e=cells.get(key);
-        if(e==null){if(volume>0)request(key,true);return Double.NaN;}
+        if(e==null){if(volume>0)requestDirect(key);return Double.NaN;}
         if(!e.geometryKnown)return Double.NaN;
         e.lastTouch=tick;
         touchAmbient(key,e,true);
@@ -214,13 +217,17 @@ final class ThermalField<D> {
         return env.volume(key);
     }
     private void acquireFacts(long tick,Environment<D> env) {
-        int sources=0,priorities=0;
+        int sources=0,direct=0,priorities=0;
         while(factScans<MAX_FACT_SCANS && volumeProbes<MAX_VOLUME_PROBES && pendingSize()>0) {
-            var queue=!sourcePending.isEmpty()&&(sources<MAX_FACT_SCANS/2||(urgent.isEmpty()&&pending.isEmpty()))?sourcePending
-                :!urgent.isEmpty()&&(priorities<MAX_FACT_SCANS/4||pending.isEmpty())?urgent
-                :!pending.isEmpty()?pending:sourcePending;
+            var queue=!sourcePending.isEmpty()&&sources<MAX_FACT_SCANS/2?sourcePending
+                :!directPending.isEmpty()&&direct<MAX_FACT_SCANS/4?directPending
+                :!urgent.isEmpty()&&priorities<MAX_FACT_SCANS/8?urgent
+                :!pending.isEmpty()?pending
+                :!sourcePending.isEmpty()?sourcePending
+                :!directPending.isEmpty()?directPending:urgent;
             var key=queue.iterator().next();queue.remove(key);
             if(queue==sourcePending)sources++;
+            if(queue==directPending)direct++;
             if(queue==urgent)priorities++;
             int volume=probe(key,env);
             if(volume<0){parkUnknown(key);continue;}
@@ -239,7 +246,7 @@ final class ThermalField<D> {
                 updateVolume(key,e,volume,tick,env);
                 e.facts=facts;e.refresh=tick+FACTS_PERIOD;
             }
-            pending.remove(key);urgent.remove(key);sourcePending.remove(key);
+            pending.remove(key);urgent.remove(key);sourcePending.remove(key);directPending.remove(key);
             e.material=env.materialPresent(key);
             if(e.material)e.lastTouch=tick;
             touchAmbient(key,e,false);
@@ -340,7 +347,7 @@ final class ThermalField<D> {
     }
     int size(){return cells.size();}
     int activeSize(){return due.size();}
-    int pendingSize(){return pending.size()+urgent.size()+sourcePending.size();}
+    int pendingSize(){return pending.size()+urgent.size()+sourcePending.size()+directPending.size();}
     int factScans(){return factScans;}
     int volumeProbes(){return volumeProbes;}
     long totalEnergy(){return cells.values().stream().mapToLong(e->e.energy).sum();}
