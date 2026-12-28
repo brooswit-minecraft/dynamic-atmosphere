@@ -1,5 +1,6 @@
 {
   "values": [
-    {"id": "dynamicterrain:layered_slime_block", "required": false}
+    {"id": "dynamicterrain:layered_slime_block", "required": false},
+    {"id": "dynamicterrain:layered_slime_block_side", "required": false}
   ]
 }

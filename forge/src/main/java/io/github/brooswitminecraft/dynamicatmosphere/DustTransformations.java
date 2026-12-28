@@ -1,5 +1,6 @@
 package io.github.brooswitminecraft.dynamicatmosphere;
 
+import io.github.brooswitminecraft.layeredslopes.LayerMath;
 import io.github.brooswitminecraft.layeredslopes.LayeredBlock;
 import io.github.brooswitminecraft.layeredslopes.LayeredCells;
 import io.github.brooswitminecraft.layeredslopes.LayeredSlopesMod;
@@ -84,21 +85,21 @@ public final class DustTransformations {
      * any other block or fluid, and debits Dust only once the layer is in place.
      *
      * <p>This relieves an overfull cell, so unlike the {@code dust_settles} rule it also works in damp
-     * places and builds a stack up to a full block. Both share {@link BlockDeposition#spot}, so
+     * places and builds a stack up to a full block. Both share {@link LayerExchange#side}, so
      * neither lays or grows a layer that its neighbours cannot hold.
      */
     private static boolean depositDirtLayer(ServerLevel level, BlockPos origin, BooleanSupplier debit) {
         LayeredBlock dirtLayer = LayeredSlopesMod.LAYERED_DIRT.get();
         int size = AtmosphereMaterial.DUST.cellSize();
-        Optional<DirtLayerDeposition.Choice> choice = DirtLayerDeposition.firstEligible(size * size * size,
+        var choice = DirtLayerDeposition.firstEligible(size * size * size,
             index -> {
                 BlockPos pos = positionAt(origin, index, size);
-                return BlockDeposition.spot(level, pos, level.getBlockState(pos), dirtLayer);
+                return LayerExchange.side(level, pos, level.getBlockState(pos), dirtLayer, LayerMath.MAX_LAYERS);
             });
         if (choice.isEmpty()) return false;
         BlockPos target = positionAt(origin, choice.orElseThrow().index(), size);
         return DirtLayerDeposition.commit(
-            () -> LayeredCells.addLayer(level, target, dirtLayer, choice.orElseThrow().placement().anchor()),
+            () -> LayeredCells.addLayer(level, target, dirtLayer, choice.orElseThrow().place()),
             debit,
             () -> LayeredCells.takeLayer(level, target, dirtLayer));
     }
