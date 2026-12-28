@@ -467,7 +467,8 @@ final class ForgeAtmospherePrototype {
         var exchange = rule.exchange();
         boolean waterToVapor = rule.material().equals("dynamicatmosphere:vapor") && rule.target().toString().equals("minecraft:water");
         if (waterToVapor) evaporationSamples++;
-        if (!level.hasChunksAt(pos.offset(-1,-1,-1),pos.offset(1,1,1))) return false;
+        if (!level.hasChunksAt(pos.offset(-1,-1,-1),pos.offset(1,1,1))
+            || !LoadedWriteNeighborhood.ready(level,pos)) return false;
         if (!exchange.acceptsTemperature(LocalTemperature.at(level, pos, exchange.dailyVariation(), dayTime))) {
             if (waterToVapor) evaporationTemperatureSkips++;
             return false;
@@ -508,7 +509,8 @@ final class ForgeAtmospherePrototype {
      * edge of loaded land, where telling the neighbours of the change would load the next chunk.
      */
     boolean emitLayer(ServerLevel level, BlockPos pos, BlockState state, BlockPos destination, String material, int amount) {
-        if (!level.hasChunksAt(pos.offset(-1,-1,-1),pos.offset(1,1,1))) return false;
+        if (!level.hasChunksAt(pos.offset(-1,-1,-1),pos.offset(1,1,1))
+            || !LoadedWriteNeighborhood.ready(level,pos)) return false;
         if (!hasExactHeadroom(packCell(level,destination,material).amount(),amount) || !LayerExchange.canTake(level,pos,state)) return false;
         // The gas first, as in evaporate: neighbours that react to the layer already find it paid out.
         if (!emitPack(level,destination,material,amount)) return false;
@@ -1418,6 +1420,7 @@ final class ForgeAtmospherePrototype {
             }
         }
 
+        if (!LoadedWriteNeighborhood.ready(level,pos)) return;
         int amount = AtmosphereMaterial.NETHER_FOG.capacityForAirBlocks(1);
         var fogKey = materialCellKey(level, AtmosphereMaterial.NETHER_FOG, pos);
         int capacity = materialCapacityAt(level, AtmosphereMaterial.NETHER_FOG, fogKey);
@@ -1489,7 +1492,7 @@ final class ForgeAtmospherePrototype {
                 }
             }
         }
-        if (chosen == null) return false;
+        if (chosen == null || !LoadedWriteNeighborhood.ready(level,chosen)) return false;
         boolean falls = tuning().fallingLiquid().enabled() && !FluidExchange.holds(level, chosen.below());
         if (falls ? !FallingCondensation.spawn(level, chosen, (net.minecraft.world.level.block.LiquidBlock) Blocks.LAVA,
                 new LiquidLoad(LiquidLoad.MAX_UNITS, cost), AtmosphereMaterial.NETHER_FOG.key(), NetherLavaRain.SOURCE_RULE)
@@ -1602,7 +1605,8 @@ final class ForgeAtmospherePrototype {
             return FallingCondensation.spawn(level, landing.atY(startY), (net.minecraft.world.level.block.LiquidBlock) Blocks.LAVA,
                 new LiquidLoad(NetherLavaRain.DROP_AMOUNT, config.lavaRainCost()), AtmosphereMaterial.NETHER_FOG.key(), NetherLavaRain.DROP_RULE);
         }
-        return level.setBlockAndUpdate(landing, net.minecraft.world.level.material.Fluids.FLOWING_LAVA
+        return LoadedWriteNeighborhood.ready(level,landing)
+            && level.setBlockAndUpdate(landing, net.minecraft.world.level.material.Fluids.FLOWING_LAVA
             .getFlowing(NetherLavaRain.DROP_AMOUNT, false).createLegacyBlock());
     }
 
@@ -1714,7 +1718,7 @@ final class ForgeAtmospherePrototype {
                 }
             }
         }
-        if (chosen == null
+        if (chosen == null || !LoadedWriteNeighborhood.ready(level,chosen)
             || !level.setBlockAndUpdate(chosen, DynamicAtmosphereRegistry.END_SAND_BLOCK.get().defaultBlockState())) {
             return false;
         }
