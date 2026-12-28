@@ -178,7 +178,9 @@ public class DynamicAtmosphereMod {
 
     static void recordConsumedWater(ServerLevel level, net.minecraft.world.level.chunk.LevelChunk chunk,
                                     BlockPos pos, int units) {
-        WaterRecycleDebt debt = ForgeAtmosphereStorage.waterDebt(chunk).add(
+        WaterRecycleDebt existing = ForgeAtmosphereStorage.waterDebt(chunk);
+        if (existing == null) throw new IllegalStateException("recycled-water ledger became unreadable during a consumption");
+        WaterRecycleDebt debt = existing.add(
             AtmosphereGridLayout.cellCoordinate(pos.getX()), AtmosphereGridLayout.cellCoordinate(pos.getY()),
             AtmosphereGridLayout.cellCoordinate(pos.getZ()), units);
         ForgeAtmosphereStorage.waterDebt(chunk,debt);
