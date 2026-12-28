@@ -1,0 +1,36 @@
+name: Sealed cell check
+
+# Throwaway measurement. This branch is never merged and nothing here releases anything.
+on:
+  push:
+    branches: [claude/sealed-cell-check]
+
+permissions:
+  contents: read
+
+jobs:
+  leak:
+    name: leak (${{ matrix.name }} ${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [main, lift]
+        shard: [1, 2, 3]
+        include:
+          - { name: main, ref: 1bbf302 }
+          - { name: lift, ref: 2c3bc3555bce97acefbf4bd0adad301a44ed53ed }
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: tools, persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: "21" }
+      - name: Build and repeat
+        run: |
+          set -euo pipefail
+          git -C tools worktree add -q --detach "$PWD/src" "${{ matrix.ref }}"
+          python3 tools/bench/leak_patch.py src
+          (cd src && ./gradlew :forge:assemble --no-daemon -q)
+          python3 tools/bench/leak.py src "$RUNNER_TEMP/leak" 10 > out.txt || { tail -60 out.txt; exit 1; }
+          sed -n '/^SUMMARY/,$p' out.txt
