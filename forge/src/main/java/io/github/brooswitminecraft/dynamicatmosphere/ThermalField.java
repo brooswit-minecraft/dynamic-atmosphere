@@ -63,13 +63,21 @@ final class ThermalField<D> {
         ordinaryDue=new LinkedHashSet<>(), nonSourceDue=new LinkedHashSet<>();
     private final LinkedHashSet<CellKey<D>> pending=new LinkedHashSet<>(), urgent=new LinkedHashSet<>(), sourcePending=new LinkedHashSet<>(), directPending=new LinkedHashSet<>();
     private final Map<Chunk<D>,Set<CellKey<D>>> byChunk=new HashMap<>();
-    private final LinkedHashSet<Chunk<D>> dirtyChunks=new LinkedHashSet<>();
+    private final LinkedHashMap<Chunk<D>,Long> dirtyChunks=new LinkedHashMap<>();
     private final Consumer<CellKey<D>> markUnsaved;
     ThermalField(){this(k->{});}
     ThermalField(Consumer<CellKey<D>> markUnsaved){this.markUnsaved=Objects.requireNonNull(markUnsaved);}
-    private void dirty(CellKey<D> key){if(dirtyChunks.add(chunk(key)))markUnsaved.accept(key);}
-    boolean dirtyChunk(D dimension,int x,int z){return dirtyChunks.contains(new Chunk<>(dimension,x,z));}
-    List<Chunk<D>> dirtyBatch(int limit){return dirtyChunks.stream().limit(limit).toList();}
+    private void dirty(CellKey<D> key){if(dirtyChunks.putIfAbsent(chunk(key),Math.max(0,budgetTick))==null)markUnsaved.accept(key);}
+    boolean dirtyChunk(D dimension,int x,int z){return dirtyChunks.containsKey(new Chunk<>(dimension,x,z));}
+    /** FIFO of first-dirty times; repeated mutations do not restart batching delay or starve a chunk. */
+    List<Chunk<D>> dirtyBatch(int limit,long now,int minimumAge){
+        var batch=new ArrayList<Chunk<D>>(Math.min(limit,dirtyChunks.size()));
+        for(var entry:dirtyChunks.entrySet()){
+            if(batch.size()>=limit||minimumAge>0&&now-entry.getValue()<minimumAge)break;
+            batch.add(entry.getKey());
+        }
+        return batch;
+    }
     void saved(D dimension,int x,int z){dirtyChunks.remove(new Chunk<>(dimension,x,z));}
     List<ThermalChunkData.Cell> snapshot(D dimension,int x,int z){
         var keys=byChunk.get(new Chunk<>(dimension,x,z));if(keys==null)return List.of();

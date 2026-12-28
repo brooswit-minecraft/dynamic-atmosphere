@@ -83,7 +83,7 @@ final class ForgeAtmospherePrototype {
     private final ThermalField<ResourceKey<Level>> thermal = new ThermalField<>(this::markDirtyChunkUnsaved);
     private final Map<AtmosphereGrid.CellKey<ResourceKey<Level>>,Integer> thermalMaterialCounts = new HashMap<>();
     private static final int THERMAL_CELLS_PER_TICK = 64;
-    private static final int THERMAL_DIRTY_CHUNKS_PER_TICK = 8;
+    private static final int THERMAL_DIRTY_CHUNKS_PER_TICK = 4, THERMAL_DIRTY_MIN_AGE_TICKS = 20;
     private ThermalEnvironment thermalEnvironment;
     private final PlayerWindSender playerWind = new PlayerWindSender();
     private long producerCycles;
@@ -784,7 +784,7 @@ final class ForgeAtmospherePrototype {
         flushDirtyChunks(null, DIRTY_KEYS_PER_GRID_PER_TICK);
         flushSmokeDirtyChunks(null, DIRTY_KEYS_PER_GRID_PER_TICK);
         flushMaterialDirtyChunks(null, MATERIAL_DIRTY_KEYS_PER_TICK);
-        flushDirtyThermalChunks(null, THERMAL_DIRTY_CHUNKS_PER_TICK);
+        flushDirtyThermalChunks(null, THERMAL_DIRTY_CHUNKS_PER_TICK, THERMAL_DIRTY_MIN_AGE_TICKS);
         int syncIntervalTicks = tuning().runtime().syncIntervalTicks();
         if (serverTicks % syncIntervalTicks == 0) {
             syncAllPlayers(server, serverTicks, syncIntervalTicks, tuning().runtime().fullSnapshotIntervalTicks());
@@ -915,7 +915,7 @@ final class ForgeAtmospherePrototype {
         flushDirtyChunks(null, Integer.MAX_VALUE);
         flushSmokeDirtyChunks(null, Integer.MAX_VALUE);
         flushMaterialDirtyChunks(null, Integer.MAX_VALUE);
-        flushDirtyThermalChunks(null,Integer.MAX_VALUE);
+        flushDirtyThermalChunks(null,Integer.MAX_VALUE,0);
     }
 
     void onServerStopped(ServerStoppedEvent event) {
@@ -3374,12 +3374,12 @@ final class ForgeAtmospherePrototype {
         flushDirtyChunks(key, Integer.MAX_VALUE);
         flushSmokeDirtyChunks(key, Integer.MAX_VALUE);
         flushMaterialDirtyChunks(key, Integer.MAX_VALUE);
-        flushDirtyThermalChunks(key, Integer.MAX_VALUE);
+        flushDirtyThermalChunks(key, Integer.MAX_VALUE,0);
     }
 
-    private void flushDirtyThermalChunks(ChunkKey only,int limit){
+    private void flushDirtyThermalChunks(ChunkKey only,int limit,int minimumAge){
         if(only!=null){flushThermalChunk(only);return;}
-        for(var key:thermal.dirtyBatch(limit))flushThermalChunk(new ChunkKey(key.dimension(),key.x(),key.z()));
+        for(var key:thermal.dirtyBatch(limit,serverTicks,minimumAge))flushThermalChunk(new ChunkKey(key.dimension(),key.x(),key.z()));
     }
     private void flushThermalChunk(ChunkKey key){
         if(!thermal.dirtyChunk(key.dimension(),key.x(),key.z()))return;

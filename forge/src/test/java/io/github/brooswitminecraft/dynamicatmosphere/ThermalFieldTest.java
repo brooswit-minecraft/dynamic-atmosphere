@@ -316,6 +316,20 @@ class ThermalFieldTest {
         assertEquals(2,marks.size());
     }
 
+    @Test void dirtySnapshotFifoCoalescesMutationsWithoutDelayingExactBarriers() {
+        var world=new World();var marks=new ArrayList<CellKey<String>>();var field=new ThermalField<String>(marks::add);
+        var far=new CellKey<>("test",8,0,0);world.put(A,64,.5,0,8,0);world.put(far,64,.5,0,8,0);
+        field.temperature(A,64,0,world);field.advance(0,0,world);
+        field.temperature(far,64,4,world);field.advance(4,0,world);
+        assertEquals(2,marks.size());assertTrue(field.dirtyBatch(4,19,20).isEmpty());
+        field.advance(10,2,world);assertEquals(2,marks.size(),"same dirty chunk should not mark unsaved again");
+        assertEquals(List.of(new ThermalField.Chunk<>("test",0,0)),field.dirtyBatch(4,20,20));
+        assertEquals(2,field.dirtyBatch(Integer.MAX_VALUE,20,0).size(),"stop/save barrier bypasses minimum age");
+        field.saved("test",0,0);assertTrue(field.dirtyBatch(4,23,20).isEmpty());
+        assertEquals(List.of(new ThermalField.Chunk<>("test",2,0)),field.dirtyBatch(1,24,20));
+        assertTrue(field.dirtyChunk("test",2,0));field.removeChunk("test",2,0);assertFalse(field.dirtyChunk("test",2,0));
+    }
+
     @Test void parkedRestoreSurvivesUnknownTerrainAndKnownVolumeChangeAccountsEnergy() {
         var world=new World();var field=new ThermalField<String>();
         long energy=ThermalField.energy(-2,64);var snap=List.of(new ThermalChunkData.Cell(0,0,0,64,energy));
