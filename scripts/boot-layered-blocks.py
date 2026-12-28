@@ -540,6 +540,10 @@ def check_flowers(server):
     print(answer, flush=True)
 
 
+# The wool check also changes a block at the same place of the End, where no land is loaded by itself.
+WOOL_IN_THE_END = "execute in minecraft:the_end run forceload {} 100 100"
+
+
 def check_wool(server, action, cases):
     """Recolored wool and sheep remember their color over the restart, and vapor is paid once per link back."""
     answer = server.run(f"woolfixture {action}", r"Wool check: .*").group(0)
@@ -557,6 +561,7 @@ def boot_weathers_blocks(root):
             server.wait_ready("for the weathering check")
             if not restarted:
                 server.send(WEATHERING_AREA)
+                server.send(WOOL_IN_THE_END.format("add"))
                 print(weathering(server, "place"), flush=True)
                 deadline = time.monotonic() + 90
                 while (counts := weathering_counts(server))[-1] and time.monotonic() < deadline:
@@ -571,6 +576,7 @@ def boot_weathers_blocks(root):
             if not restarted:
                 check_flowers(server)
                 check_wool(server, "recolor", 11)
+                server.send(WOOL_IN_THE_END.format("remove"))
             else:
                 check_wool(server, "restore", 5)
             server.shutdown()
