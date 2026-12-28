@@ -64,6 +64,20 @@ public final class ForgeAtmosphereStorage {
     private static final Supplier<AttachmentType<Integer>> SEED_CURSOR = TYPES.register("generation_cursor", () ->
         AttachmentType.builder(() -> 0).serialize(com.mojang.serialization.Codec.INT).build());
 
+    private static final Supplier<AttachmentType<WaterRecycleDebt>> RECYCLED_WATER = TYPES.register("recycled_water_debt", () ->
+        AttachmentType.builder(() -> WaterRecycleDebt.EMPTY).serialize(WaterRecycleDebt.CODEC).build());
+
+    static WaterRecycleDebt waterDebt(LevelChunk chunk) {
+        WaterRecycleDebt debt = chunk.getExistingDataOrNull(RECYCLED_WATER.get());
+        return debt == null ? WaterRecycleDebt.EMPTY : debt;
+    }
+
+    static void waterDebt(LevelChunk chunk, WaterRecycleDebt debt) {
+        if (debt.entries().isEmpty()) chunk.removeData(RECYCLED_WATER.get());
+        else chunk.setData(RECYCLED_WATER.get(),debt);
+        chunk.setUnsaved(true);
+    }
+
     static Integer seedCursor(LevelChunk chunk) {
         return chunk.getExistingDataOrNull(SEED_CURSOR.get());
     }

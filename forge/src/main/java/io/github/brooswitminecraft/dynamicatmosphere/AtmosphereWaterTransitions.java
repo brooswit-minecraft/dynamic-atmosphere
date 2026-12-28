@@ -23,6 +23,7 @@ public final class AtmosphereWaterTransitions {
     }
 
     public static void observe(LevelChunk chunk, BlockPos pos, BlockState previous, BlockState next) {
+        if (WaterConsumptionHooks.suppressLegacy(chunk,pos)) return;
         if (AtmosphereFluidTransport.active()) {
             AtmosphereFluidTransport.observeGain(pos, previous, next);
             return;
