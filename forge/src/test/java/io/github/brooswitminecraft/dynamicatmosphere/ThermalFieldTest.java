@@ -11,10 +11,10 @@ class ThermalFieldTest {
     static class World implements ThermalField.Environment<String> {
         final Map<CellKey<String>,Integer> volumes = new HashMap<>();
         final Map<CellKey<String>,ThermalField.Facts> facts = new HashMap<>();
-        int changes, scans;
+        int changes, scans, probes;
         long time=6000;
         double moon;
-        public int volume(CellKey<String> k) { return volumes.getOrDefault(k,-1); }
+        public int volume(CellKey<String> k) { probes++; return volumes.getOrDefault(k,-1); }
         public ThermalField.Facts facts(CellKey<String> k,int v) { scans++; return facts.get(k); }
         public double outdoor(CellKey<String> k,double baseline) { return ThermalField.outdoorTarget(baseline,time,moon); }
         public void capacityChanged(CellKey<String> k) { changes++; }
@@ -139,6 +139,35 @@ class ThermalFieldTest {
         }
         assertTrue(field.temperature(A,64,20,world)>1.8);
         assertTrue(field.temperature(C,64,20,world)<-.5);
+    }
+
+    @Test void geometryExchangeIsExplicitAndUnknownRetainsSignedEnergy() {
+        var world=new World();var field=new ThermalField<String>();
+        world.put(A,64,4,0,0,0);field.temperature(A,64,0,world);field.advance(0,0,world);
+        long initial=field.totalEnergy();
+        assertEquals(4,field.actualTemperature(A,64,0,world));
+        world.volumes.put(A,1);
+        assertEquals(4,field.actualTemperature(A,1,1,world));
+        long small=field.totalEnergy();
+        assertEquals(small-initial,field.structuralExchange());
+        assertTrue(small>0&&small<initial);
+        // This includes the same-volume temporarily unknown structural cache case.
+        int beforeProbes=world.probes;
+        world.volumes.put(A,-1);for(int i=0;i<100;i++)field.deferProbe(A,true);
+        assertEquals(1,field.pendingSize(),"repeated consumer requests deduplicate");
+        assertEquals(beforeProbes,world.probes,"caller only queues a cold structural fact");
+        assertFalse(field.verified(A));assertEquals(small,field.totalEnergy());
+        field.advance(2,64,world);
+        assertEquals(1,field.size());assertEquals(0,field.activeSize());
+        assertEquals(small,field.totalEnergy());assertFalse(field.verified(A));
+        assertEquals(small-initial,field.structuralExchange());
+        world.volumes.put(A,1);
+        assertEquals(4,field.actualTemperature(A,1,3,world));
+        assertTrue(field.verified(A));assertEquals(small,field.totalEnergy());
+        world.volumes.put(A,0);
+        assertTrue(Double.isNaN(field.temperature(A,0,4,world)));
+        assertEquals(0,field.size());assertEquals(0,field.totalEnergy());
+        assertEquals(-initial,field.structuralExchange(),"proven solid transfers remaining energy to structure");
     }
 
     @Test void provisionalCapacityPreservesEmissionButCannotAuthorizeDestructivePressure() {

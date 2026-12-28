@@ -2924,7 +2924,13 @@ final class ForgeAtmospherePrototype {
         var key = new AtmosphereGrid.CellKey<>(level.dimension(),AtmosphereGrid.cellCoordinate(pos.getX()),
             AtmosphereGrid.cellCoordinate(pos.getY()),AtmosphereGrid.cellCoordinate(pos.getZ()));
         var env = thermalEnvironment(level.getServer());
-        int volume = env.volume(key);
+        LevelChunk chunk = env.loaded(key);
+        if(chunk==null){thermal.deferProbe(key,false);return java.util.OptionalDouble.empty();}
+        // Public consumers only read an existing structural cache. On a cold/invalidated
+        // cache, enqueue the scheduler's bounded probe; never call scanCell from here.
+        var facts = ForgeTerrainFacts.existing(chunk);
+        int volume = facts==null?-1:facts.emptyBlockCount(key.x(),key.y(),key.z());
+        if(volume<0){thermal.deferProbe(key,true);return java.util.OptionalDouble.empty();}
         double temperature = thermal.actualTemperature(key,volume,serverTicks,env);
         return Double.isFinite(temperature) ? java.util.OptionalDouble.of(temperature) : java.util.OptionalDouble.empty();
     }

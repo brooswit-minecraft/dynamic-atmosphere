@@ -31,7 +31,7 @@ final class ThermalField<D> {
     private static final class Entry {
         long energy, refresh, lastReservoirTick, lastTouch;
         int volume;
-        boolean material;
+        boolean material, geometryKnown=true;
         Facts facts;
         Entry(int volume, Facts facts, long tick) {
             this.volume=volume; this.facts=facts; refresh=tick+FACTS_PERIOD;
@@ -42,7 +42,7 @@ final class ThermalField<D> {
         int capacity() { return ThermalCapacity.DEFAULT.apply(volume*AtmosphereGridLayout.UNITS_PER_BLOCK,temperature()); }
         boolean source() { return facts.lava()>0 || facts.ice()>0; }
         boolean gradient() { return Math.abs(temperature()-facts.baseline())>.015; }
-        boolean ambient() { return !source() && !material && energy==energy(facts.baseline(),volume); }
+        boolean ambient() { return geometryKnown && !source() && !material && energy==energy(facts.baseline(),volume); }
     }
     /** Signed nonbaseline energy remains here even if its entry is parked outside the active queue. */
     private final Map<CellKey<D>,Entry> cells=new HashMap<>();
@@ -52,6 +52,9 @@ final class ThermalField<D> {
     private final LinkedHashSet<CellKey<D>> pending=new LinkedHashSet<>(), urgent=new LinkedHashSet<>(), sourcePending=new LinkedHashSet<>();
     private final Map<Chunk<D>,Set<CellKey<D>>> byChunk=new HashMap<>();
     private long budgetTick=Long.MIN_VALUE;
+    // Signed energy exchange with the structural reservoir: displaced or added free volume.
+    // This is separate from pair conduction and outdoor/lava/ice reservoirs.
+    private long structuralExchange;
     private int factScans, volumeProbes;
 
     static long energy(double temperature,int volume) {
@@ -72,6 +75,27 @@ final class ThermalField<D> {
         var keys=byChunk.get(chunk(key));
         if(keys!=null){keys.remove(key);if(keys.isEmpty())byChunk.remove(chunk(key));}
     }
+    private void clearSolid(CellKey<D> key) {
+        Entry e=cells.get(key);
+        if(e!=null)structuralExchange-=e.energy;
+        remove(key);
+    }
+    private void parkUnknown(CellKey<D> key) {
+        pending.remove(key);urgent.remove(key);sourcePending.remove(key);
+        park(key);ambient.remove(key);
+        Entry e=cells.get(key);
+        if(e!=null){e.geometryKnown=false;e.refresh=0;}
+        // Do not erase retained signed energy on a transient unknown geometry/availability result.
+    }
+    /** Public local-temperature requests never perform structural terrain probes synchronously. */
+    void deferProbe(CellKey<D> key,boolean loaded) {
+        if(!loaded){parkUnknown(key);return;}
+        // Keep an already-queued request in place; repeated consumer reads must not starve it.
+        park(key);ambient.remove(key);
+        Entry e=cells.get(key);
+        if(e!=null){e.geometryKnown=false;e.refresh=0;}
+        if(e!=null&&e.source())requestSource(key);else request(key,true);
+    }
     void removeChunk(D dimension,int x,int z) {
         var keys=byChunk.remove(new Chunk<>(dimension,x,z));
         if(keys!=null)for(var key:keys){cells.remove(key);park(key);ambient.remove(key);pending.remove(key);urgent.remove(key);sourcePending.remove(key);}
@@ -79,7 +103,7 @@ final class ThermalField<D> {
     }
     void clear() {
         cells.clear();due.clear();sourceDue.clear();gradientDue.clear();ordinaryDue.clear();nonSourceDue.clear();ambient.clear();pending.clear();urgent.clear();sourcePending.clear();
-        byChunk.clear();budgetTick=Long.MIN_VALUE;factScans=volumeProbes=0;
+        byChunk.clear();budgetTick=Long.MIN_VALUE;factScans=volumeProbes=0;structuralExchange=0;
     }
     private void request(CellKey<D> key,boolean priority) {
         if(urgent.contains(key)||sourcePending.contains(key))return;
@@ -124,6 +148,7 @@ final class ThermalField<D> {
         while(ambient.size()>MAX_AMBIENT)remove(ambient.iterator().next());
     }
     private void activate(CellKey<D> key,Entry e,long tick) {
+        if(!e.geometryKnown){park(key);return;}
         boolean important=e.source()||e.gradient()||e.material;
         if(!important && tick-e.lastTouch>IDLE_TICKS){park(key);return;}
         if(!due.contains(key)&&due.size()>=MAX_ACTIVE) {
@@ -142,9 +167,15 @@ final class ThermalField<D> {
     }
     private void updateVolume(CellKey<D> key,Entry e,int volume,long tick,Environment<D> env) {
         if(volume>64)throw new IllegalArgumentException("invalid free volume");
+        if(!e.geometryKnown) {
+            e.geometryKnown=true;e.lastReservoirTick=tick;e.refresh=0;
+        }
         if(e.volume!=volume) {
-            double t=e.temperature();
+            // Geometry adds/removes free volume at the current local temperature.
+            // Preserve T but book the exact signed energy difference as a structural reservoir exchange.
+            double t=e.temperature();long before=e.energy;
             e.volume=volume;e.energy=energy(t,volume);e.refresh=0;
+            structuralExchange+=e.energy-before;
             if(e.source())requestSource(key);else request(key,e.gradient()||e.material);
             env.capacityChanged(key);
         }
@@ -152,7 +183,8 @@ final class ThermalField<D> {
     }
     /** Ordinary physics uses a neutral provisional capacity, preserving producer grants. No facts/probes here. */
     double temperature(CellKey<D> key,int volume,long tick,Environment<D> env) {
-        if(volume<=0){remove(key);return Double.NaN;}
+        if(volume<0){parkUnknown(key);return Double.NaN;}
+        if(volume==0){clearSolid(key);return Double.NaN;}
         Entry e=cells.get(key);
         boolean material=env.materialPresent(key);
         if(e==null){request(key,material);return REFERENCE;}
@@ -164,12 +196,13 @@ final class ThermalField<D> {
         return e.temperature();
     }
     /** Actual temperature consumers and destructive pressure require verified field state. */
-    boolean verified(CellKey<D> key){return cells.containsKey(key);}
+    boolean verified(CellKey<D> key){Entry e=cells.get(key);return e!=null&&e.geometryKnown;}
     static int pressureCapacity(int ordinary,boolean verified){return ordinary>0&&!verified?-1:ordinary;}
     double actualTemperature(CellKey<D> key,int volume,long tick,Environment<D> env) {
         double t=temperature(key,volume,tick,env);
         Entry e=cells.get(key);
-        if(e==null)return Double.NaN;
+        if(e==null){if(volume>0)request(key,true);return Double.NaN;}
+        if(!e.geometryKnown)return Double.NaN;
         e.lastTouch=tick;
         touchAmbient(key,e,true);
         if(cells.containsKey(key))activate(key,e,tick);
@@ -190,13 +223,14 @@ final class ThermalField<D> {
             if(queue==sourcePending)sources++;
             if(queue==urgent)priorities++;
             int volume=probe(key,env);
-            if(volume<=0){remove(key);continue;}
+            if(volume<0){parkUnknown(key);continue;}
+            if(volume==0){clearSolid(key);continue;}
             if(volume>64)throw new IllegalArgumentException("invalid free volume");
             Entry e=cells.get(key);
-            if(e!=null && e.volume==volume && tick<e.refresh)continue;
+            if(e!=null && e.geometryKnown && e.volume==volume && tick<e.refresh)continue;
             factScans++;
             Facts facts=env.facts(key,volume);
-            if(facts==null){if(e==null)continue;if(e.source())requestSource(key);else request(key,e.gradient()||e.material);continue;}
+            if(facts==null){parkUnknown(key);continue;}
             if(e==null) {
                 e=new Entry(volume,facts,tick);cells.put(key,e);
                 byChunk.computeIfAbsent(chunk(key),ignored->new HashSet<>()).add(key);
@@ -245,7 +279,8 @@ final class ThermalField<D> {
             Entry e=cells.get(key);if(e==null)continue;
             int volume=probe(key,env);
             if(volume==Integer.MIN_VALUE){activate(key,e,tick);continue;}
-            if(volume<=0){remove(key);continue;}
+            if(volume<0){parkUnknown(key);continue;}
+            if(volume==0){clearSolid(key);continue;}
             e.material=env.materialPresent(key);
             if(e.material)e.lastTouch=tick;
             updateVolume(key,e,volume,tick,env);
@@ -277,7 +312,8 @@ final class ThermalField<D> {
                 if(!expand&&!cells.containsKey(other))continue;
                 int volume=knownVolumes.computeIfAbsent(other,k->probe(k,env));
                 if(volume==Integer.MIN_VALUE)continue;
-                if(volume<=0){remove(other);continue;}
+                if(volume<0){parkUnknown(other);continue;}
+                if(volume==0){clearSolid(other);continue;}
                 Entry b=cells.get(other);
                 if(b==null){request(other,a.source()||a.gradient());continue;}
                 updateVolume(other,b,volume,tick,env);
@@ -308,4 +344,5 @@ final class ThermalField<D> {
     int factScans(){return factScans;}
     int volumeProbes(){return volumeProbes;}
     long totalEnergy(){return cells.values().stream().mapToLong(e->e.energy).sum();}
+    long structuralExchange(){return structuralExchange;}
 }

@@ -26,6 +26,7 @@ public final class ForgeTerrainFacts {
     public static void register(IEventBus bus) { TYPES.register(bus); }
 
     static TerrainFactsCache get(LevelChunk chunk) { return chunk.getData(CACHE.get()); }
+    static TerrainFactsCache existing(LevelChunk chunk) { return chunk.getExistingDataOrNull(CACHE.get()); }
 
     /** See {@link TerrainFactsCache#generation()}. */
     static long generation(LevelChunk chunk) { return get(chunk).generation(); }
