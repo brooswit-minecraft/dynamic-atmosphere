@@ -117,7 +117,9 @@ final class FlowerCheck {
             want(level.getChunkSource().getChunkNow(cx + 3, cz) == null, "edge", "the next chunk is already finished");
             want(once(p, level, e, pos, corner, 0).isEmpty(), "no ticket", e + " grew");
             want(level.getChunkSource().getChunkNow(cx + 3, cz) == null, "no ticket", "the look finished the chunk");
-            level.setChunkForced(cx + 3, cz, true);
+            // a ticket alone: setChunkForced would finish the chunk before it returns
+            var next = new ChunkPos(cx + 3, cz);
+            level.getChunkSource().addRegionTicket(net.minecraft.server.level.TicketType.FORCED, next, 2, next);
             stage = 2;
             waits = unfinished = 0;
         } else if (stage == 2) {
@@ -143,7 +145,8 @@ final class FlowerCheck {
             stage = 4;
         } else {
             level.setChunkForced(cx, cz, false);
-            level.setChunkForced(cx + 3, cz, false);
+            var next = new ChunkPos(cx + 3, cz);
+            level.getChunkSource().removeRegionTicket(net.minecraft.server.level.TicketType.FORCED, next, 2, next);
             stage = 0;
             if (++trial < TRIALS) return;
             say("EDGE stalls=" + stalls + " of " + TRIALS + " longest_ms=" + String.format("%.2f", worst));
