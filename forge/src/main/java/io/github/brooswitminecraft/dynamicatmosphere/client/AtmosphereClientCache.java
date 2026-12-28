@@ -23,14 +23,15 @@ public final class AtmosphereClientCache {
     public record Update(Cell cell, int amount, int capacity) { }
     /** Render amount is interpolated fullness scaled to 0..1000, not stored material. */
     public record VisibleCell(Cell cell, float amount) { }
-    private record Amount(float from, float target, long since, int material, int capacity, int duration, boolean live) {
-        Amount(float from, float target, long since, int material, int capacity, boolean live) {
+    private record Amount(float from, float target, long since, int material, int capacity, int duration, long liveGeneration) {
+        Amount(float from, float target, long since, int material, int capacity, long liveGeneration) {
             this(from, target, since, material, capacity,
-                io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereClientConfig.snapshot().transitionTicks(), live);
+                io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereClientConfig.snapshot().transitionTicks(), liveGeneration);
         }
-        Amount confirmed() {
-            // Confirm an identical disk-restored value without resetting its existing opacity transition.
-            return live ? this : new Amount(from, target, since, material, capacity, duration, true);
+        Amount confirmed(long generation) {
+            // Confirm an identical historical value without resetting its existing opacity transition.
+            return liveGeneration == generation ? this
+                : new Amount(from, target, since, material, capacity, duration, generation);
         }
         float at(double tick) {
             if (duration == 0) return target;
@@ -58,6 +59,9 @@ public final class AtmosphereClientCache {
     private boolean wholeViewSnapshot;
     private String dimension;
     private boolean hasSnapshot;
+    // A committed reset defines a new live authority scope. Previous amounts outside that scope
+    // remain fog history without an O(n) demotion scan or a separate unbounded per-cell map.
+    private long wispGeneration = 1;
     private long tick;
     private long revision;
     private long detailedRevision = -1;
@@ -109,6 +113,7 @@ public final class AtmosphereClientCache {
         detailedView = cell -> true;
         dimension = null;
         hasSnapshot = false;
+        wispGeneration = 1;
         knownAuthoritative.clear();
         wholeWorldAuthoritative = false;
         tick = 0;
@@ -151,6 +156,9 @@ public final class AtmosphereClientCache {
             if (!snapshotEnd) {
                 return;
             }
+            // Everything reconciled for this completed snapshot (including its continuation
+            // updates) gets this generation. Unreconciled older cells keep their fog history only.
+            wispGeneration++;
             if (wholeViewSnapshot) {
                 Map<Cell, Amount> previous = new LinkedHashMap<>(cells);
                 cells.clear();
@@ -249,7 +257,7 @@ public final class AtmosphereClientCache {
                 int capacity = Math.clamp(update.capacity(), 0, io.github.brooswitminecraft.dynamicatmosphere.AtmosphereGrid.MAX_AMOUNT);
                 float fullness = capacity == 0 ? 0 : Math.min(1000, material * 1000.0f / capacity);
                 if (material > 0) {
-                    put(update.cell(), new Amount(fullness, fullness, tick, material, capacity, false), true);
+                    put(update.cell(), new Amount(fullness, fullness, tick, material, capacity, 0), true);
                 }
             }
         }
@@ -308,12 +316,12 @@ public final class AtmosphereClientCache {
             if (old != null && old.material() == material && old.capacity() == capacity) {
                 // For an already resident cell only provenance can change. Do not touch
                 // its LOD/expiry signals; a whole-view rebuild still needs normal insertion.
-                Amount confirmed = old.confirmed();
+                Amount confirmed = old.confirmed(wispGeneration);
                 if (previous == cells) cells.put(update.cell(), confirmed);
                 else put(update.cell(), confirmed, false);
                 continue;
             }
-            put(update.cell(), new Amount(old == null ? 0 : old.at(tick), target, tick, material, capacity, true), true);
+            put(update.cell(), new Amount(old == null ? 0 : old.at(tick), target, tick, material, capacity, wispGeneration), true);
         }
     }
 
@@ -441,7 +449,7 @@ public final class AtmosphereClientCache {
         // Ordinary deltas deliberately omit chunk-scope declarations. Trust the cell's own
         // committed network provenance, not a full-snapshot chunk set or historical cache record.
         Amount amount = cells.get(cell);
-        return amount == null || !amount.live() ? 0 : amount.material();
+        return amount == null || amount.liveGeneration() != wispGeneration ? 0 : amount.material();
     }
 
     int storedAmount(Cell cell) {

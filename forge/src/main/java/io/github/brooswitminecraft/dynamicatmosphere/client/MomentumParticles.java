@@ -18,7 +18,6 @@ import java.util.List;
  * White, bright tracers remain an explicit debug style. */
 final class MomentumParticles {
     private static final int CADENCE = 6;
-    private static final int MAX_MATERIALS_PER_SAMPLE = 64;
     private static final WispWindSamples WIND = new WispWindSamples();
     private static final ArrayList<Alive> ALIVE = new ArrayList<>();
     private record Alive(MaterialWispParticle particle, long expires) {}
@@ -132,16 +131,15 @@ final class MomentumParticles {
                 cells.add(new AtmosphereClientCache.Cell(x,y,z));
         }
         List<WispBudget.Weighted<Spawn>> demands = new ArrayList<>();
-        int visits = Math.min(MAX_MATERIALS_PER_SAMPLE, materials.size());
-        int first = Math.floorMod(materialCursor, materials.size());
-        for (int i = 0; i < visits; i++) {
-            var material = materials.get((first + i) % materials.size());
+        var window = WispBudget.materialWindow(materials.size(), materialCursor);
+        for (int i = 0; i < window.count(); i++) {
+            var material = materials.get((window.first() + i) % materials.size());
             for (var cell : cells) {
                 int amount = AtmosphereClient.liveWispAmount(material, cell);
                 if (amount > 0) demands.add(new WispBudget.Weighted<>(new Spawn(material, cell), amount));
             }
         }
-        materialCursor = (first + visits) % materials.size();
+        materialCursor = window.next();
 
         // A single config snapshot per emission sample, shared by all material palette lookups.
         var config = DynamicAtmosphereClientConfig.snapshot();

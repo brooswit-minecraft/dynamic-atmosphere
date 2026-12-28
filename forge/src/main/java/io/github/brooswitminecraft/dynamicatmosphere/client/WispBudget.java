@@ -10,7 +10,17 @@ import java.util.function.DoubleSupplier;
  * Weighted stochastic rounding keeps trace amounts possible without a minimum per material. */
 final class WispBudget {
     record Weighted<T>(T value, int amount) {}
+    record Window(int first, int count, int next) {}
+    // Includes every bundled material (68 today); unusually large custom palettes rotate.
+    private static final int MAX_MATERIALS_PER_SAMPLE = 96;
     private WispBudget() {}
+
+    static Window materialWindow(int materials, int cursor) {
+        if (materials <= 0) return new Window(0, 0, 0);
+        int first = Math.floorMod(cursor, materials);
+        int count = Math.min(MAX_MATERIALS_PER_SAMPLE, materials);
+        return new Window(first, count, (first + count) % materials);
+    }
 
     static <T> List<T> select(List<Weighted<T>> demands, double ratePerFullCell,
                               int cap, DoubleSupplier random) {

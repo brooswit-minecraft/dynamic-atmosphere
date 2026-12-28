@@ -59,4 +59,37 @@ class WispBudgetTest {
         assertTrue(compressed/(double)normal>9.5 && compressed/(double)normal<10.5,compressed+" : "+normal);
         assertEquals(6,WispBudget.select(demand,1,6,rng::nextDouble).size());
     }
+
+    @Test void bundledPaletteParticipatesTogetherAndCustomPaletteRotatesWithinWorkCap() {
+        // Every bundled material is eligible in one sample, not merely across alternating windows.
+        var bundled=WispBudget.materialWindow(68,0);
+        assertEquals(68,bundled.count());
+        assertEquals(0,bundled.next());
+        var demands=new java.util.ArrayList<WispBudget.Weighted<Integer>>();
+        for(int i=0;i<bundled.count();i++) demands.add(new WispBudget.Weighted<>((bundled.first()+i)%68,512));
+        var rng=new Random(917);
+        var chosen=new java.util.HashSet<Integer>();
+        for (int i=0;i<2000;i++) {
+            var sample=WispBudget.select(demands,1,6,rng::nextDouble);
+            assertEquals(6,sample.size());
+            chosen.addAll(sample);
+        }
+        assertEquals(68,chosen.size());
+
+        // Larger optional palettes cannot enlarge the 27-neighbor demand/allocation ceiling;
+        // rotation still visits every material across consecutive samples.
+        var custom=WispBudget.materialWindow(137,0);
+        var next=WispBudget.materialWindow(137,custom.next());
+        assertEquals(96,custom.count());
+        assertEquals(96,next.count());
+        assertTrue(custom.count()*27<=2592 && next.count()*27<=2592);
+        chosen.clear();
+        for(var window:List.of(custom,next)) {
+            var once=new java.util.HashSet<Integer>();
+            for(int i=0;i<window.count();i++) assertTrue(once.add((window.first()+i)%137));
+            chosen.addAll(once);
+        }
+        assertEquals(137,chosen.size());
+        assertEquals(0,WispBudget.materialWindow(0,9).count());
+    }
 }
