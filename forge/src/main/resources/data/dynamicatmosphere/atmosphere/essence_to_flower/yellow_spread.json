@@ -1,0 +1,14 @@
+{
+  "material": "dynamicatmosphere:yellow_essence",
+  "action": "spread",
+  "species": "#dynamicatmosphere:essence_wildflowers",
+  "check_interval_ticks": 800,
+  "chance_per_check": 0.5,
+  "cost_on_success": 2,
+  "grow_chance": 0.5,
+  "reach": 3,
+  "tries": 8,
+  "nearby_radius": 4,
+  "max_nearby": 4,
+  "min_light": 8
+}

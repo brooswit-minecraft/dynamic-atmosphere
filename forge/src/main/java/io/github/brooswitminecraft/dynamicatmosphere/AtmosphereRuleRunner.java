@@ -24,7 +24,7 @@ import static io.github.brooswitminecraft.dynamicatmosphere.AtmospherePack.Famil
 final class AtmosphereRuleRunner {
     private final ForgeAtmospherePrototype runtime;
     /** Rules that move color. They wait in a list of their own, so they never take a turn from the rules in {@link #scheduled}. */
-    private static final Set<AtmospherePack.Family> COLOR_FAMILIES = Set.of(ATMOSPHERE_TO_ESSENCE);
+    private static final Set<AtmospherePack.Family> COLOR_FAMILIES = Set.of(ATMOSPHERE_TO_ESSENCE, ESSENCE_TO_FLOWER);
     static final int CHECKS_PER_TICK = 128, COLOR_CHECKS_PER_TICK = 64;
     private final List<Scheduled> scheduled = new ArrayList<>();
     private final List<Scheduled> colorRules = new ArrayList<>();
@@ -42,6 +42,7 @@ final class AtmosphereRuleRunner {
     private List<WorldgenCloud> clouds = List.of();
     private int first, firstColorRule;
     private long tick;
+    private boolean quiet;
 
     AtmosphereRuleRunner(ForgeAtmospherePrototype runtime) { this.runtime = runtime; }
 
@@ -366,8 +367,19 @@ final class AtmosphereRuleRunner {
         if (state.is(net.minecraft.world.level.block.Blocks.WATER)) blockEvent(level,pos,"fluid_flow",state,null);
     }
 
+    /** A change made by a rule is that rule's whole effect, so it must not set off block events of its own. */
+    boolean quietly(java.util.function.BooleanSupplier change) {
+        boolean before = quiet;
+        quiet = true;
+        try {
+            return change.getAsBoolean();
+        } finally {
+            quiet = before;
+        }
+    }
+
     void mutation(ServerLevel level,BlockPos pos,BlockState oldState,BlockState newState) {
-        if (oldState == newState) return;
+        if (quiet || oldState == newState) return;
         if (oldState.getBlock() == newState.getBlock()) {
             blockEvent(level, pos, "state_changed", newState, oldState);
             return;
@@ -413,6 +425,7 @@ final class AtmosphereRuleRunner {
     /** {@code paid} is what the cell already spent on this attempt; false gives all of it back. */
     static boolean perform(ServerLevel level, BlockPos origin, AtmospherePack.Rule rule, int paid) {
         if (rule.exchange()!=null) return rule.exchange().deposit(level,origin,rule,paid);
+        if (rule.flowers()!=null) return rule.flowers().attempt(level,origin,AtmospherePack.current.colors(),rule.material());
         if (rule.family()==ATMOSPHERE_TO_EFFECT_ENTITY) {
             var effect = BuiltInRegistries.MOB_EFFECT.wrapAsHolder(BuiltInRegistries.MOB_EFFECT.get(rule.target()));
             var box = new AABB(origin).expandTowards(3,3,3);
