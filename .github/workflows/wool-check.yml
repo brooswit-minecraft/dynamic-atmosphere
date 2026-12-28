@@ -1,0 +1,41 @@
+name: Wool lifecycle server check
+
+# Throwaway check. This branch is never merged and nothing here releases anything.
+on:
+  push:
+    branches: [claude/wool-lifecycle-check]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wool-lifecycle-check
+  cancel-in-progress: true
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [fixed, before]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Build
+        run: |
+          set -euo pipefail
+          # before: the same test against the mod as it was before the fix
+          if [ "${{ matrix.run }}" = before ]; then
+            rm -r forge/src/main && git checkout 02d59bcba7c18b4ec72cce4b354fb0ad33781bd4 -- forge/src/main
+          fi
+          ./gradlew :forge:assemble :forge:dustFixtureJar --no-daemon -q
+      - name: Only the weathering and wool part of the boot check
+        run: python3 check.py "${{ matrix.run }}"
