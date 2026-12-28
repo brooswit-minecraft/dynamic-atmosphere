@@ -141,4 +141,24 @@ class FlowerSpreadingTest {
         refused(json(source), j -> j.getAsJsonObject("source_becomes").addProperty("block", "minecraft:nothing"), RecurringBlockSource::parse);
         refused(json(source), j -> j.getAsJsonObject("source_becomes").remove("only"), RecurringBlockSource::parse);
     }
+
+    /** A spot counts the flowers around it, so all of that has to be loaded, not only the two blocks a change needs. */
+    @Test void aSpotWaitsUntilEverythingItCountsIsLoaded() throws Exception {
+        LoadedWriteNeighborhood.FullChunkReady onlyOne = (x, z) -> x == 0 && z == 0;
+        for (int radius : new int[] {1, 2, 4, 8}) {
+            var json = json(PACK + "essence_to_flower/red_spread.json");
+            json.addProperty("nearby_radius", radius);
+            int reads = FlowerEcology.parse(json).loadedRadius();
+            assertEquals(Math.max(radius, 2), reads);
+            for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) {
+                boolean inside = x >= reads && x <= 15 - reads && z >= reads && z <= 15 - reads;
+                assertEquals(inside, LoadedWriteNeighborhood.allReady(x, z, reads, onlyOne), radius + " at " + x + ", " + z);
+            }
+        }
+        // Radius 4 at x = 12 and radius 8 at x = 8: enough for the change itself, not for the count.
+        assertTrue(LoadedWriteNeighborhood.allReady(12, 8, onlyOne));
+        assertFalse(LoadedWriteNeighborhood.allReady(12, 8, 4, onlyOne));
+        assertTrue(LoadedWriteNeighborhood.allReady(8, 8, onlyOne));
+        assertFalse(LoadedWriteNeighborhood.allReady(8, 8, 8, onlyOne));
+    }
 }

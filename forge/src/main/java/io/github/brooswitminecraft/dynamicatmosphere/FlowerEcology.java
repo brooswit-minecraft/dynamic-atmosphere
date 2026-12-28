@@ -121,10 +121,12 @@ record FlowerEcology(Action action, TagKey<Block> species, Block grass, double g
         return found.isEmpty() ? null : found.get(random.nextInt(found.size()));
     }
 
+    /** Everything a look at a spot reads, and everything the change after it can touch. */
+    int loadedRadius() { return Math.max(nearbyRadius, LoadedWriteNeighborhood.WRITE_RADIUS); }
+
     private boolean canGrow(ServerLevel level, BlockPos pos, Block flower, Block replaced) {
         if (!level.isInWorldBounds(pos) || !level.isInWorldBounds(pos.above())
-            || !level.hasChunksAt(pos.offset(-nearbyRadius, 0, -nearbyRadius), pos.offset(nearbyRadius, 0, nearbyRadius))
-            || !LoadedWriteNeighborhood.ready(level, pos)) return false;
+            || !LoadedWriteNeighborhood.readable(level, pos, loadedRadius())) return false;
         var old = level.getBlockState(pos);
         if (replaced == null ? !old.isAir() : !old.is(replaced)) return false;
         if (flower instanceof DoublePlantBlock && !level.getBlockState(pos.above()).isAir()) return false;
