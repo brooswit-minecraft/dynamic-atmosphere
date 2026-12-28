@@ -31,7 +31,7 @@ import net.minecraft.world.phys.Vec3;
  * left to their own physics; for boats and minecarts only vanilla types count. Mods and packs
  * can also exempt any entity type with the {@code dynamicatmosphere:wind_immune} tag.
  */
-final class EntityWindTargets {
+public final class EntityWindTargets {
     static final TagKey<EntityType<?>> WIND_IMMUNE = TagKey.create(Registries.ENTITY_TYPE,
         ResourceLocation.fromNamespaceAndPath(DynamicAtmosphereMod.MODID, "wind_immune"));
 
@@ -86,9 +86,10 @@ final class EntityWindTargets {
     /**
      * Whether the entity's eyes are under any fluid. Air does not push what is under water, while a
      * boat, a floating item or someone wading still catches the wind. Read from the world because
-     * falling blocks and primed TNT do not keep the entity's own eye-in-fluid state up to date.
+     * falling blocks and primed TNT do not keep the entity's own eye-in-fluid state up to date. Works on
+     * both sides: the client asks this for its own player before every step.
      */
-    static boolean submerged(Entity entity) {
+    public static boolean submerged(Entity entity) {
         var eye = BlockPos.containing(entity.getX(), entity.getEyeY(), entity.getZ());
         var chunk = entity.level().getChunkSource().getChunkNow(eye.getX() >> 4, eye.getZ() >> 4);
         if (chunk == null) return false;

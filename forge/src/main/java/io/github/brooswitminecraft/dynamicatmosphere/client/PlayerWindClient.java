@@ -1,6 +1,7 @@
 package io.github.brooswitminecraft.dynamicatmosphere.client;
 
 import io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereMod;
+import io.github.brooswitminecraft.dynamicatmosphere.EntityWindTargets;
 import io.github.brooswitminecraft.dynamicatmosphere.PlayerWind;
 import io.github.brooswitminecraft.dynamicatmosphere.PlayerWindPayload;
 import net.minecraft.client.Minecraft;
@@ -43,7 +44,8 @@ public final class PlayerWindClient {
         var mode = PlayerWind.mode(player.isSpectator(), player.isPassenger(),
             player.getAbilities().flying, player.onGround());
         var velocity = player.getDeltaMovement();
-        double[] push = FOLLOWER.step(velocity.x, velocity.z, PlayerWind.pushes(mode));
+        double[] push = FOLLOWER.step(velocity.x, velocity.z, PlayerWind.pushes(mode),
+            EntityWindTargets.submerged(player));
         if (push[0] == 0 && push[1] == 0) return;
         player.setDeltaMovement(velocity.x + push[0], velocity.y, velocity.z + push[1]);
     }
