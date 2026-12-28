@@ -88,6 +88,12 @@ target direction nor the quantity formula. The actual transfer is limited by
 remaining source material, destination spare capacity, loaded/readable terrain,
 and the same liquid/bedrock edge rules.
 
+Each block holding fluid adds `0.5 / 64` of upward current to its cell, so a cell
+full of water or lava adds 0.5. The sum with the cell's own current never exceeds
+full strength (1). Every gas in the cell reads the same current. It only changes how
+an outgoing amount is split between neighbors, so a cell with fluid and no gas moves
+nothing. It is not stored, and entity wind and current particles do not include it.
+
 ## Producers and Effects
 
 ### Vapor

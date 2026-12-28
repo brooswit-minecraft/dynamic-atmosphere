@@ -339,7 +339,10 @@ final class ForgeAtmospherePrototype {
 
             public Vec3 current(AtmosphereGrid.CellKey<ResourceKey<Level>> key) {
                 var owner = state(key);
-                return owner == null ? Vec3.ZERO : AtmosphereMomentum.current(owner.chunk, index(key));
+                if (owner == null) return Vec3.ZERO;
+                // Lift steers gas only: entity wind and tracers read the stored momentum.
+                return LiquidLift.over(AtmosphereMomentum.current(owner.chunk, index(key)),
+                    ForgeTerrainFacts.get(owner.chunk).liquidBlockCount(key.x(), key.y(), key.z()));
             }
 
             public void moved(AtmosphereGrid.CellKey<ResourceKey<Level>> from,
@@ -2943,6 +2946,7 @@ final class ForgeAtmospherePrototype {
         int size
     ) {
         int air = 0;
+        int liquid = 0;
         boolean bedrock = false;
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         for (int y = 0; y < size; y++) {
@@ -2953,11 +2957,12 @@ final class ForgeAtmospherePrototype {
                         var block = chunk.getBlockState(pos);
                         if (ForgeCapacityBlockClassifier.isEmptySpace(block)) air++;
                         if (ForgeCapacityBlockClassifier.blocksDownwardTransfer(block)) bedrock = true;
+                        if (ForgeCapacityBlockClassifier.holdsLiquid(block)) liquid++;
                     }
                 }
             }
         }
-        return new TerrainFactsCache.Scan(air, bedrock);
+        return new TerrainFactsCache.Scan(air, bedrock, liquid);
     }
 
     private boolean canTransferDown(

@@ -13,7 +13,12 @@ public final class ForgeCapacityBlockClassifier {
 
     /** Any fluid amount, including flowing fluid and waterlogging, blocks downward transfer. */
     public static boolean blocksDownwardTransfer(BlockState state) {
-        return state.is(Blocks.BEDROCK) || !state.getFluidState().isEmpty();
+        return state.is(Blocks.BEDROCK) || holdsLiquid(state);
+    }
+
+    /** Any fluid at any level, including flowing fluid and waterlogging. */
+    public static boolean holdsLiquid(BlockState state) {
+        return !state.getFluidState().isEmpty();
     }
 
     private ForgeCapacityBlockClassifier() { }
