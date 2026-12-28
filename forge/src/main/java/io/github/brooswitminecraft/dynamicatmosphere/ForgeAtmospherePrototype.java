@@ -440,7 +440,8 @@ final class ForgeAtmospherePrototype {
         var exchange = rule.exchange();
         boolean waterToVapor = rule.material().equals("dynamicatmosphere:vapor") && rule.target().toString().equals("minecraft:water");
         if (waterToVapor) evaporationSamples++;
-        if (!LoadedWriteNeighborhood.ready(level,pos)) return false;
+        if (!level.hasChunksAt(pos.offset(-1,-1,-1),pos.offset(1,1,1))
+            || !LoadedWriteNeighborhood.ready(level,pos)) return false;
         if (!exchange.acceptsTemperature(LocalTemperature.at(level, pos, exchange.dailyVariation(), dayTime))) {
             if (waterToVapor) evaporationTemperatureSkips++;
             return false;
@@ -481,7 +482,8 @@ final class ForgeAtmospherePrototype {
      * edge of loaded land, where telling the neighbours of the change would load the next chunk.
      */
     boolean emitLayer(ServerLevel level, BlockPos pos, BlockState state, BlockPos destination, String material, int amount) {
-        if (!LoadedWriteNeighborhood.ready(level,pos)) return false;
+        if (!level.hasChunksAt(pos.offset(-1,-1,-1),pos.offset(1,1,1))
+            || !LoadedWriteNeighborhood.ready(level,pos)) return false;
         if (!hasExactHeadroom(packCell(level,destination,material).amount(),amount) || !LayerExchange.canTake(level,pos,state)) return false;
         // The gas first, as in evaporate: neighbours that react to the layer already find it paid out.
         if (!emitPack(level,destination,material,amount)) return false;

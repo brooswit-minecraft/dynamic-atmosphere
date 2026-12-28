@@ -114,7 +114,8 @@ record FluidExchange(int units, double minTemperature, double maxTemperature, do
             var old = level.getBlockState(pos);
             if (air != null && old.isAir()) continue;
             var next = change(old,liquid,units);
-            if (next == null || !LoadedWriteNeighborhood.ready(level,pos) || (condensation == null && !matches(level,pos))) continue;
+            if (next == null || !level.hasChunksAt(pos.offset(-1,-1,-1),pos.offset(1,1,1))
+                || !LoadedWriteNeighborhood.ready(level,pos) || (condensation == null && !matches(level,pos))) continue;
             if (old.isAir()) air = pos;
             else return write(level,pos,next);
         }

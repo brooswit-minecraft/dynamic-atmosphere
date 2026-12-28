@@ -414,6 +414,7 @@ final class AtmosphereRuleRunner {
                 var block = BuiltInRegistries.BLOCK.get(rule.target());
                 boolean settles = deposition.maxLayers() > 0;
                 if (!(deposition.matchesInput(state, rule.match()) || settles && LayerExchange.isLayer(state, (LayeredBlock) block))
+                    || !level.hasChunksAt(pos.offset(-1,-1,-1),pos.offset(1,1,1))
                     || !LoadedWriteNeighborhood.ready(level,pos)
                     || !deposition.matchesSite(level,pos,vapor::get)) continue;
                 if (settles) {

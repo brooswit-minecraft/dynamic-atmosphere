@@ -81,7 +81,8 @@ final class ForgeAtmospherePressure {
 
         var target = selected.selection().get();
         BlockPos block = target.block();
-        if (!eligible.test(target.cell()) || !LoadedWriteNeighborhood.ready(level,block)) {
+        if (!eligible.test(target.cell()) || !level.isInWorldBounds(block)
+            || !LoadedWriteNeighborhood.ready(level,block)) {
             return new PressureResult(Optional.empty(), false);
         }
         var state = level.getBlockState(block);
