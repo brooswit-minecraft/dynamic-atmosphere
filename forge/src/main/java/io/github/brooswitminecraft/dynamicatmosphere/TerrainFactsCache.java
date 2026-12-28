@@ -4,15 +4,17 @@ import java.util.Arrays;
 import java.util.function.Supplier;
 
 /**
- * Fixed-size transient terrain facts for one loaded chunk: empty-block count and
- * downward-barrier presence per structural cell. Shared by Vapor, Smoke and every
+ * Fixed-size transient terrain facts for one loaded chunk: empty-block count,
+ * downward-barrier presence and liquid-block count per structural cell. Shared by Vapor, Smoke and every
  * {@link AtmosphereMaterial} grid, all of which use the same structural cell layout
  * ({@link AtmosphereGridLayout#CELL_SIZE}); each grid derives its own capacity from
  * these facts with its own formula instead of keeping a separate identical scan/cache.
  */
 final class TerrainFactsCache {
-    /** One terrain scan's raw result: empty-block count and whether it blocks downward transfer. */
-    record Scan(int emptyBlocks, boolean downwardBarrier) { }
+    /** One terrain scan's raw result: empty blocks, whether it blocks downward transfer, liquid blocks. */
+    record Scan(int emptyBlocks, boolean downwardBarrier, int liquidBlocks) {
+        Scan(int emptyBlocks, boolean downwardBarrier) { this(emptyBlocks, downwardBarrier, 0); }
+    }
 
     private static final int SIDE = 16 / AtmosphereGridLayout.CELL_SIZE;
     private static final int VOLUME =
@@ -20,6 +22,7 @@ final class TerrainFactsCache {
     private final int minCellY;
     private final byte[] emptyBlockCount;
     private final byte[] downwardBarrier;
+    private final byte[] liquidBlockCount;
     /**
      * MINECRAFT-436: bumped whenever a block change actually invalidates any cell in this chunk
      * (never on a no-op block change that doesn't affect classification), and on {@link #clear()}.
@@ -37,6 +40,7 @@ final class TerrainFactsCache {
         int maxCellY = AtmosphereGridLayout.cellCoordinate(maxBlockY - 1);
         emptyBlockCount = new byte[Math.multiplyExact(maxCellY - minCellY + 1, SIDE * SIDE)];
         downwardBarrier = new byte[emptyBlockCount.length];
+        liquidBlockCount = new byte[emptyBlockCount.length];
         clear();
     }
 
@@ -58,7 +62,7 @@ final class TerrainFactsCache {
         int known = emptyBlockCount(x, y, z);
         if (known >= 0) return known;
         Scan result = scan.get();
-        put(x, y, z, result.emptyBlocks(), result.downwardBarrier());
+        put(x, y, z, result.emptyBlocks(), result.downwardBarrier(), result.liquidBlocks());
         return result.emptyBlocks();
     }
 
@@ -68,26 +72,48 @@ final class TerrainFactsCache {
         return index < 0 || emptyBlockCount[index] < 0 ? -1 : downwardBarrier[index];
     }
 
+    /** Blocks holding any fluid; -1 means unknown. Never causes a scan. */
+    int liquidBlockCount(int x, int y, int z) {
+        int index = index(x, y, z);
+        return index < 0 || emptyBlockCount[index] < 0 ? -1 : liquidBlockCount[index];
+    }
+
     void put(int x, int y, int z, int emptyBlocks, boolean containsDownwardBarrier) {
+        put(x, y, z, emptyBlocks, containsDownwardBarrier, 0);
+    }
+
+    void put(int x, int y, int z, int emptyBlocks, boolean containsDownwardBarrier, int liquidBlocks) {
         if (emptyBlocks < 0 || emptyBlocks > VOLUME) {
             throw new IllegalArgumentException("Invalid empty-block count");
+        }
+        if (liquidBlocks < 0 || liquidBlocks > VOLUME) {
+            throw new IllegalArgumentException("Invalid liquid-block count");
         }
         int index = index(x, y, z);
         if (index >= 0) {
             emptyBlockCount[index] = (byte) emptyBlocks;
             downwardBarrier[index] = (byte) (containsDownwardBarrier ? 1 : 0);
+            liquidBlockCount[index] = (byte) liquidBlocks;
         }
     }
 
     void blockChanged(int blockX, int blockY, int blockZ, boolean previousEmptySpace, boolean nextEmptySpace,
-                      boolean previousDownwardBarrier, boolean nextDownwardBarrier) {
-        if (previousEmptySpace == nextEmptySpace && previousDownwardBarrier == nextDownwardBarrier) return;
+                      boolean previousDownwardBarrier, boolean nextDownwardBarrier,
+                      boolean previousLiquid, boolean nextLiquid) {
+        if (previousEmptySpace == nextEmptySpace && previousDownwardBarrier == nextDownwardBarrier
+            && previousLiquid == nextLiquid) return;
         int index = index(AtmosphereGridLayout.cellCoordinate(blockX), AtmosphereGridLayout.cellCoordinate(blockY),
             AtmosphereGridLayout.cellCoordinate(blockZ));
         if (index >= 0) {
             emptyBlockCount[index] = -1;
             generation++;
         }
+    }
+
+    void blockChanged(int blockX, int blockY, int blockZ, boolean previousEmptySpace, boolean nextEmptySpace,
+                      boolean previousDownwardBarrier, boolean nextDownwardBarrier) {
+        blockChanged(blockX, blockY, blockZ, previousEmptySpace, nextEmptySpace,
+            previousDownwardBarrier, nextDownwardBarrier, false, false);
     }
 
     void blockChanged(int blockX, int blockY, int blockZ, boolean previousEmptySpace, boolean nextEmptySpace) {

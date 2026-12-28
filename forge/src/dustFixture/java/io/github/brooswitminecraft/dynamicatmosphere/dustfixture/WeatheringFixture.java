@@ -3,6 +3,8 @@ package io.github.brooswitminecraft.dynamicatmosphere.dustfixture;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import io.github.brooswitminecraft.dynamicatmosphere.AtmosphereGrid;
+import io.github.brooswitminecraft.dynamicatmosphere.AtmosphereMaterial;
 import io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereMod;
 import io.github.brooswitminecraft.layeredslopes.Anchor;
 import io.github.brooswitminecraft.layeredslopes.LayeredBlock;
@@ -19,8 +21,10 @@ import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -305,6 +309,7 @@ final class WeatheringFixture {
     static void place(ServerLevel level, List<Cell> cells) {
         for (var pos : BlockPos.betweenClosed(ORIGIN.offset(-4, -4, -4), ORIGIN.offset(SIDE * STEP, LEVELS * STEP, SIDE * STEP)))
             level.setBlock(pos, BEDROCK, QUIET);
+        clearGas(level);
         for (var cell : cells) {
             // Cobweb around the room, so nothing outside the room can carry a layer.
             for (var pos : BlockPos.betweenClosed(cell.origin().offset(-1, -1, -1), cell.origin().offset(4, 4, 4))) level.setBlock(pos, WEB, QUIET);
@@ -320,6 +325,24 @@ final class WeatheringFixture {
                 || cell.vapor() > 0 && !(boolean) call("emitPack", level, cell.pos(), VAPOR, cell.vapor()))
                 throw new IllegalStateException("No material accepted at " + cell.pos());
         }
+    }
+
+    /**
+     * Slimes that spawned here left gas. Walled in with no room at all, its pressure breaks cobwebs, and one between
+     * two rooms lets their gas mix.
+     */
+    @SuppressWarnings("unchecked")
+    private static void clearGas(ServerLevel level) {
+        var materials = new ArrayList<>(List.of(VAPOR, "dynamicatmosphere:smoke"));
+        for (var material : AtmosphereMaterial.values()) materials.add(material.id());
+        for (var material : materials) ((AtmosphereGrid<ResourceKey<Level>>) call("packGrid", material)).retain(cell ->
+            !cell.key().dimension().equals(level.dimension()) || outside(cell.key().x(), ORIGIN.getX(), SIDE)
+                || outside(cell.key().y(), ORIGIN.getY(), LEVELS) || outside(cell.key().z(), ORIGIN.getZ(), SIDE));
+    }
+
+    /** Whether a gas cell lies outside the bedrock on one axis; it is 4 blocks wide, like the bedrock's border. */
+    private static boolean outside(int cell, int origin, int rooms) {
+        return cell * 4 < origin - 4 || cell * 4 > origin + rooms * STEP;
     }
 
     static Report check(ServerLevel level, List<Cell> cells) {
