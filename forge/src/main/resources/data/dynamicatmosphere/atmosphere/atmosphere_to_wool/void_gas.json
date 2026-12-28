@@ -1,0 +1,8 @@
+{
+  "material": "dynamicatmosphere:void_gas",
+  "toward": "black",
+  "min_fullness": 0.4,
+  "check_interval_ticks": 2400,
+  "chance_per_check": 0.15,
+  "cost_on_success": 4
+}

@@ -17,6 +17,7 @@ Put one JSON file per material or interaction in `data/<namespace>/atmosphere/<d
 | `block_to_atmosphere` | material, block | Emit on surface sampling, volume sampling, placement or removal |
 | `atmosphere_to_block` | material, block | Change a matching block in the cell, defaulting to air |
 | `essence_to_flower` | material, action, species, cost_on_success | Spread wildflowers or grow them from grass ([flower essences](docs/flower-essences.md#how-meadow-flowers-spread)) |
+| `atmosphere_to_wool` | material, toward | Recolor wool and sheep one color link at a time, or back to their original color ([wool and sheep](docs/wool-and-sheep.md)) |
 | `atmosphere_to_spawn_entity` | material, entity | Spawn the named entity inside the cell |
 | `atmosphere_to_effect_entity` | material, effect | Apply a potion effect to living entities whose eyes are in the cell |
 | `atmosphere_to_item` | material, item, cost_per_item | Drop a short-lived item on a floor of the cell (needs Dynamic Despawn); see [Atmosphere to item](docs/atmosphere-items.md) |

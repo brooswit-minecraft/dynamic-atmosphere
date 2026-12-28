@@ -1,0 +1,8 @@
+{
+  "material": "dynamicatmosphere:glowstone_gas",
+  "toward": "yellow",
+  "min_fullness": 0.05,
+  "check_interval_ticks": 800,
+  "chance_per_check": 0.1,
+  "cost_on_success": 4
+}

@@ -1,0 +1,7 @@
+{
+  "material": "dynamicatmosphere:white_essence",
+  "toward": "white",
+  "check_interval_ticks": 800,
+  "chance_per_check": 0.1,
+  "cost_on_success": 2
+}

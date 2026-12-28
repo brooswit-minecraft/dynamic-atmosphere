@@ -1,0 +1,7 @@
+{
+  "material": "dynamicatmosphere:magenta_essence",
+  "toward": "magenta",
+  "check_interval_ticks": 800,
+  "chance_per_check": 0.1,
+  "cost_on_success": 2
+}

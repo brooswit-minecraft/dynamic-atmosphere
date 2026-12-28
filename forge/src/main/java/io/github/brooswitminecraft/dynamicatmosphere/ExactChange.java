@@ -25,9 +25,14 @@ final class ExactChange {
      * whose surroundings aren't loaded far enough for a block change yet.
      */
     static boolean apply(ServerLevel level, BlockPos pos, BlockState state, BlockState above) {
+        return apply(level, level::setBlock, pos, state, above);
+    }
+
+    /** The same for a caller that has to know which changes are its own; {@code writer} must write to {@code level}. */
+    static boolean apply(ServerLevel level, Writer writer, BlockPos pos, BlockState state, BlockState above) {
         // A change also tells the blocks beside it, and that would generate an unfinished chunk on the spot.
         return LoadedWriteNeighborhood.readable(level, pos, 1) && LoadedWriteNeighborhood.ready(level, pos)
-            && apply(level::getBlockState, level::setBlock, pos, state, above);
+            && apply(level::getBlockState, writer, pos, state, above);
     }
 
     static boolean apply(Function<BlockPos, BlockState> world, Writer writer, BlockPos pos, BlockState state, BlockState above) {

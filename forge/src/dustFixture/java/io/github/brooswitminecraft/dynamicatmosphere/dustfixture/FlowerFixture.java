@@ -83,14 +83,14 @@ final class FlowerFixture {
     private FlowerFixture(ServerLevel level) { this.level = level; }
 
     private void run() throws IOException {
-        var spread = shipped("essence_to_flower/red_spread");
+        var spread = shipped(level, "essence_to_flower/red_spread");
         spread.addProperty("species", TALL);
         spread.addProperty("chance_per_check", 1);
         spread.addProperty("grow_chance", 1);
         spread.addProperty("tries", 32);
         var idle = spread.deepCopy();
         idle.addProperty("grow_chance", 0);
-        var fromGrass = shipped("essence_to_flower/red_grass");
+        var fromGrass = shipped(level, "essence_to_flower/red_grass");
         fromGrass.addProperty("species", TALL);
         fromGrass.addProperty("chance_per_check", 1);
         var source = new JsonObject();
@@ -188,16 +188,20 @@ final class FlowerFixture {
         if (amount() != amount) throw new IllegalStateException("the cell holds " + amount() + " instead of " + amount);
     }
 
-    private JsonObject shipped(String rule) throws IOException {
+    static JsonObject shipped(ServerLevel level, String rule) throws IOException {
         var id = ResourceLocation.fromNamespaceAndPath("dynamicatmosphere", "atmosphere/" + rule + ".json");
         try (var in = level.getServer().getResourceManager().openAsReader(id)) {
             return JsonParser.parseReader(in).getAsJsonObject();
         }
     }
 
+    static void consume(ServerLevel level, String gas, BlockPos pos, int amount) {
+        DynamicAtmosphereMod.consumeMaterial(level, (AtmosphereMaterial) hidden("AtmosphereMaterial", "fromId", null, gas), pos, amount);
+    }
+
     /** One visit of the running mod's own cell pass, which takes the cost first and returns it on failure. */
     private void cell(JsonObject json) {
-        var rule = hidden("AtmospherePack", "parseRule", null, ResourceLocation.fromNamespaceAndPath("test", "rule"), family(), json);
+        var rule = hidden("AtmospherePack", "parseRule", null, ResourceLocation.fromNamespaceAndPath("test", "rule"), family("ESSENCE_TO_FLOWER"), json);
         hidden("ForgeAtmospherePrototype", "applyCellRule", runtime(), level,
             hidden("ForgeAtmospherePrototype", "materialCellKey", runtime(), level, essence, CELL), rule);
     }
@@ -207,7 +211,7 @@ final class FlowerFixture {
         hidden("SourceChange", "emit", change, runtime(), level, PLANT, level.getBlockState(PLANT), essence.id(), PLANT, 8);
     }
 
-    private static Object runtime() {
+    static Object runtime() {
         try {
             var field = DynamicAtmosphereMod.class.getDeclaredField("prototype");
             field.setAccessible(true);
@@ -215,18 +219,18 @@ final class FlowerFixture {
         } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
     }
 
-    private static Object family() {
+    static Object family(String name) {
         try {
             for (var constant : Class.forName(PACKAGE + "AtmospherePack$Family").getEnumConstants())
-                if (constant.toString().equals("ESSENCE_TO_FLOWER")) return constant;
-            throw new IllegalStateException("no ESSENCE_TO_FLOWER family");
+                if (constant.toString().equals(name)) return constant;
+            throw new IllegalStateException("no family " + name);
         } catch (ClassNotFoundException e) { throw new IllegalStateException(e); }
     }
 
     private static final String PACKAGE = "io.github.brooswitminecraft.dynamicatmosphere.";
 
     /** The mod's own code has no public way in, and shipping one only for a test is not worth it. */
-    private static Object hidden(String type, String name, Object target, Object... arguments) {
+    static Object hidden(String type, String name, Object target, Object... arguments) {
         try {
             for (var method : Class.forName(PACKAGE + type).getDeclaredMethods())
                 if (method.getName().equals(name) && method.getParameterCount() == arguments.length) {
