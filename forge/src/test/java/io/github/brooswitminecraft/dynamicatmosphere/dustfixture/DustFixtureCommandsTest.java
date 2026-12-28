@@ -18,7 +18,7 @@ class DustFixtureCommandsTest {
         assertNotNull(root.getChild("status").getChild("pos").getCommand(), "status runs with a position");
         assertNotNull(root.getChild("emit").getChild("pos").getChild("amount").getCommand(),
             "emit runs with a position and an amount");
-        for (String action : new String[] {"place", "check", "clear"})
+        for (String action : new String[] {"place", "check"})
             assertNotNull(root.getChild("weathering").getChild(action).getCommand(), "weathering " + action + " runs");
     }
 

@@ -39,6 +39,9 @@ final class NetherLavaRain {
      */
     static final ResourceLocation LAYERED_NETHERRACK = ResourceLocation.fromNamespaceAndPath("dynamicterrain", "layered_netherrack");
 
+    /** Falling deposits of a shower keep this policy; the older cycle's falling sources have their own id. */
+    static final String DROP_RULE = "dynamicatmosphere:nether_fog_rain", SOURCE_RULE = "dynamicatmosphere:nether_fog_source";
+
     private NetherLavaRain() { }
 
     /**
@@ -135,6 +138,11 @@ final class NetherLavaRain {
             boolean taken = tokens >= 1;
             buckets.put(key, new Bucket(taken ? tokens - 1 : tokens, tick));
             return taken;
+        }
+
+        /** Returns a placement that was taken but could not be used. */
+        void giveBack(K key) {
+            buckets.computeIfPresent(key, (dimension, bucket) -> new Bucket(bucket.tokens() + 1, bucket.tick()));
         }
 
         void clear() {

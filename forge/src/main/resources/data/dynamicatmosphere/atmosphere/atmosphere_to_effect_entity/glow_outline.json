@@ -1,0 +1,16 @@
+{
+  "material": "dynamicatmosphere:glow_gas",
+  "effect": "minecraft:glowing",
+  "min_fullness": 0.3,
+  "duration_ticks": 100,
+  "check_interval_ticks": 80,
+  "exposure": "body",
+  "excluded_entities": [
+    "minecraft:armor_stand"
+  ],
+  "ambient": true,
+  "show_particles": false,
+  "show_icon": true,
+  "cost_on_success": 4,
+  "cost_per_entity": true
+}

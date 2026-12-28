@@ -66,7 +66,7 @@ class RecurringSourcePassTest {
 
     private static RecurringBlockSource rule(TagKey<Biome> biome, Map<String, Set<String>> state, Block... blocks) {
         return new RecurringBlockSource("dynamicatmosphere:smoke", Set.of(blocks), List.of(), state, "", true, 300, 1, 1,
-            null, biome, false, 1);
+            null, biome, false, 1, false);
     }
 
     private static RecurringSourcePass pass() {

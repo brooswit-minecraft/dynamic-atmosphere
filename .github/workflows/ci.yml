@@ -139,7 +139,7 @@ jobs:
           name: qa-fixture
           path: qa-fixture
 
-      - name: Boot with and without Layered Blocks, and deposit Dust for real
+      - name: Boot with and without Layered Blocks, deposit Dust and throw buckets for real
         run: |
           jar=$(ls artifact/dynamicatmosphere-*.jar | grep -v -- '-sources' | head -n1)
           fixture=$(ls fixture/dynamicatmosphere-dust-fixture-*.jar | head -n1)

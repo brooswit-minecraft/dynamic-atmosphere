@@ -21,7 +21,7 @@ class AtmospherePackTest {
         try (var manager = new net.minecraft.server.packs.resources.MultiPackResourceManager(
                 net.minecraft.server.packs.PackType.SERVER_DATA, List.of(pack))) {
             var snapshot = new AtmospherePack(null).prepare(manager,net.minecraft.util.profiling.InactiveProfiler.INSTANCE);
-            assertEquals(82, snapshot.materials().size());
+            assertEquals(84, snapshot.materials().size());
             assertEquals(16, snapshot.colors().colors().size());
             for (var color : snapshot.colors().colors()) {
                 var essence = snapshot.colors().essence(color);
@@ -31,7 +31,12 @@ class AtmospherePackTest {
             }
             assertOlderRulesKeepTheirTurns(snapshot);
             assertEquals(0, snapshot.materials().get("dynamicatmosphere:pollen").dissipation());
-            assertEquals(130, snapshot.worldgen().size());
+            assertEquals(129, snapshot.worldgen().size());
+            // What may settle as glowstone or slime comes from their own layers alone.
+            assertEquals(List.of("dynamicatmosphere:glowstone_gas", "dynamicatmosphere:slime_block_gas"), snapshot.materials().values().stream()
+                .filter(AtmospherePack.Material::paidOnly).map(AtmospherePack.Material::id).toList());
+            assertTrue(snapshot.worldgen().stream().noneMatch(r -> r.blocks().contains(
+                net.minecraft.resources.ResourceLocation.withDefaultNamespace("glowstone"))));
             var caveWater = net.minecraft.resources.ResourceLocation.withDefaultNamespace("water");
             var caveVapor = snapshot.worldgen().stream().filter(r -> r.material().equals("dynamicatmosphere:vapor")
                 && r.placement() == AtmospherePack.SeedPlacement.CAVE_INTERIOR).toList();
@@ -67,7 +72,8 @@ class AtmospherePackTest {
             assertEquals(AtmospherePack.SeedPlacement.ABOVE_AIR, sandDust.placement());
             assertEquals(0.12, sandDust.chance());
             assertEquals(25, sandDust.amount());
-            assertEquals(EnumSet.allOf(AtmospherePack.Family.class), snapshot.rules().stream()
+            // Item drops are there for datapacks: no shipped rule makes them, so none can compete with a layer.
+            assertEquals(EnumSet.complementOf(EnumSet.of(AtmospherePack.Family.ATMOSPHERE_TO_ITEM)), snapshot.rules().stream()
                 .map(AtmospherePack.Rule::family).collect(java.util.stream.Collectors.toSet()));
             var wear = snapshot.recurring().stream().filter(r -> r.kinetics() != null).findFirst().orElseThrow();
             assertEquals(300, wear.interval());
@@ -85,7 +91,9 @@ class AtmospherePackTest {
             var depositionRules = snapshot.rules().stream()
                 .filter(r -> r.family() == AtmospherePack.Family.ATMOSPHERE_TO_BLOCK)
                 .collect(java.util.stream.Collectors.toMap(r -> r.id().getPath(), AtmospherePack.Rule::deposition));
-            assertEquals(66, depositionRules.size());
+            // Settling needs Layered Blocks, which is absent here, so required:false skips those rules.
+            assertEquals(68, depositionRules.size());
+            for (var settles : List.of("dust_settles","glow_settles","slime_settles")) assertFalse(depositionRules.containsKey(settles));
             var snow = net.minecraft.world.level.block.Blocks.SNOW.defaultBlockState();
             var layers = net.minecraft.world.level.block.SnowLayerBlock.LAYERS;
             var accumulation = depositionRules.get("avalanche_accumulation");
@@ -129,7 +137,7 @@ class AtmospherePackTest {
             assertEquals(LivingSource.Medium.ANY, living.get("creeper_exhaust").medium());
             var effects = snapshot.rules().stream().filter(r -> r.family() == AtmospherePack.Family.ATMOSPHERE_TO_EFFECT_ENTITY)
                 .collect(java.util.stream.Collectors.toMap(r -> r.id().getPath(), AtmospherePack.Rule::exposure));
-            assertEquals(46, effects.size());
+            assertEquals(49, effects.size());
             var reef = effects.get("reef_breath");
             assertTrue(reef.accepts(net.minecraft.world.entity.EntityType.PLAYER));
             assertFalse(reef.accepts(net.minecraft.world.entity.EntityType.COD));
@@ -241,6 +249,124 @@ class AtmospherePackTest {
             assertNotNull(zombie);
             assertEquals(0,zombie.rate(id -> 0.5));
             assertEquals(1,zombie.rate(id -> 0.51));
+        }
+    }
+
+    @Test void everyShippedMaterialStatesItsCohesion() throws Exception {
+        var expected = new TreeMap<String, Integer>();
+        Map.ofEntries(
+            Map.entry(0, "cave_breath end_haze exhaust gateway_afterglow nether_fog nether_gas obsidian_powder "
+                + "thermal_steam vapor void_frost void_gas"),
+            Map.entry(1, "conifer_haze forest_haze meadow_haze smoke"),
+            Map.entry(2, "drip_spray frost_hollow glacial_breath reef_mist saltpan_haze sea_spray snow_haze"),
+            Map.entry(4, "bog_gas cave_mist"),
+            Map.entry(8, "basalt_fume brimstone chorus_musk cinder_haze mangrove_tannin peat_mist"),
+            Map.entry(12, "grave_wisp soul_mist"),
+            Map.entry(16, "avalanche_powder dandelion_down emberfall ice_crystals zombie_fog"),
+            Map.entry(24, "canyon_grit chalk_dust copper_dust gypsum_dust loess red_ochre"),
+            Map.entry(32, "amethyst_haze ash basement_dust cherry_pollen chorus_pollen coal_dust crimson_spores "
+                + "crystal_bloom drowned_silt dust kelp_bloom lush_spores orchard_bloom pine_pollen pollen "
+                + "reed_pollen sculk_motes spores twisting_spores vault_dust warped_spores"),
+            Map.entry(48, "glow_gas glowstone_gas"),
+            Map.entry(64, "slime slime_block_gas")
+        ).forEach((units, names) -> {
+            for (String name : names.split(" ")) expected.put(name, units);
+        });
+        var stated = new TreeMap<String, Integer>();
+        var folder = java.nio.file.Path.of(Objects.requireNonNull(getClass().getResource(
+            "/data/dynamicatmosphere/atmosphere/materials/vapor.json")).toURI()).getParent();
+        try (var files = java.nio.file.Files.list(folder)) {
+            for (var file : files.toList()) {
+                var json = JsonParser.parseString(java.nio.file.Files.readString(file)).getAsJsonObject();
+                String name = file.getFileName().toString().replace(".json", "");
+                assertTrue(json.has("cohesion_units"), name);
+                if (name.endsWith("_essence")) assertEquals(32, json.get("cohesion_units").getAsInt(), name);
+                else stated.put(name, json.get("cohesion_units").getAsInt());
+            }
+        }
+        assertEquals(expected, stated);
+    }
+
+    @Test void cohesionStaysWithinOneFullCellAndDefaultsToNone() {
+        var material = JsonParser.parseString("{}").getAsJsonObject();
+        assertEquals(0, AtmospherePack.cohesion(material));
+        for (int units : List.of(0, 32, 512)) {
+            material.addProperty("cohesion_units", units);
+            assertEquals(units, AtmospherePack.cohesion(material));
+        }
+        for (Number units : List.<Number>of(-1, 513, 1.5)) {
+            material.addProperty("cohesion_units", units);
+            assertThrows(RuntimeException.class, () -> AtmospherePack.cohesion(material));
+        }
+        assertEquals(0, new AtmospherePack.Snapshot(Map.of(), List.of(), Map.of()).cohesion("sickos:unknown"));
+    }
+
+    @Test void onlyALayerCanPayForAPaidOnlyMaterial(@org.junit.jupiter.api.io.TempDir java.nio.file.Path root) throws Exception {
+        if (net.neoforged.fml.loading.LoadingModList.get() == null)
+            net.neoforged.fml.loading.LoadingModList.of(List.of(),List.of(),List.of(),List.of(),Map.of());
+        net.minecraft.SharedConstants.tryDetectVersion();
+        net.minecraft.server.Bootstrap.bootStrap();
+        var folder = java.nio.file.Files.createDirectories(root.resolve("data/test/atmosphere"));
+        java.nio.file.Files.createDirectories(folder.resolve("materials"));
+        String lamp = "\"block\":\"minecraft:glowstone\"", ongoing = "{\"on\":\"ongoing\",\"placement\":\"at_block\",\"amount\":64," + lamp;
+        var sources = new LinkedHashMap<String, String>();
+        sources.put("block_to_atmosphere/ongoing", ongoing);
+        sources.put("block_to_atmosphere/removed", "{\"on\":\"removed\"," + lamp);
+        sources.put("worldgen_block_to_atmosphere/seed", "{" + lamp);
+        sources.put("living_entity_to_atmosphere/moving", "{\"entity\":\"minecraft:slime\"");
+        sources.put("entity_death_to_atmosphere/death", "{\"entity\":\"minecraft:slime\"");
+        sources.put("world_event_to_atmosphere/explosion", "{\"on\":\"explosion\"");
+        for (boolean paidOnly : new boolean[] {false, true}) {
+            java.nio.file.Files.writeString(folder.resolve("materials/gas.json"), "{\"color\":\"#FFFFFF\",\"paid_only\":" + paidOnly + "}");
+            assertDoesNotThrow(() -> load(root, folder, "block_to_atmosphere/paid", ongoing + ",\"takes_layer\":true"));
+            // What items are made of has to have been a block, too.
+            org.junit.jupiter.api.function.Executable item = () -> load(root, folder, "atmosphere_to_item/item",
+                "{\"item\":\"minecraft:slime_block\",\"cost_per_item\":320");
+            if (paidOnly) assertDoesNotThrow(item);
+            else assertTrue(assertThrows(IllegalArgumentException.class, item).getMessage().contains("paid_only"));
+            // Air is a registered item, but a drop of it would take gas for nothing.
+            if (paidOnly) assertTrue(assertThrows(IllegalArgumentException.class, () -> load(root, folder, "atmosphere_to_item/item",
+                "{\"item\":\"minecraft:air\",\"cost_per_item\":320")).getCause().getMessage().contains("Air"));
+            for (var source : sources.entrySet()) {
+                if (!paidOnly) assertDoesNotThrow(() -> load(root, folder, source.getKey(), source.getValue()), source.getKey());
+                else assertTrue(assertThrows(IllegalArgumentException.class, () -> load(root, folder, source.getKey(), source.getValue()),
+                    source.getKey()).getMessage().contains("paid_only"), source.getKey());
+            }
+        }
+    }
+
+    /** Loads a pack of one material and this one source of it. */
+    private static AtmospherePack.Snapshot load(java.nio.file.Path root, java.nio.file.Path folder, String name, String fields) throws Exception {
+        var file = folder.resolve(name + ".json");
+        java.nio.file.Files.createDirectories(file.getParent());
+        java.nio.file.Files.writeString(file, fields + ",\"material\":\"test:gas\"}");
+        var pack = new net.minecraft.server.packs.PathPackResources(new net.minecraft.server.packs.PackLocationInfo("test",
+            net.minecraft.network.chat.Component.literal("Test"), net.minecraft.server.packs.repository.PackSource.DEFAULT, Optional.empty()), root);
+        try (var manager = new net.minecraft.server.packs.resources.MultiPackResourceManager(
+                net.minecraft.server.packs.PackType.SERVER_DATA, List.of(pack))) {
+            return new AtmospherePack(null).prepare(manager, net.minecraft.util.profiling.InactiveProfiler.INSTANCE);
+        } finally {
+            java.nio.file.Files.delete(file);
+        }
+    }
+
+    /** Glowstone Gas and Slime Block Gas must stay able to become the layers they came from. */
+    @Test void aPaidOnlyMaterialNeverTurnsIntoAnEssenceNorIsMadeAsOne(@org.junit.jupiter.api.io.TempDir java.nio.file.Path root) throws Exception {
+        if (net.neoforged.fml.loading.LoadingModList.get() == null)
+            net.neoforged.fml.loading.LoadingModList.of(List.of(),List.of(),List.of(),List.of(),Map.of());
+        net.minecraft.SharedConstants.tryDetectVersion();
+        net.minecraft.server.Bootstrap.bootStrap();
+        var folder = java.nio.file.Files.createDirectories(root.resolve("data/test/atmosphere"));
+        java.nio.file.Files.createDirectories(folder.resolve("materials"));
+        var graph = java.nio.file.Files.createDirectories(root.resolve("data/dynamicatmosphere/atmosphere/color_graph"));
+        java.nio.file.Files.writeString(graph.resolve("dyes.json"), "{\"essences\":{\"red\":\"test:dye\"},\"links\":[]}");
+        for (var paid : List.of("neither", "gas", "dye")) {
+            for (var name : List.of("gas", "dye")) java.nio.file.Files.writeString(folder.resolve("materials/" + name + ".json"),
+                "{\"color\":\"#FFFFFF\",\"paid_only\":" + name.equals(paid) + "}");
+            org.junit.jupiter.api.function.Executable powder = () -> load(root, folder, "atmosphere_to_essence/powder",
+                "{\"essence\":\"test:dye\",\"cost_on_success\":8");
+            if (paid.equals("neither")) assertDoesNotThrow(powder);
+            else assertTrue(assertThrows(IllegalArgumentException.class, powder, paid).getMessage().contains("paid_only"), paid);
         }
     }
 

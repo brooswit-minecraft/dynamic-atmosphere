@@ -10,5 +10,6 @@
   "block.dynamicatmosphere.chocolate_cosmos": "Chocolate Cosmos",
   "block.dynamicatmosphere.potted_chocolate_cosmos": "Potted Chocolate Cosmos",
   "block.dynamicatmosphere.wild_violet": "Wild Violet",
-  "block.dynamicatmosphere.potted_wild_violet": "Potted Wild Violet"
+  "block.dynamicatmosphere.potted_wild_violet": "Potted Wild Violet",
+  "entity.dynamicatmosphere.falling_condensation": "Falling Condensation"
 }

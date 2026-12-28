@@ -9,6 +9,7 @@ import net.minecraft.world.level.block.state.BlockState;
 final class RefusingBlock extends Block {
     /** Changes refused since the game started; server thread only. */
     static int refusals;
+    /** Set while a fixture clears its own test cells. */
     static boolean removable;
 
     RefusingBlock(Properties properties) { super(properties); }

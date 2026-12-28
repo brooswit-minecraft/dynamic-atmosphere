@@ -1,0 +1,10 @@
+{
+  "on": "ongoing",
+  "blocks": ["dynamicatmosphere_dust_fixture:refusing_layer"],
+  "material": "dynamicatmosphere:nether_gas",
+  "placement": "at_block",
+  "takes_layer": true,
+  "amount": 32,
+  "max_fullness": 0.5,
+  "check_interval_ticks": 40
+}

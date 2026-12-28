@@ -1,0 +1,5 @@
+{
+  "values": {
+    "dynamicatmosphere_dust_fixture:test_block": { "block": "dynamicatmosphere_dust_fixture:test_layer" }
+  }
+}

@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class RecurringBlockSourceCapTest {
     private static RecurringBlockSource capped(double maxFullness) {
         return new RecurringBlockSource("dynamicatmosphere:twisting_spores", Set.of(), List.of(), Map.of(), "",
-            false, 300, 1, 4, null, null, false, maxFullness);
+            false, 300, 1, 4, null, null, false, maxFullness, false);
     }
 
     @Test
@@ -37,6 +37,16 @@ class RecurringBlockSourceCapTest {
         assertEquals(0, rule.capped(4, 153, 512));
         assertEquals(0, rule.capped(4, 300, 512));
         assertEquals(0, rule.capped(4, 0, 0), "no capacity, no emission");
+    }
+
+    @Test
+    void aLayerIsPaidOutWholeOrNotAtAll() {
+        var rule = capped(0.5);
+        assertEquals(true, rule.fits(64, 192, 512), "ends exactly at the limit");
+        assertEquals(false, rule.fits(64, 193, 512), "would lose one unit");
+        assertEquals(false, rule.fits(64, 0, 0), "no capacity");
+        assertEquals(false, rule.fits(0, 0, 512), "nothing to pay");
+        assertEquals(false, rule.fits(Integer.MAX_VALUE, Integer.MAX_VALUE, 512), "no overflow");
     }
 
     @Test

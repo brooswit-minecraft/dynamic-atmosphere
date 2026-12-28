@@ -1,0 +1,18 @@
+{
+  "material": "dynamicatmosphere:dust",
+  "replace": "minecraft:dirt",
+  "block": "minecraft:mud",
+  "also_convert": [
+    {"replace": "minecraft:coarse_dirt", "block": "minecraft:mud"},
+    {"replace": "minecraft:grass_block", "block": "minecraft:mud"},
+    {"replace": "dynamicterrain:layered_dirt", "block": "dynamicterrain:layered_mud", "required": false},
+    {"replace": "dynamicterrain:layered_coarse_dirt", "block": "dynamicterrain:layered_mud", "required": false},
+    {"replace": "dynamicterrain:layered_grass", "block": "dynamicterrain:layered_mud", "required": false}
+  ],
+  "min_fullness": 0.5,
+  "chance_per_check": 0.05,
+  "cost_on_success": 41,
+  "check_interval_ticks": 1200,
+  "moisture": "wet",
+  "copy_properties": true
+}

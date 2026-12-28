@@ -1,10 +1,17 @@
 {
   "material": "dynamicatmosphere:dust",
   "replace": "minecraft:grass_block",
-  "block": "minecraft:coarse_dirt",
+  "block": "minecraft:dirt",
+  "also_convert": [
+    {"replace": "minecraft:dirt", "block": "minecraft:coarse_dirt"},
+    {"replace": "dynamicterrain:layered_grass", "block": "dynamicterrain:layered_dirt", "required": false},
+    {"replace": "dynamicterrain:layered_dirt", "block": "dynamicterrain:layered_coarse_dirt", "required": false}
+  ],
   "min_fullness": 0.72,
-  "chance_per_check": 0.015,
+  "chance_per_check": 0.05,
   "cost_on_success": 41,
-  "check_interval_ticks": 360,
-  "exposed_to": "air"
+  "check_interval_ticks": 1200,
+  "exposed_to": "air",
+  "moisture": "dry",
+  "copy_properties": true
 }

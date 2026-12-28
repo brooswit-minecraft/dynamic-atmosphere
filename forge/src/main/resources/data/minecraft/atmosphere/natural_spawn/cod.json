@@ -19,6 +19,12 @@
       "above_fullness": 0.25,
       "adjustment": -0.3,
       "scale_with_fullness": true
+    },
+    {
+      "material": "dynamicatmosphere:slime_block_gas",
+      "above_fullness": 0.25,
+      "adjustment": -0.3,
+      "scale_with_fullness": true
     }
   ]
 }

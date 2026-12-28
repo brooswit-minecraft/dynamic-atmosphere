@@ -1,0 +1,21 @@
+{
+  "material": "dynamicatmosphere:dust",
+  "replace": "minecraft:stone",
+  "block": "minecraft:smooth_stone",
+  "also_convert": [
+    {"replace": "minecraft:stone_slab", "block": "minecraft:smooth_stone_slab"},
+    {"replace": "minecraft:sandstone", "block": "minecraft:smooth_sandstone"},
+    {"replace": "minecraft:sandstone_slab", "block": "minecraft:smooth_sandstone_slab"},
+    {"replace": "minecraft:sandstone_stairs", "block": "minecraft:smooth_sandstone_stairs"},
+    {"replace": "minecraft:red_sandstone", "block": "minecraft:smooth_red_sandstone"},
+    {"replace": "minecraft:red_sandstone_slab", "block": "minecraft:smooth_red_sandstone_slab"},
+    {"replace": "minecraft:red_sandstone_stairs", "block": "minecraft:smooth_red_sandstone_stairs"},
+    {"replace": "dynamicterrain:layered_stone", "block": "dynamicterrain:layered_smooth_stone", "required": false}
+  ],
+  "min_fullness": 0.72,
+  "chance_per_check": 0.05,
+  "cost_on_success": 41,
+  "check_interval_ticks": 1200,
+  "exposed_to": "air",
+  "copy_properties": true
+}

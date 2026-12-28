@@ -109,6 +109,18 @@ class NetherLavaRainTest {
     }
 
     @Test
+    void aDepositThatCouldNotFormGivesItsTurnBack() {
+        var budget = new NetherLavaRain.Budget<String>();
+        budget.giveBack("nether");
+        assertFalse(budget.tryTake("nether", 0, 12), "nothing to give back yet");
+        assertTrue(budget.tryTake("nether", 100, 12));
+        assertFalse(budget.tryTake("nether", 100, 12));
+        budget.giveBack("nether");
+        assertTrue(budget.tryTake("nether", 100, 12));
+        assertFalse(budget.tryTake("nether", 100, 12));
+    }
+
+    @Test
     void idleBudgetCapsAtOneMinuteOfTokens() {
         var budget = new NetherLavaRain.Budget<String>();
         budget.tryTake("nether", 0, 12);

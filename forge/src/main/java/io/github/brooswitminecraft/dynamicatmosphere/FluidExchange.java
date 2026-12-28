@@ -89,8 +89,19 @@ record FluidExchange(int units, double minTemperature, double maxTemperature, do
         }
     }
 
-    boolean deposit(ServerLevel level, BlockPos origin, ResourceLocation id) {
-        Block liquid = BuiltInRegistries.BLOCK.get(id);
+    /** Whether a drop could not fall into {@code pos}: something solid or liquid is there. */
+    static boolean holds(ServerLevel level, BlockPos pos) {
+        var state = level.getBlockState(pos);
+        return !state.isAir() && (!state.getFluidState().isEmpty() || !state.getCollisionShape(level,pos).isEmpty());
+    }
+
+    /**
+     * Turns {@code paid} material into {@link #units} levels of liquid. Liquid already in the cell with
+     * room takes them at once, and so does air on top of something that holds it. From anywhere else
+     * they fall as one {@link FallingCondensation}. False, with nothing changed, when none of that works.
+     */
+    boolean deposit(ServerLevel level, BlockPos origin, AtmospherePack.Rule rule, int paid) {
+        Block liquid = BuiltInRegistries.BLOCK.get(rule.target());
         if (liquid == Blocks.WATER && level.dimensionType().ultraWarm()) return false;
         int offset = level.random.nextInt(64);
         BlockPos air = null;
@@ -106,6 +117,10 @@ record FluidExchange(int units, double minTemperature, double maxTemperature, do
             else return write(level,pos,next);
         }
         if (air == null) return false;
+        if (DynamicAtmosphereServerConfig.snapshot().fallingLiquid().enabled() && !holds(level,air.below())) {
+            return liquid instanceof LiquidBlock falling && FallingCondensation.spawn(level,air,falling,
+                new LiquidLoad(units,paid),rule.material(),rule.id().toString());
+        }
         var next = change(level.getBlockState(air),liquid,units);
         return next != null && write(level,air,next);
     }
