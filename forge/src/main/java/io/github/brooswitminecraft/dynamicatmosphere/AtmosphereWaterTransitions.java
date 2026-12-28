@@ -22,12 +22,14 @@ public final class AtmosphereWaterTransitions {
     private AtmosphereWaterTransitions() {
     }
 
-    public static void observe(LevelChunk chunk, BlockPos pos, BlockState previous, BlockState next) {
+    public static void observe(LevelChunk chunk, BlockPos pos, BlockState previous, BlockState next, boolean consumedWrite) {
         if (AtmosphereFluidTransport.active()) {
             AtmosphereFluidTransport.observeGain(pos, previous, next);
             return;
         }
-        if (!(chunk.getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread()) return;
+        if (consumedWrite) return;
+        if (!(chunk.getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread()
+            || level.restoringBlockSnapshots) return;
         if (previous == null || !previous.getFluidState().is(FluidTags.WATER)
             || next.getFluidState().is(FluidTags.WATER)) return;
         // Read this loaded chunk only and snapshot climate before deferring the emission.

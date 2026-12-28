@@ -179,6 +179,18 @@ public class DynamicAtmosphereMod {
         return current != null && current.emitVapor(level, source, amount);
     }
 
+    static void recordConsumedWater(ServerLevel level, net.minecraft.world.level.chunk.LevelChunk chunk,
+                                    BlockPos pos, int units) {
+        WaterRecycleDebt existing = ForgeAtmosphereStorage.waterDebt(chunk);
+        if (existing == null) throw new IllegalStateException("recycled-water ledger became unreadable during a consumption");
+        WaterRecycleDebt debt = existing.add(
+            AtmosphereGridLayout.cellCoordinate(pos.getX()), AtmosphereGridLayout.cellCoordinate(pos.getY()),
+            AtmosphereGridLayout.cellCoordinate(pos.getZ()), units);
+        ForgeAtmosphereStorage.waterDebt(chunk,debt);
+        ForgeAtmospherePrototype current = prototype;
+        if (current != null) current.queueRecycledWater(level,chunk);
+    }
+
     /** Hands material of an unfinished exchange back to the loaded cell at {@code pos}; how much of it the cell took. */
     static int returnMaterial(ServerLevel level, BlockPos pos, String material, int amount) {
         ForgeAtmospherePrototype current = prototype;

@@ -121,6 +121,10 @@ final class ForgeAtmospherePrototype {
     private final Map<ResourceKey<Level>, VaporColumnIndex> vaporColumns = new HashMap<>();
     private final AtmosphereGrid<ResourceKey<Level>> grid = AtmosphereGrid.staggered(AtmosphereGridLayout::nextSimulationTick, "dynamicatmosphere:vapor");
     private final Map<ChunkKey, ChunkState> chunks = new HashMap<>();
+    // Only loaded chunks with outstanding consumed water; no chunk loading or all-world scan.
+    private final java.util.LinkedHashSet<ChunkKey> recycledWater = new java.util.LinkedHashSet<>();
+    private static final int RECYCLE_CHUNKS_PER_TICK = 8;
+    private static final int RECYCLE_PROBE_WORK_PER_TICK = 4096;
     private final Map<ChunkKey, LevelChunk> pendingLoads = new LinkedHashMap<>();
     private final AtmosphereProducerSchedule<ChunkKey> producerSchedule = new AtmosphereProducerSchedule<>();
     private final AtmosphereFanSchedule<ChunkKey> fanSchedule = new AtmosphereFanSchedule<>();
@@ -757,6 +761,7 @@ final class ForgeAtmospherePrototype {
         importsRemaining = tuning().runtime().maxChunkImportsPerTick();
         importPendingChunks(server);
         drainWaterTransitions(server);
+        drainRecycledWater(server);
         for (ServerLevel level : server.getAllLevels()) {
             ForgeSmokeGameplay.drain(level, (pos, amount) -> emitSmoke(level, pos, amount),
                 (pos, amount) -> emitVapor(level, pos, amount));
@@ -861,6 +866,7 @@ final class ForgeAtmospherePrototype {
                 if (state != null && state.chunk == chunk) {
                     flushChunkBeforeEviction(key);
                     chunks.remove(key);
+                    recycledWater.remove(key);
                     packRules.chunk(key,false);
                     state.cells.keySet().forEach(grid::remove);
                     state.smokeCells.keySet().forEach(smokeGrid::remove);
@@ -954,6 +960,7 @@ final class ForgeAtmospherePrototype {
             materialGrid.clearDirtyKeys();
         });
         chunks.clear();
+        recycledWater.clear();
         packRules.configure(new AtmospherePack.Snapshot(Map.of(),List.of(),Map.of()),0);
         naturalSpawns.clear();
         pendingLoads.clear();
@@ -1746,6 +1753,61 @@ final class ForgeAtmospherePrototype {
      * later call instead of scanning them all synchronously. Returns {@code true} once this
      * chunk's scan is exhausted for this visit.
      */
+    void queueRecycledWater(ServerLevel level, LevelChunk chunk) {
+        recycledWater.add(chunkKey(level,chunk));
+    }
+
+    private void drainRecycledWater(MinecraftServer server) {
+        int visits=Math.min(RECYCLE_CHUNKS_PER_TICK,recycledWater.size());
+        var budget=new WaterRecycleDebt.ProbeBudget(RECYCLE_PROBE_WORK_PER_TICK);
+        for (int i=0;i<visits && budget.remaining()>0;i++) {
+            ChunkKey key=recycledWater.removeFirst();
+            ServerLevel level=server.getLevel(key.dimension());
+            if (level==null) continue;
+            LevelChunk chunk=level.getChunkSource().getChunkNow(key.x(),key.z());
+            if (chunk==null) continue; // attachment will be scheduled again upon import
+            WaterRecycleDebt debt=ForgeAtmosphereStorage.waterDebt(chunk);
+            if (debt==null || debt.entries().isEmpty()) continue;
+            ChunkState state=chunks.get(key);
+            if (state==null || state.chunk!=chunk || !state.readable) {
+                recycledWater.add(key); continue;
+            }
+            int index=Math.floorMod(state.waterRecycleCursor++,debt.entries().size());
+            var source=debt.entries().get(index);
+            int bottom=AtmosphereGridLayout.cellCoordinate(level.getMinBuildHeight());
+            int top=AtmosphereGridLayout.cellCoordinate(level.getMaxBuildHeight()-1);
+            // Defense in depth: the attachment decoder rejects these before scheduling.
+            // Never clamp malformed source coordinates into a valid credit.
+            if (AtmosphereGridLayout.chunkCoordinate(source.x())!=key.x()
+                || AtmosphereGridLayout.chunkCoordinate(source.z())!=key.z()
+                || source.y()<bottom || source.y()>top) continue;
+            var facts=ForgeTerrainFacts.get(chunk);
+            var sample=WaterRecycleDebt.sampleY(bottom,source.y(),y -> {
+                boolean cold=facts.emptyBlockCount(source.x(),y,source.z())<0;
+                if (!budget.charge(cold)) return WaterRecycleDebt.Probe.DEFER;
+                var destination=new AtmosphereGrid.CellKey<>(key.dimension(),source.x(),y,source.z());
+                int capacity=capacityAt(level,destination);
+                var current=grid.get(destination);
+                return capacity>0 && (current==null || current.amount()<capacity)
+                    ? WaterRecycleDebt.Probe.ELIGIBLE : WaterRecycleDebt.Probe.INELIGIBLE;
+            },level.random::nextInt);
+            if (sample.complete() && sample.chosen().isPresent() && budget.charge(false)) {
+                var destination=new AtmosphereGrid.CellKey<>(key.dimension(),source.x(),sample.chosen().getAsInt(),source.z());
+                int capacity=capacityAt(level,destination);
+                var current=grid.get(destination);
+                if (capacity>0 && (current==null || current.amount()<capacity)
+                    && grid.emit(destination,1,serverTicks,capacity)) {
+                    // Source and destination share the exact chunk, so its normal save barrier saves
+                    // the updated vapor and remaining debt together. No debit before successful credit.
+                    debt=debt.credited(index);
+                    ForgeAtmosphereStorage.waterDebt(chunk,debt);
+                    gridEmissions++;
+                }
+            }
+            if (!debt.entries().isEmpty()) recycledWater.add(key);
+        }
+    }
+
     private void drainWaterTransitions(MinecraftServer server) {
         for (var entry : AtmosphereWaterTransitions.drain().entrySet()) {
             var key = entry.getKey();
@@ -3215,6 +3277,10 @@ final class ForgeAtmospherePrototype {
         }
         ChunkState state = new ChunkState(chunk, nextIncarnation++);
         chunks.put(key, state);
+        var debt=ForgeAtmosphereStorage.waterDebt(chunk);
+        if (debt==null) LOGGER.warn("Preserving unreadable recycled water debt for chunk {} in {}",
+            chunk.getPos(),key.dimension().location());
+        else if (!debt.entries().isEmpty()) recycledWater.add(key);
         packRules.chunk(key,true);
         pendingLoads.remove(key, chunk);
         try {
@@ -3515,6 +3581,7 @@ final class ForgeAtmospherePrototype {
     }
 
     private static final class ChunkState {
+        int waterRecycleCursor;
         private final LevelChunk chunk;
         private final Map<AtmosphereGrid.CellKey<ResourceKey<Level>>, AtmosphereChunkData.Cell> cells = new LinkedHashMap<>();
         private final Map<AtmosphereGrid.CellKey<ResourceKey<Level>>, SmokeChunkData.Cell> smokeCells = new LinkedHashMap<>();
