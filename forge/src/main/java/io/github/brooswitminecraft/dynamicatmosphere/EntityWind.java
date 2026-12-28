@@ -85,6 +85,11 @@ public final class EntityWind {
         return new double[] {cx * scale, cy * scale, cz * scale};
     }
 
+    /** Whether eyes at {@code eyeY} are under a fluid that fills {@code fluidHeight} (0 to 1) of block {@code blockY}. */
+    public static boolean submerged(double eyeY, int blockY, double fluidHeight) {
+        return eyeY < blockY + fluidHeight;
+    }
+
     /** Staggered by entity id so entities in the same current do not all update on one tick. */
     public static boolean resyncDue(long gameTime, int entityId) {
         return Math.floorMod(gameTime + entityId, RESYNC_INTERVAL_TICKS) == 0;

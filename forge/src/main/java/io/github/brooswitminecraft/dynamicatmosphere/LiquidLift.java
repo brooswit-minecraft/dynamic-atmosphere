@@ -3,16 +3,16 @@ package io.github.brooswitminecraft.dynamicatmosphere;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Upward air over liquid, as pure arithmetic. A cell's liquid blocks add an upward part to the
- * current that steers gas spreading out of it. It is worked out each time the current is read and
- * never written into the stored momentum, so several gases sharing a cell cannot add it up.
+ * Upward air over liquid, as pure arithmetic: a cell's liquid blocks add an upward part to its
+ * current. {@link EffectiveCurrent} is the only production caller.
  *
- * <p>The current only weighs how an outgoing amount is split between neighbors. Lift therefore
- * never moves gas by itself, and room, barriers and unloaded chunks limit it like any other spread.
+ * <p>For gas, a current only weighs how an outgoing amount is split between neighbors. Lift
+ * therefore never moves gas by itself, and room, barriers and unloaded chunks limit it like any
+ * other spread.
  */
 final class LiquidLift {
     /** Upward part for a cell full of liquid, against a strongest possible current of 1. */
-    static final double FULL_CELL = 0.5;
+    static final double FULL_CELL = 1;
     private static final int CELL_BLOCKS =
         AtmosphereGridLayout.CELL_SIZE * AtmosphereGridLayout.CELL_SIZE * AtmosphereGridLayout.CELL_SIZE;
 

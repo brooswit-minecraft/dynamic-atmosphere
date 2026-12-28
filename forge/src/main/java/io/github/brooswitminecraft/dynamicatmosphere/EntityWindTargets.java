@@ -1,5 +1,6 @@
 package io.github.brooswitminecraft.dynamicatmosphere;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
@@ -83,13 +84,26 @@ final class EntityWindTargets {
     }
 
     /**
+     * Whether the entity's eyes are under any fluid. Air does not push what is under water, while a
+     * boat, a floating item or someone wading still catches the wind. Read from the world because
+     * falling blocks and primed TNT do not keep the entity's own eye-in-fluid state up to date.
+     */
+    static boolean submerged(Entity entity) {
+        var eye = BlockPos.containing(entity.getX(), entity.getEyeY(), entity.getZ());
+        var chunk = entity.level().getChunkSource().getChunkNow(eye.getX() >> 4, eye.getZ() >> 4);
+        if (chunk == null) return false;
+        var fluid = chunk.getFluidState(eye);
+        return !fluid.isEmpty() && EntityWind.submerged(entity.getEyeY(), eye.getY(), fluid.getHeight(chunk, eye));
+    }
+
+    /**
      * Applies one tick of push from {@code current}. The server stays the authority for non-players.
      *
      * @return whether any velocity was added
      */
     static boolean apply(Entity entity, Vec3 current, long gameTime) {
         var kind = classify(entity);
-        if (kind == EntityWind.Kind.NONE) return false;
+        if (kind == EntityWind.Kind.NONE || submerged(entity)) return false;
         double width = entity.getBbWidth();
         var profile = EntityWind.profile(kind, width * width * entity.getBbHeight(), entity.onGround());
         var velocity = entity.getDeltaMovement();

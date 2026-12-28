@@ -336,10 +336,7 @@ final class ForgeAtmospherePrototype {
 
             public Vec3 current(AtmosphereGrid.CellKey<ResourceKey<Level>> key) {
                 var owner = state(key);
-                if (owner == null) return Vec3.ZERO;
-                // Lift steers gas only: entity wind and tracers read the stored momentum.
-                return LiquidLift.over(AtmosphereMomentum.current(owner.chunk, index(key)),
-                    ForgeTerrainFacts.get(owner.chunk).liquidBlockCount(key.x(), key.y(), key.z()));
+                return owner == null ? Vec3.ZERO : EffectiveCurrent.at(owner.chunk, key.x(), key.y(), key.z());
             }
 
             public void moved(AtmosphereGrid.CellKey<ResourceKey<Level>> from,
@@ -373,12 +370,12 @@ final class ForgeAtmospherePrototype {
         if (current.lengthSqr() >= 1.0e-8) EntityWindTargets.apply(entity, current, level.getGameTime());
     }
 
-    /** The simulated current in this entity's cell; zero in still air or an unloaded chunk. */
+    /** The combined current in this entity's cell; zero in still air or an unloaded chunk. */
     private static Vec3 currentAt(net.minecraft.world.entity.Entity entity, ServerLevel level) {
         var pos = entity.blockPosition();
         var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
         return chunk == null ? Vec3.ZERO
-            : AtmosphereMomentum.current(chunk, AtmosphereMomentum.index(pos.getX(), pos.getY(), pos.getZ()));
+            : EffectiveCurrent.at(chunk, pos.getX() >> 2, pos.getY() >> 2, pos.getZ() >> 2);
     }
 
     void vaporRainCandidates(ServerLevel level, int x, int z, int minY, int height, java.util.BitSet target) {
