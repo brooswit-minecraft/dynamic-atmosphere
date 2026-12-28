@@ -13,7 +13,7 @@ final class ThermalField<D> {
     static final int MAX_SOURCE_PENDING=2048, MAX_DIRECT_PENDING=1024,
         MAX_ORDINARY_PENDING=MAX_PENDING-MAX_SOURCE_PENDING-MAX_DIRECT_PENDING;
     static final int IDLE_TICKS = 200;
-    private static final int BLOCKED_TTL=20, MAX_BLOCKED=8192;
+    private static final int BLOCKED_TTL=20, MAX_BLOCKED=8192, MISSING_QUERY_SLOTS=8192;
     private static final boolean PROFILE=Boolean.getBoolean("dynamicatmosphere.thermalProfile");
     static final int[][] FACES = {{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}};
 
@@ -64,15 +64,19 @@ final class ThermalField<D> {
     private final Map<Chunk<D>,Set<CellKey<D>>> byChunk=new HashMap<>();
     // Short-lived no-transfer hints, not thermal state. Mutations and actual positive queries invalidate.
     private final LinkedHashMap<CellKey<D>,Long> blocked=new LinkedHashMap<>();
+    // Same-tick negative query memo: direct-mapped, fixed size; collisions only cause redundant work.
+    // Source/material/explicit-consumer scheduling bypasses this ordinary-query hint.
+    private final CellKey<?>[] missingQueries=new CellKey<?>[MISSING_QUERY_SLOTS];
+    private final long[] missingQueryTicks=new long[MISSING_QUERY_SLOTS];
     private long queryCalls,queryNanos,queryHits,materialCalls,materialNanos,advanceCalls,advanceNanos,
         acquireNanos,factCalls,factNanos,probeCalls,probeNanos,reservoirNanos,pairNanos,bookkeepingNanos,
-        pairTransfers,negativeHits;
+        pairTransfers,negativeHits,missingHits;
     record Profile(long queryCalls,long queryNanos,long queryHits,long materialCalls,long materialNanos,
         long advanceCalls,long advanceNanos,long acquireNanos,long factCalls,long factNanos,long probeCalls,
-        long probeNanos,long reservoirNanos,long pairNanos,long bookkeepingNanos,long pairTransfers,long negativeHits){}
+        long probeNanos,long reservoirNanos,long pairNanos,long bookkeepingNanos,long pairTransfers,long negativeHits,long missingHits){}
     Profile profile(){return new Profile(queryCalls,queryNanos,queryHits,materialCalls,materialNanos,advanceCalls,
         advanceNanos,acquireNanos,factCalls,factNanos,probeCalls,probeNanos,reservoirNanos,pairNanos,
-        bookkeepingNanos,pairTransfers,negativeHits);}
+        bookkeepingNanos,pairTransfers,negativeHits,missingHits);}
     private static long startProfile(){return PROFILE?System.nanoTime():0;}
     private static long endProfile(long start){return PROFILE?System.nanoTime()-start:0;}
     private long budgetTick=Long.MIN_VALUE;
@@ -127,7 +131,7 @@ final class ThermalField<D> {
     }
     void clear() {
         cells.clear();due.clear();sourceDue.clear();gradientDue.clear();ordinaryDue.clear();nonSourceDue.clear();ambient.clear();pending.clear();urgent.clear();sourcePending.clear();directPending.clear();
-        byChunk.clear();blocked.clear();budgetTick=Long.MIN_VALUE;factScans=volumeProbes=0;structuralExchange=0;
+        byChunk.clear();blocked.clear();Arrays.fill(missingQueries,null);budgetTick=Long.MIN_VALUE;factScans=volumeProbes=0;structuralExchange=0;
     }
     private boolean recentlyBlocked(CellKey<D> key) {
         Long until=blocked.get(key);
@@ -140,9 +144,13 @@ final class ThermalField<D> {
         blocked.remove(key);blocked.put(key,budgetTick+BLOCKED_TTL);
         while(blocked.size()>MAX_BLOCKED)blocked.remove(blocked.keySet().iterator().next());
     }
+    private void forgetMissingQuery(CellKey<D> key) {
+        int slot=key.hashCode()&(MISSING_QUERY_SLOTS-1);
+        if(key.equals(missingQueries[slot]))missingQueries[slot]=null;
+    }
     /** Structural edits invalidate only known field/frontier state, never acquire facts on the hook. */
     void geometryChanged(CellKey<D> key) {
-        blocked.remove(key);
+        forgetMissingQuery(key);blocked.remove(key);
         Entry e=cells.get(key);
         if(e!=null){
             e.geometryKnown=false;e.refresh=0;park(key);ambient.remove(key);
@@ -238,18 +246,31 @@ final class ThermalField<D> {
         try {
             Entry e=cells.get(key);
             if(volume<0){if(e!=null)parkUnknown(key);return null;}
-            if(volume==0){if(e!=null)clearSolid(key);return null;}
+            if(volume==0){forgetMissingQuery(key);if(e!=null)clearSolid(key);return null;}
             // A verified positive structural volume supersedes any stale negative hint.
-            if(e==null||!e.geometryKnown)blocked.remove(key);
-            if(e==null){request(key,env.materialPresent(key));return null;}
+            if(e==null){
+                int slot=key.hashCode()&(MISSING_QUERY_SLOTS-1);
+                if(missingQueryTicks[slot]==tick&&key.equals(missingQueries[slot])){
+                    if(PROFILE)missingHits++;
+                    return null;
+                }
+                missingQueries[slot]=key;missingQueryTicks[slot]=tick;
+                blocked.remove(key);request(key,env.materialPresent(key));return null;
+            }
+            if(!e.geometryKnown)blocked.remove(key);
             if(e.geometryKnown&&e.volume==volume&&e.lastQueryTick==tick){
                 if(PROFILE)queryHits++;
                 return e;
             }
             e.lastQueryTick=tick;
+            boolean sameGeometry=e.geometryKnown&&e.volume==volume;
+            boolean oldMaterial=e.material;
             e.material=env.materialPresent(key);
             updateVolume(key,e,volume,tick,env);
             if(e.material)e.lastTouch=tick;
+            // Already scheduled, unchanged entries have correct queue membership from the preceding
+            // scheduler or material event; only actual geometry/material transitions need bookkeeping.
+            if(sameGeometry&&oldMaterial==e.material&&due.contains(key))return e;
             touchAmbient(key,e,e.material);
             if(cells.containsKey(key))activate(key,e,tick);
             return e;

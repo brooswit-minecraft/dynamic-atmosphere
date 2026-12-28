@@ -11,7 +11,7 @@ class ThermalFieldTest {
     static class World implements ThermalField.Environment<String> {
         final Map<CellKey<String>,Integer> volumes = new HashMap<>();
         final Map<CellKey<String>,ThermalField.Facts> facts = new HashMap<>();
-        int changes, scans, probes;
+        int changes, scans, probes, materialChecks;
         final Map<CellKey<String>,Integer> perKeyProbes=new HashMap<>();
         long time=6000;
         double moon;
@@ -19,6 +19,7 @@ class ThermalFieldTest {
         public ThermalField.Facts facts(CellKey<String> k,int v) { scans++; return facts.get(k); }
         public double outdoor(CellKey<String> k,double baseline) { return ThermalField.outdoorTarget(baseline,time,moon); }
         public void capacityChanged(CellKey<String> k) { changes++; }
+        public boolean materialPresent(CellKey<String> k) { materialChecks++; return false; }
         void put(CellKey<String> k,int volume,double temperature,double sky,int lava,int ice) {
             volumes.put(k,volume); facts.put(k,new ThermalField.Facts(temperature,sky,lava,ice));
         }
@@ -267,11 +268,16 @@ class ThermalFieldTest {
         world.put(A,64,.5,0,8,0);world.put(B,0,.5,0,0,0);
         for(int i=0;i<10000;i++)assertEquals(512,field.capacity(A,512,0,world));
         assertEquals(0,world.scans);assertEquals(0,world.probes);assertEquals(1,field.pendingSize());
+        assertEquals(1,world.materialChecks,"repeat cold query must skip even membership and queue bookkeeping");
+        field.geometryChanged(A);field.capacity(A,512,0,world);
+        assertEquals(2,world.materialChecks,"same-tick geometry edit invalidates negative query memo");
         field.advance(0,0,world);
         for(int t=1;t<=19;t++)field.advance(t,8,world);
         assertTrue(world.perKeyProbes.getOrDefault(B,0)<=2,"known solid frontier repeatedly probed");
         int before=field.capacity(A,512,20,world);
+        int materialChecks=world.materialChecks;
         for(int i=0;i<10000;i++)assertEquals(before,field.capacity(A,512,20,world));
+        assertEquals(materialChecks,world.materialChecks,"verified same-tick queries must skip membership");
         world.put(B,64,.5,0,0,0); field.geometryChanged(B);
         field.advance(20,8,world);field.advance(21,8,world);
         assertTrue(field.verified(B),"opened frontier invalidated negative hint");
