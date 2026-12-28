@@ -471,6 +471,7 @@ public final class AtmosphereGrid<D> {
         @SuppressWarnings("unchecked")
         final AtmosphereSections.Entry<D>[] faceEntries = (AtmosphereSections.Entry<D>[]) new AtmosphereSections.Entry<?>[6];
         final int[] deficits = new int[6];
+        final int[] limits = new int[6];
         final double[] weights = new double[6];
         int changedCount, proposalCount;
 
@@ -654,33 +655,72 @@ public final class AtmosphereGrid<D> {
         int available = sourceAmount - weightedTarget(totalAmount, sourceCapacity, totalCapacity);
         if (available <= 0) return;
         var key = frame.keys.get(source);
+        // One combined direction per source, read once: wind, lift over liquid and whatever joins them later.
         var current = flow == null ? null : flow.current(key);
+        double strength = current == null ? 0 : Math.min(1, Math.sqrt(current.lengthSqr()));
         int totalDeficit = 0;
         double totalWeight = 0;
         for (int face = 0; face < 6; face++) {
             int dest = frame.neighbors[firstEdge + face];
             frame.deficits[face] = 0;
             if (dest < 0 || frame.capacity[dest] <= 0) continue;
-            int target = weightedTarget(totalAmount, boundedCapacity(frame.capacity[dest]), totalCapacity);
-            int deficit = Math.max(0, target - frame.amount[dest]);
-            frame.deficits[face] = deficit;
+            int capacity = boundedCapacity(frame.capacity[dest]);
+            int deficit = Math.max(0, weightedTarget(totalAmount, capacity, totalCapacity) - frame.amount[dest]);
+            if (deficit == 0) continue;
             totalDeficit += deficit;
-            frame.weights[face] = deficit * flowWeight(current, key, frame.keys.get(dest));
-            totalWeight += frame.weights[face];
+            double along = strength == 0 ? 0 : along(current, NEIGHBOR_OFFSETS[face]);
+            double weight = deficit * directionWeight(along, strength);
+            if (weight == 0) continue;
+            frame.deficits[face] = deficit;
+            frame.weights[face] = weight;
+            frame.limits[face] = strength == 0 ? deficit
+                : faceLimit(deficit, Math.max(0, capacity - frame.amount[dest]), along);
+            totalWeight += weight;
         }
-        int outgoing = Math.min(available, totalDeficit);
-        for (int face = 0; face < 6 && outgoing > 0; face++) {
+        double remaining = Math.min(available, totalDeficit);
+        // A face that cannot take its share is filled to its limit, and the rest is shared again
+        // between the others. Every extra round closes at least one face, so six rounds are enough.
+        for (boolean closed = true; closed && totalWeight > 0; ) {
+            closed = false;
+            double share = remaining / totalWeight;
+            for (int face = 0; face < 6; face++) {
+                if (frame.deficits[face] == 0 || share * frame.weights[face] <= frame.limits[face]) continue;
+                frame.propose(firstEdge + face, frame.limits[face]);
+                remaining -= frame.limits[face];
+                totalWeight -= frame.weights[face];
+                frame.deficits[face] = 0;
+                closed = true;
+            }
+        }
+        for (int face = 0; face < 6; face++) {
             if (frame.deficits[face] == 0) continue;
-            int edge = firstEdge + face;
-            int transfer = (int) (outgoing * frame.weights[face] / totalWeight);
-            frame.propose(edge, transfer);
+            frame.propose(firstEdge + face, (int) (remaining * frame.weights[face] / totalWeight));
         }
     }
 
-    private static <D> double flowWeight(net.minecraft.world.phys.Vec3 current, CellKey<D> from, CellKey<D> to) {
-        if (current == null) return 1;
-        double along = current.x * (to.x - from.x) + current.y * (to.y - from.y) + current.z * (to.z - from.z);
-        return 1 + 0.75 * along;
+    private static double along(net.minecraft.world.phys.Vec3 current, int[] offset) {
+        return current.x * offset[0] + current.y * offset[1] + current.z * offset[2];
+    }
+
+    /**
+     * How much a face counts when outgoing material is divided. {@code strength} is the length of
+     * the combined direction (0 to 1) and {@code along} is its part toward the face. Still air gives
+     * every face 1. A face square to the direction always keeps 1, while the one ahead grows to 16
+     * and the one behind drops to 0 at full strength, so sides matter less and less without ever
+     * being shut, and a slanted direction favors every face it leans toward.
+     */
+    static double directionWeight(double along, double strength) {
+        double ahead = Math.max(0, 1 + along);
+        return ahead * (1 - strength + strength * ahead * ahead * ahead);
+    }
+
+    /**
+     * Most that one face may be offered. Even spreading stops at the face's fair share; the
+     * combined direction may push a face ahead of it further, up to its free room at full strength.
+     */
+    static int faceLimit(int fairShare, int spare, double along) {
+        if (spare <= fairShare) return spare;
+        return fairShare + (int) (Math.max(0, Math.min(1, along)) * (spare - fairShare));
     }
 
     private SpreadResult<D> redistributeOverflowInternal(

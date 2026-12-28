@@ -167,10 +167,18 @@ public final class PlayerWind {
         public double windZ() { return windZ; }
         public double engaged() { return engaged; }
 
-        /** Advances one physics step and returns the velocity to add, {dvx, dvz}. */
-        public double[] step(double velocityX, double velocityZ, boolean pushes) {
+        /**
+         * Advances one physics step and returns the velocity to add, {dvx, dvz}. Under a fluid the push stops
+         * on that very step, without waiting for the server's next sample or fading out. The last sample is
+         * kept, because the server does not notice a dip between two samples, so the wind fades in again after it.
+         */
+        public double[] step(double velocityX, double velocityZ, boolean pushes, boolean submerged) {
             if (ticksSinceSample < Integer.MAX_VALUE) ticksSinceSample++;
             if (ticksSinceSample > STALE_TICKS) targetX = targetZ = 0;
+            if (submerged) {
+                windX = windZ = engaged = 0;
+                return new double[] {0, 0};
+            }
             windX += (targetX - windX) * SMOOTHING;
             windZ += (targetZ - windZ) * SMOOTHING;
             engaged = Math.max(0, Math.min(1, engaged + (pushes ? 1.0 : -1.0) / ENGAGE_TICKS));

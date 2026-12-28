@@ -9,6 +9,8 @@
     "ExplosionSmokeMixin",
     "ExplosionBlockSmokeMixin",
     "FlowingFluidTransportMixin",
+    "WaterPlantAdmissionMixin",
+    "FlowingFluidsPlantProtectionMixin",
     "CreateStressAccess",
     "BiomeRainMixin",
     "LocalRainMixin",

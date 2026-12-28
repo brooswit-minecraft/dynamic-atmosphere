@@ -66,6 +66,13 @@ Fullness is material amount divided by capacity: fewer vacant blocks need less
 material to fill. Transfer uses positive-capacity neighbors; zero-capacity cells
 block it. Any fluid, including flowing fluid or waterlogging, blocks downward
 transfer from its source cell, as does bedrock; sideways and upward transfer remain.
+Blocks holding fluid also add an upward part to their cell's air current, in step
+with how many there are, up to full strength for a full cell. Wind and lift combine
+into one direction, at most full strength. Still air shares outgoing gas evenly. The
+stronger the direction, the more goes ahead and the less to the sides, and at full
+strength nothing goes back. A neighbor that is already dense takes less, and what it
+can't take goes to the other open sides. The same direction pushes entities and
+players, except those with their eyes under a fluid.
 If terrain reduces capacity below the stored amount, excess is pushed farther
 outward toward the nearest available capacity through neighboring air-capacity
 cells. This search is bounded to the loaded active region. Confirmed blockage
