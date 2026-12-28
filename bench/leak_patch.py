@@ -20,3 +20,13 @@ text = text.replace(anchor, """        if (pos.getX() >= 60 && pos.getX() <= 144
         }
 """ + anchor)
 path.write_text(text)
+
+path = root / "ForgeAtmospherePrototype.java"
+text = path.read_text()
+anchor = "                pressureAttempts++;\n"
+assert text.count(anchor) == 1
+text = text.replace(anchor, anchor + """                System.out.println("OVER " + source.x() * 4 + ", " + source.y() * 4 + ", " + source.z() * 4 + " holds " + current.amount()
+                    + " of " + capacity + " grid " + (materialGrid == (Object) grid ? "vapor" : materialGrid == (Object) smokeGrid ? "smoke"
+                    : materialGrids.entrySet().stream().filter(e -> e.getValue() == (Object) materialGrid).map(e -> e.getKey().id()).findFirst().orElse("?")));
+""")
+path.write_text(text)

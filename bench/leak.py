@@ -26,6 +26,8 @@ def first(root):
     s = boot.Server(root)
     try: s.wait_ready("first"); s.shutdown()
     finally: s.stop()
+import collections
+over = collections.Counter()
 def one(root):
     s = boot.Server(root)
     try:
@@ -35,6 +37,7 @@ def one(root):
         if not c[-1]: time.sleep(6); c = boot.weathering_counts(s)
         leaks = [l.strip() for l in s.log if "LEAK" in l]
         left = [l.strip()[:420] for l in s.log if "Weathering problem" in l][-c[-1]:] if c[-1] else []
+        over.update(l.split('OVER ')[1].split(' holds ')[1].strip() for l in s.log if 'OVER ' in l)
         return c, leaks, left
     finally: s.stop()
 def many(root):
@@ -51,7 +54,8 @@ def many(root):
     return out
 with ThreadPoolExecutor(3) as pool: results = [r for rs in pool.map(many, roots) for r in rs]
 print("SUMMARY"); print("runs", len(results), "bad", sum(1 for c, _, _ in results if c[-1]), "errors", sum(1 for c, _, _ in results if c[0] == "error"), "with leak", sum(1 for _, l, _ in results if l))
+for k, v in over.most_common(25): print('  OVER', v, k)
 for c, leaks, left in results:
     print(c)
     if c[-1] or leaks:
-        for l in leaks[:6] + left[:6]: print("   ", l[:2500])
+        for l in leaks[:6] + left[:6]: print("   ", l[:200])
