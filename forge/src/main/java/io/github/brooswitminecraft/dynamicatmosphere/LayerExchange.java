@@ -47,6 +47,7 @@ final class LayerExchange {
 
     /** Adds one layer, or changes nothing and answers false. */
     static boolean add(ServerLevel level, BlockPos pos, BlockState state, LayeredBlock layer, int maxLayers) {
+        if (!LoadedWriteNeighborhood.ready(level,pos)) return false;
         return side(level, pos, state, layer, maxLayers)
             .filter(side -> LayeredCells.addLayer(level, pos, layer, side)).isPresent();
     }
@@ -66,7 +67,8 @@ final class LayerExchange {
 
     /** Takes one layer off {@code state}, or changes nothing and answers false. */
     static boolean take(ServerLevel level, BlockPos pos, BlockState state) {
-        return level.getBlockState(pos) == state && canTake(level, pos, state)
+        return LoadedWriteNeighborhood.ready(level,pos)
+            && level.getBlockState(pos) == state && canTake(level, pos, state)
             && LayeredCells.takeLayer(level, pos, LayeredMaterials.formOf(state).orElseThrow().block());
     }
 

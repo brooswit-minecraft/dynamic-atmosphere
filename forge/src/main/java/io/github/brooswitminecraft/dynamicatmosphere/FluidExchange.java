@@ -81,6 +81,7 @@ record FluidExchange(int units, double minTemperature, double maxTemperature, do
     }
 
     static boolean write(ServerLevel level, BlockPos pos, BlockState next) {
+        if (!LoadedWriteNeighborhood.ready(level,pos)) return false;
         AtmosphereFluidTransport.enter();
         try {
             return level.setBlockAndUpdate(pos,next);
@@ -103,6 +104,7 @@ record FluidExchange(int units, double minTemperature, double maxTemperature, do
     boolean deposit(ServerLevel level, BlockPos origin, AtmospherePack.Rule rule, int paid) {
         Block liquid = BuiltInRegistries.BLOCK.get(rule.target());
         if (liquid == Blocks.WATER && level.dimensionType().ultraWarm()) return false;
+        if (!LoadedWriteNeighborhood.sourceReady(level,origin)) return false;
         int offset = level.random.nextInt(64);
         BlockPos air = null;
         for (int i=0; i<64; i++) {
@@ -112,7 +114,7 @@ record FluidExchange(int units, double minTemperature, double maxTemperature, do
             var old = level.getBlockState(pos);
             if (air != null && old.isAir()) continue;
             var next = change(old,liquid,units);
-            if (next == null || !level.hasChunksAt(pos.offset(-1,-1,-1),pos.offset(1,1,1)) || (condensation == null && !matches(level,pos))) continue;
+            if (next == null || !LoadedWriteNeighborhood.ready(level,pos) || (condensation == null && !matches(level,pos))) continue;
             if (old.isAir()) air = pos;
             else return write(level,pos,next);
         }

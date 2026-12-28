@@ -126,11 +126,7 @@ public final class ForgeSmokeGameplay {
     }
 
     private static boolean neighborsLoaded(ServerLevel level, BlockPos pos) {
-        for (int z = -1; z <= 1; z++) for (int x = -1; x <= 1; x++) {
-            if (level.getChunkSource().getChunkNow(Math.floorDiv(pos.getX() + x, 16),
-                Math.floorDiv(pos.getZ() + z, 16)) == null) return false;
-        }
-        return level.isInWorldBounds(pos);
+        return LoadedWriteNeighborhood.ready(level,pos);
     }
 
     private static LevelChunk loaded(ServerLevel level, BlockPos pos) {

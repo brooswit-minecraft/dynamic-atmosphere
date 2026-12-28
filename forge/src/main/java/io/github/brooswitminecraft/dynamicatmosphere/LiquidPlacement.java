@@ -41,7 +41,7 @@ final class LiquidPlacement {
 
     /** Whether the block and all its neighbours are in loaded chunks. Asked before any look at them, which would load them. */
     static boolean loadedAround(ServerLevel level, BlockPos pos) {
-        return level.hasChunksAt(pos.getX() - 1, pos.getZ() - 1, pos.getX() + 1, pos.getZ() + 1);
+        return LoadedWriteNeighborhood.loadedAround(level, pos);
     }
 
     static boolean ready(ServerLevel level, BlockPos pos) {
