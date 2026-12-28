@@ -7,7 +7,7 @@ import net.neoforged.neoforge.attachment.AttachmentHolder;
 /** Update only the mod's persisted atmosphere snapshots after NeoForge's ordinary serialization. */
 final class AtmosphereSaveBarrier {
     enum Kind {
-        VAPOR("atmosphere"), SMOKE("smoke"), MATERIALS("materials");
+        VAPOR("atmosphere"), SMOKE("smoke"), MATERIALS("materials"), GENERATION("generation_vapor_v2");
         final String key;
         Kind(String path) { key = DynamicAtmosphereMod.MODID + ":" + path; }
     }

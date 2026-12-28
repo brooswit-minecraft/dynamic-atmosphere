@@ -95,7 +95,7 @@ The base heights above apply in the middle temperature band. The supplied materi
 | `settlement_embers` | lantern | `cinder_haze` | 15% | 12 |
 | `abandoned_woodwork` | oak planks, oak fence, spruce planks, spruce fence, birch planks, birch fence, jungle planks, jungle fence, acacia planks, acacia fence, dark oak planks, dark oak fence, mangrove planks, mangrove fence, cherry planks, cherry fence, bamboo planks, bamboo fence, crimson planks, crimson fence, warped planks, warped fence | `basement_dust` | 0.3% | 8 |
 
-The full preset directory also contains sand dust, ocean and marsh mist, frost mist, ember smoke, lava smoke and fog, netherrack gases and obsidian haze. Natural glowstone has no generated haze: its gas settles as glowstone again, so it only comes from [layers the glowstone gives up](block-sources.md#glowstone-and-slime).
+The full preset directory also contains sand dust, ember smoke, lava smoke and fog, netherrack gases and obsidian haze. Natural glowstone has no generated haze: its gas settles as glowstone again, so it only comes from [layers the glowstone gives up](block-sources.md#glowstone-and-slime).
 
 ## Additional materials and gameplay
 
@@ -114,7 +114,7 @@ The full preset directory also contains sand dust, ocean and marsh mist, frost m
 | `saltpan_haze` | sand, sandstone | `above_air` · biome=#minecraft:is_badlands |
 | `canyon_grit` | terracotta, red_sandstone, orange_terracotta, red_terracotta | `below_air` |
 | `cave_breath` | stone, deepslate, tuff, andesite | `cave_mouth` |
-| `vapor` (`cave_water_vapor`) | water | `cave_interior` · dimension=minecraft:overworld · max_fullness=0.35 |
+| `vapor` (generation v2 grant) | water blocks and bubble columns; glow lichen, berry-bearing cave vines | exact source units in the original cell, or 32 for luminous plants |
 | `drip_spray` | pointed_dripstone | `below_air` |
 | `crystal_bloom` | amethyst_cluster, large_amethyst_bud | `adjacent_air` |
 | `drowned_silt` | mossy_stone_bricks, chiseled_stone_bricks, gravel, suspicious_gravel, suspicious_sand | `adjacent_water` |
@@ -184,14 +184,15 @@ These rules match blocks during first-time chunk seeding. The names describe lik
 
 Block seeding now emits three times the previous amount per successful preset. The twelve additional `surface_air` rules match only the top block in each column and seed air above it. Grass and gravel carry light dust, grasslands add meadow haze, forest canopies carry forest haze or pollen, mud carries peat mist, and snow releases snow haze. Covered terrain still uses the existing block rules.
 
-A file under `data/<namespace>/atmosphere/worldgen_cloud_to_atmosphere/` defines one cloud field. Overworld vapor banks center on Y 145 and 214, with another maritime band near Y 105. Mountains, forests and badlands have ice, pollen and ochre accents. End islands can get end haze. These are real atmosphere cells subject to normal movement and material rules. Seeding runs once as a new chunk enters the generation queue.
+A file under `data/<namespace>/atmosphere/worldgen_cloud_to_atmosphere/` defines one cloud field. Overworld vapor begins as maritime stratus around Y 120 (up to 24 blocks deep), middle billows Y 166 (32), high billows Y 220 (28), and wind-swept cirrus Y 274 (12). Terrain and the build limit can cut the fields off; a field describes its initial shape, not a second kind of vapor with its own resting height. Mountains, forests and badlands have ice, pollen and ochre accents. End islands can get end haze. These are real atmosphere cells subject to normal movement and material rules. Seeding runs once as a new chunk enters the generation queue.
 
 | Cloud field | Meaning |
 | --- | --- |
 | `material`, `dimension` | Required namespaced IDs. |
 | `biome` | Optional surface biome tag starting with #. |
 | `base_y`, `height_variation` | Altitude and maximum variation in blocks. Terrain can cut through a bank. |
-| `scale_blocks` | Horizontal noise scale in blocks. Higher values give wider banks. |
+| `scale_blocks`, `scale_z_blocks` | Horizontal noise scales in blocks; Z defaults to X. Streak fields choose an axis from their salt. |
+| `shape` | `legacy` is the original two-scale smooth field; `stratus`, `billows`, and `streak` change the noise profile and taper density at both vertical edges. |
 | `threshold` | Noise cutoff from 0 to 1. Lower values fill more of the sky. |
 | `layers`, `amount` | Maximum vertical thickness in four-block cells and maximum units per cell. Edges thin out. |
 | `enabled` | Set false in an overriding pack to disable one field. |
@@ -204,13 +205,13 @@ The separate `block_to_atmosphere/moving_water.json` rule rolls a 0.5% chance pe
 
 Cave fog is ordinary vapor, so it uses the same cells, sync, rendering, drift and condensation as vapor everywhere else. Only damp caves get it; a dry cave stays clear.
 
-`worldgen_block_to_atmosphere/cave_water_vapor.json` seeds vapor from cave water with `placement: "cave_interior"`. A successful roll (25%, 48 units) follows an exposed water face up to eight additional blocks into connected air in the same chunk. The destination must be at least eight blocks below the column’s ocean floor height, and the roll is skipped once that cell is 35% full. This covers aquifers, cave pools, lush caves and dripstone caves with water.
+Generation v2 grants the actual stored 1–8 fluid units of every naturally generated water block, including aquifers and bubble columns, to vapor in its original cell without consuming the liquid. Glow lichen and only berry-bearing cave vines/plant grant 32 vapor units once. Waterlogged solid hosts are not water blocks. Luminous plants use their own cell, or a free neighbouring cell in the same chunk if sealed. The original, not a later placed or moved source, determines the grant. The chunk keeps its versioned generation cursor, original-state overrides and any pending credit in its save; unreadable or temporarily full/sealed cells wait rather than lose or duplicate mass. A completed marker stays, and old chunks are not retro-seeded. The old chance-based initial cave, ocean, frost and marsh vapor presets have been retired.
 
-Loaded Overworld chunks, including older chunks, keep damp caves topped up through `block_to_atmosphere/cave_water_vapor.json`. It samples one underground position per scheduled check (20 ticks, subject to the shared scheduler budget). When that position is water and its cell is below 25% vapor fullness, the cell receives 48 vapor units. The water itself is not drained. Vapor that later condenses returns to the cave as water.
+The ongoing water-cycle rules are deliberately unchanged by generation v2. Loaded Overworld chunks, including older chunks, currently keep damp caves topped up through `block_to_atmosphere/cave_water_vapor.json`. It samples one underground position per scheduled check (20 ticks, subject to the shared scheduler budget). When that position is water and its cell is below 25% vapor fullness, the cell receives 48 vapor units. The water itself is not drained. Vapor that later condenses returns to the cave as water.
 
 Vapor that reaches the top of an enclosed cave pools at the ceiling, because it can only rise into air. A vapor cell whose top is at least eight blocks below the surface of its column never starts local rain or lightning, so cave fog stays fog. The vapor's own condensation still forms water in the cave.
 
-Existing worlds keep whatever cave mist they already stored; newly generated and newly sampled caves follow these rules. Cave mist is still released by its event sources (breaking dripstone, cave spider deaths).
+Existing worlds keep whatever atmosphere they already stored; only new chunks get the v2 natural grant. A pending legacy cursor finishes its other-material scan without reinterpreting later blocks as naturally generated. Cave mist is still released by its event sources (breaking dripstone, cave spider deaths).
 
 ## Feeding cloud banks from surface blocks
 

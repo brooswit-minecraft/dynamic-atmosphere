@@ -167,6 +167,11 @@ final class AtmospherePack extends SimplePreparableReloadListener<AtmospherePack
             throw new IllegalArgumentException("Worldgen rule references missing material " + rule.material());
         for (var rule : rules) if (rule.cloudLayer() != null && !cloudIds.contains(rule.cloudLayer()))
             throw new IllegalArgumentException(rule.id() + " references missing cloud layer " + rule.cloudLayer());
+        if (clouds.stream().mapToLong(WorldgenCloud::seedCost).sum() > 2048)
+            throw new IllegalArgumentException("Worldgen cloud definitions exceed the per-chunk seeding budget");
+        var perBlock = new HashMap<ResourceLocation,Integer>();
+        for (var rule : worldgen) for (var block : rule.blocks())
+            if (perBlock.merge(block,1,Integer::sum) > 256) throw new IllegalArgumentException("Too many worldgen rules for " + block);
         for (var cloud : clouds) if (!materials.containsKey(cloud.material()))
             throw new IllegalArgumentException("Cloud references missing material " + cloud.material());
         for (var rule : recurring) if (!materials.containsKey(rule.material()))
