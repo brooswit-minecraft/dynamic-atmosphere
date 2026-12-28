@@ -306,38 +306,49 @@ public final class AtmosphereGrid<D> {
     ) {
         if (cohesionUnits == 0) return 0;
         int moved = 0;
-        @SuppressWarnings("unchecked")
-        AtmosphereSections.Entry<D>[] neighbors = new AtmosphereSections.Entry[NEIGHBOR_OFFSETS.length];
         Comparator<CellKey<D>> coordinateOrder = Comparator
             .comparingInt((CellKey<D> key) -> key.x)
             .thenComparingInt(key -> key.y)
             .thenComparingInt(key -> key.z);
 
         for (CellKey<D> sourceKey : sources) {
-            var sourceEntry = cells.neighborEntries(sourceKey, NEIGHBOR_OFFSETS, neighbors);
-            if (sourceEntry == null) continue;
-            Cell<D> source = sourceEntry.value;
-            if (source.amount <= 0 || source.amount > cohesionUnits) continue;
+            Cell<D> source = cells.get(sourceKey);
+            if (source == null || source.amount <= 0 || source.amount > cohesionUnits) {
+                continue;
+            }
 
             Cell<D> destination = null;
-            int destinationCapacity = 0;
-            for (var entry : neighbors) {
-                if (entry == null) continue;
-                Cell<D> neighbor = entry.value;
-                if (neighbor.amount <= source.amount || !canTransfer.test(sourceKey, neighbor.key)) continue;
-                int rawCapacity = capacityAt.applyAsInt(neighbor.key);
-                if (rawCapacity < 0) continue;
+            for (CellKey<D> neighborKey : neighbors(sourceKey)) {
+                if (!canTransfer.test(sourceKey, neighborKey)) {
+                    continue;
+                }
+                Cell<D> neighbor = cells.get(neighborKey);
+                if (neighbor == null || neighbor.amount <= source.amount) {
+                    continue;
+                }
+                int rawCapacity = capacityAt.applyAsInt(neighborKey);
+                if (rawCapacity < 0) {
+                    continue;
+                }
                 int capacity = boundedCapacity(rawCapacity);
-                if ((long) neighbor.amount + source.amount > capacity) continue;
+                if ((long) neighbor.amount + source.amount > capacity) {
+                    continue;
+                }
                 if (destination == null
                     || neighbor.amount > destination.amount
                     || (neighbor.amount == destination.amount
                         && coordinateOrder.compare(neighbor.key, destination.key) < 0)) {
                     destination = neighbor;
-                    destinationCapacity = capacity;
                 }
             }
-            if (destination == null) {
+            if (destination == null) continue;
+            // The callbacks may change this grid or its terrain. Ask once more for the chosen cell's room, then
+            // check that both cells are still the ones read above: cells are immutable, so a changed one is
+            // another object. If anything moved, the source stays and its next turn chooses again.
+            int destinationCapacity = boundedCapacity(capacityAt.applyAsInt(destination.key));
+            if ((long) destination.amount + source.amount > destinationCapacity
+                || cells.get(sourceKey) != source
+                || cells.get(destination.key) != destination) {
                 continue;
             }
 

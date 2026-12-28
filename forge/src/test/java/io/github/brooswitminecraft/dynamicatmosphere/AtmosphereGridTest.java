@@ -707,6 +707,54 @@ class AtmosphereGridTest {
         }
     }
 
+    /** A thin source between a fuller east and west cell; the callback runs inside the cohesion step only. */
+    private static AtmosphereGrid<String> cohesionWithCallback(
+        AtmosphereGrid.CellKey<String> askedAbout, java.util.function.Consumer<AtmosphereGrid<String>> callback) {
+        var grid = cohesive(5);
+        var source = key(0, 0, 0);
+        long due = AtmosphereGridLayout.nextSimulationTick(1);
+        grid.set(source, 5, 1, 512);
+        grid.set(key(1, 0, 0), 20, due, 512);
+        grid.set(key(-1, 0, 0), 30, due, 512);
+        var asked = new java.util.concurrent.atomic.AtomicInteger();
+        grid.spread(due, cell -> {
+            // The even spread asks about each cell once before the cohesion step asks again.
+            if (cell.equals(askedAbout) && asked.incrementAndGet() == 2) callback.accept(grid);
+            return grid.get(cell) == null ? -1 : 512;
+        });
+        assertTrue(asked.get() >= 2, "the callback never ran");
+        return grid;
+    }
+
+    @Test
+    void cohesionReadsANeighborThatAnEarlierCapacityCallbackReplaced() {
+        var grid = cohesionWithCallback(key(1, 0, 0), g -> {
+            g.remove(key(-1, 0, 0));
+            g.set(key(-1, 0, 0), 50, 1, 512);
+        });
+
+        assertEquals(75, total(grid));
+        assertEquals(55, amount(grid, key(-1, 0, 0)));
+        assertNull(grid.get(key(0, 0, 0)));
+    }
+
+    @Test
+    void cohesionLeavesTheSourceWhenItsChoiceChangesBeforeTheMerge() {
+        var west = key(-1, 0, 0);
+        var source = key(0, 0, 0);
+
+        var replaced = cohesionWithCallback(west, g -> g.set(west, 50, 1, 512));
+        assertEquals(List.of(5, 20, 50), List.of(amount(replaced, source), amount(replaced, key(1, 0, 0)), amount(replaced, west)));
+
+        var removed = cohesionWithCallback(west, g -> g.remove(west));
+        assertNull(removed.get(west));
+        assertEquals(25, total(removed), "the source merges east instead");
+        assertEquals(25, amount(removed, key(1, 0, 0)));
+
+        var fed = cohesionWithCallback(west, g -> g.emit(source, 3, 1, 512));
+        assertEquals(List.of(8, 20, 30), List.of(amount(fed, source), amount(fed, key(1, 0, 0)), amount(fed, west)));
+    }
+
     @Test
     void cohesionNeverLosesOrOverfillsAnything() {
         for (int cohesion : List.of(0, 1, 5, 32, 64, 512)) {
