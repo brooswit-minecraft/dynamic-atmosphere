@@ -1,5 +1,6 @@
 package io.github.brooswitminecraft.dynamicatmosphere.client;
 
+import io.github.brooswitminecraft.dynamicatmosphere.AtmosphereGrid;
 import io.github.brooswitminecraft.dynamicatmosphere.AtmosphereGridLayout;
 import java.util.ArrayList;
 import java.util.List;
@@ -17,7 +18,9 @@ final class WispBudget {
         long[] cumulative = new long[demands.size()];
         long sum = 0;
         for (int i = 0; i < demands.size(); i++) {
-            sum += Math.clamp(demands.get(i).amount(), 0, AtmosphereGridLayout.FULL_CELL);
+            // Gas can hold compressed mass above one full cell. Reserve the cap for total births,
+            // not the per-material weight: a 10x heavier gas gets 10x the chance.
+            sum += Math.clamp(demands.get(i).amount(), 0, AtmosphereGrid.MAX_STORED_AMOUNT);
             cumulative[i] = sum;
         }
         if (sum == 0) return List.of();

@@ -23,10 +23,14 @@ public final class AtmosphereClientCache {
     public record Update(Cell cell, int amount, int capacity) { }
     /** Render amount is interpolated fullness scaled to 0..1000, not stored material. */
     public record VisibleCell(Cell cell, float amount) { }
-    private record Amount(float from, float target, long since, int material, int capacity, int duration) {
-        Amount(float from, float target, long since, int material, int capacity) {
+    private record Amount(float from, float target, long since, int material, int capacity, int duration, boolean live) {
+        Amount(float from, float target, long since, int material, int capacity, boolean live) {
             this(from, target, since, material, capacity,
-                io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereClientConfig.snapshot().transitionTicks());
+                io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereClientConfig.snapshot().transitionTicks(), live);
+        }
+        Amount confirmed() {
+            // Confirm an identical disk-restored value without resetting its existing opacity transition.
+            return live ? this : new Amount(from, target, since, material, capacity, duration, true);
         }
         float at(double tick) {
             if (duration == 0) return target;
@@ -245,7 +249,7 @@ public final class AtmosphereClientCache {
                 int capacity = Math.clamp(update.capacity(), 0, io.github.brooswitminecraft.dynamicatmosphere.AtmosphereGrid.MAX_AMOUNT);
                 float fullness = capacity == 0 ? 0 : Math.min(1000, material * 1000.0f / capacity);
                 if (material > 0) {
-                    put(update.cell(), new Amount(fullness, fullness, tick, material, capacity), true);
+                    put(update.cell(), new Amount(fullness, fullness, tick, material, capacity, false), true);
                 }
             }
         }
@@ -302,10 +306,14 @@ public final class AtmosphereClientCache {
                 continue;
             }
             if (old != null && old.material() == material && old.capacity() == capacity) {
-                put(update.cell(), old, false);
+                // For an already resident cell only provenance can change. Do not touch
+                // its LOD/expiry signals; a whole-view rebuild still needs normal insertion.
+                Amount confirmed = old.confirmed();
+                if (previous == cells) cells.put(update.cell(), confirmed);
+                else put(update.cell(), confirmed, false);
                 continue;
             }
-            put(update.cell(), new Amount(old == null ? 0 : old.at(tick), target, tick, material, capacity), true);
+            put(update.cell(), new Amount(old == null ? 0 : old.at(tick), target, tick, material, capacity, true), true);
         }
     }
 
@@ -429,9 +437,11 @@ public final class AtmosphereClientCache {
 
     /** Raw committed live authority only, never disk-restored historical vapor or a partial snapshot. */
     int liveWispAmount(Cell cell) {
-        if (!hasSnapshot || snapshot != null
-            || (!wholeWorldAuthoritative && !knownAuthoritative.contains(chunk(cell)))) return 0;
-        return storedAmount(cell);
+        if (!hasSnapshot || snapshot != null) return 0;
+        // Ordinary deltas deliberately omit chunk-scope declarations. Trust the cell's own
+        // committed network provenance, not a full-snapshot chunk set or historical cache record.
+        Amount amount = cells.get(cell);
+        return amount == null || !amount.live() ? 0 : amount.material();
     }
 
     int storedAmount(Cell cell) {

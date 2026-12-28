@@ -44,4 +44,19 @@ class WispBudgetTest {
         }
         assertTrue(green/(double)red>3.8 && green/(double)red<4.2,green+" : "+red);
     }
+
+    @Test void compressedCellsKeepActualMassRatioInsideSharedCap() {
+        var rng = new Random(617);
+        var full = io.github.brooswitminecraft.dynamicatmosphere.AtmosphereGridLayout.FULL_CELL;
+        var demand = List.of(new WispBudget.Weighted<>("compressed",full*10),
+            new WispBudget.Weighted<>("full",full),new WispBudget.Weighted<>("zero",0));
+        int compressed=0, normal=0;
+        for (int i=0;i<10000;i++) {
+            var picked=WispBudget.select(demand,30,6,rng::nextDouble);
+            assertEquals(6,picked.size());
+            for(String id:picked)if(id.equals("compressed"))compressed++;else if(id.equals("full"))normal++;else fail("zero selected");
+        }
+        assertTrue(compressed/(double)normal>9.5 && compressed/(double)normal<10.5,compressed+" : "+normal);
+        assertEquals(6,WispBudget.select(demand,1,6,rng::nextDouble).size());
+    }
 }

@@ -100,7 +100,12 @@ public final class AtmosphereClient {
         @SubscribeEvent
         public static void registerReloadListeners(net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent event) {
             event.registerReloadListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener)
-                resources -> AtmosphereVolumeRenderer.clearBiomeFog());
+                resources -> {
+                    AtmosphereVolumeRenderer.clearBiomeFog();
+                    // Vanilla clears particle collections on atlas reload without marking their
+                    // old particles removed. Drop our matching local references/budget as well.
+                    MomentumParticles.clear();
+                });
         }
 
         @SubscribeEvent
