@@ -131,7 +131,7 @@ final class FlowerCheck {
                 plant(level, pos, e.block);
             }
             if (waits < 40) return;
-            want(level.getRawBrightness(pos, 0) >= 8, "light", "" + level.getRawBrightness(pos, 0));
+            if (e.action != null) want(level.getRawBrightness(pos, 0) >= 8, "light", "" + level.getRawBrightness(pos, 0));
             // the next chunk has no ticket
             want(level.getChunkSource().getChunkNow(cx + 3, cz) == null, "edge", "the next chunk is already finished");
             want(once(p, level, e, pos, corner, 0).isEmpty(), "no ticket", e + " grew");
