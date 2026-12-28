@@ -70,8 +70,12 @@ class ThermalFieldTest {
     @Test void signedEnergyConservedAcrossOnePairAndFullSolidStopsTransfer() {
         var world=new World(); var field=new ThermalField<String>();
         world.put(A,64,4,0,0,0); world.put(B,16,-2,0,0,0); world.put(C,0,.5,0,0,0);
-        assertEquals(4,field.temperature(A,64,0,world));
-        assertEquals(-2,field.temperature(B,16,0,world));
+        assertEquals(.5,field.temperature(A,64,0,world));
+        assertEquals(.5,field.temperature(B,16,0,world));
+        assertEquals(0,world.scans);
+        field.advance(0,0,world);
+        assertEquals(4,field.actualTemperature(A,64,0,world));
+        assertEquals(-2,field.actualTemperature(B,16,0,world));
         long total=field.totalEnergy();
         for (int t=1;t<=100;t++) { assertTrue(field.advance(t,2,world)<=2); assertEquals(total,field.totalEnergy()); }
         assertEquals(2,field.size()); assertTrue(field.temperature(A,64,101,world)<4);
@@ -86,6 +90,7 @@ class ThermalFieldTest {
         var world=new World(); var field=new ThermalField<String>();
         world.put(A,64,.5,0,8,0); world.put(B,0,.5,0,0,0); world.put(C,64,.5,0,0,8);
         field.temperature(A,64,0,world); field.temperature(C,64,0,world);
+        field.advance(0,0,world);
         for(int t=1;t<=80;t++) field.advance(t,2,world);
         assertTrue(field.temperature(A,64,80,world)>3.5);
         assertTrue(field.temperature(C,64,80,world)<-1.8);
@@ -102,6 +107,7 @@ class ThermalFieldTest {
         world.put(A,64,.5,1,0,0); world.put(B,0,.5,0,0,0); world.put(C,64,.5,0,0,0);
         field.temperature(A,64,0,world); field.temperature(C,64,0,world);
         assertTrue(Double.isNaN(field.temperature(new CellKey<>("test",3,0,0),-1,0,world)));
+        field.advance(0,0,world);
         for(int t=1;t<=100;t++) field.advance(t,2,world);
         assertTrue(field.temperature(A,64,100,world)>.9);
         assertEquals(.5,field.temperature(C,64,100,world));
@@ -125,9 +131,86 @@ class ThermalFieldTest {
         // A source edit with no volume change still gets priority and fresh terrain facts.
         world.put(A,64,.5,0,8,0); world.put(C,64,.5,0,0,8);
         field.invalidateSource(A); field.invalidateSource(C);
-        for(int t=1;t<=20;t++) assertEquals(64,field.advance(t,64,world));
+        assertEquals(0,world.scans);
+        for(int t=1;t<=20;t++) {
+            assertTrue(field.advance(t,64,world)<=64);
+            assertTrue(field.factScans()<=ThermalField.MAX_FACT_SCANS);
+            assertTrue(field.volumeProbes()<=ThermalField.MAX_VOLUME_PROBES);
+        }
         assertTrue(field.temperature(A,64,20,world)>1.8);
         assertTrue(field.temperature(C,64,20,world)<-.5);
+    }
+
+    @Test void provisionalCapacityPreservesEmissionButCannotAuthorizeDestructivePressure() {
+        var world=new World(); var field=new ThermalField<String>();
+        world.put(A,64,4,0,8,0);
+        int provisional=ThermalCapacity.DEFAULT.apply(512,field.temperature(A,64,0,world));
+        assertEquals(512,provisional); assertFalse(field.verified(A));
+        assertTrue(Double.isNaN(field.actualTemperature(A,64,0,world)));
+        var grid=new AtmosphereGrid<String>(tick->tick+20);
+        assertTrue(grid.emit(A,900,0,provisional));
+        var pressure=grid.redistributeOverflow(20,k->k.equals(A)?ThermalField.pressureCapacity(provisional,field.verified(A)):0,List.of(A));
+        assertTrue(pressure.blockedCells().stream().noneMatch(x->x.pressureEligible()));
+        assertEquals(900,grid.get(A).amount());
+        field.advance(1,0,world);
+        assertTrue(field.verified(A));
+        int hot=ThermalCapacity.DEFAULT.apply(512,field.actualTemperature(A,64,1,world));
+        assertEquals(8,hot);
+        pressure=grid.redistributeOverflow(40,k->k.equals(A)?ThermalField.pressureCapacity(hot,field.verified(A)):0,List.of(A));
+        assertTrue(pressure.blockedCells().stream().anyMatch(x->x.pressureEligible()));
+        assertEquals(900,grid.get(A).amount());
+    }
+
+    @Test void pendingAndAmbientRetentionAreBoundedAndQueriesNeverScan() {
+        var world=new World(); var field=new ThermalField<String>();
+        for(int i=0;i<10000;i++){
+            var k=new CellKey<>("test",i*3,0,0);world.put(k,64,.5,0,0,0);
+            assertEquals(.5,field.temperature(k,64,0,world));
+        }
+        assertEquals(0,world.scans); assertEquals(ThermalField.MAX_PENDING,field.pendingSize());
+        for(int t=1;t<=500;t++){
+            field.advance(t,64,world);
+            assertTrue(field.factScans()<=ThermalField.MAX_FACT_SCANS);
+            assertTrue(field.volumeProbes()<=ThermalField.MAX_VOLUME_PROBES);
+            assertTrue(field.activeSize()<=ThermalField.MAX_ACTIVE);
+            assertTrue(field.pendingSize()<=ThermalField.MAX_PENDING);
+            assertTrue(field.size()<=ThermalField.MAX_AMBIENT);
+        }
+        assertTrue(field.size()<ThermalField.MAX_AMBIENT);
+        assertEquals(0,world.changes,"unchanged provisional/ambient capacity did not invalidate snapshots");
+    }
+
+    @Test void idleNonbaselineEnergyIsParkedNotDiscarded() {
+        var world=new World();var field=new ThermalField<String>();
+        world.put(A,64,.5,.01,0,0);
+        field.temperature(A,64,0,world);field.advance(0,0,world);field.advance(1,1,world);
+        long energy=field.totalEnergy();assertTrue(energy>0);
+        world.put(A,64,.5,0,0,0);field.invalidateSource(A);
+        for(int t=2;t<=250;t++)field.advance(t,1,world);
+        assertEquals(0,field.activeSize());assertEquals(1,field.size());assertEquals(energy,field.totalEnergy());
+        assertTrue(field.actualTemperature(A,64,251,world)>.5);
+        assertEquals(1,field.activeSize());
+    }
+
+    @Test void laggedReservoirAndSixHotFacesCannotOvershootExtreme() {
+        var world=new World();var field=new ThermalField<String>();
+        world.put(A,1,-2,0,8,0);field.temperature(A,1,0,world);
+        for(int[] d:ThermalField.FACES){
+            var k=new CellKey<>("test",d[0],d[1],d[2]);world.put(k,64,4,0,0,0);
+            field.temperature(k,64,0,world);
+        }
+        field.advance(0,0,world);
+        long initial=field.totalEnergy();
+        // Reservoir phase changes total energy; pair phase transfers conservatively with post-reservoir temperatures.
+        field.advance(20,7,world);
+        double t=field.actualTemperature(A,1,20,world);
+        assertTrue(t>-2&&t<=4, "mixed-volume reservoir overshoot: "+t);
+        for(int[] d:ThermalField.FACES){
+            var k=new CellKey<>("test",d[0],d[1],d[2]);double n=field.actualTemperature(k,64,20,world);
+            assertTrue(n>=-2&&n<=4);
+        }
+        long expected=initial+Math.round(6*(1-Math.pow(.96,20))*ThermalField.ENERGY_SCALE);
+        assertEquals(expected,field.totalEnergy(),"only external reservoir changes signed ledger");
     }
 
     @Test void existingPressureRelievesThermalExpansionWithoutCreatingOrDestroyingGas() {

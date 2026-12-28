@@ -81,6 +81,7 @@ final class ForgeAtmospherePrototype {
 
     private long serverTicks;
     private final ThermalField<ResourceKey<Level>> thermal = new ThermalField<>();
+    private final Map<AtmosphereGrid.CellKey<ResourceKey<Level>>,Integer> thermalMaterialCounts = new HashMap<>();
     private static final int THERMAL_CELLS_PER_TICK = 64;
     private ThermalEnvironment thermalEnvironment;
     private final PlayerWindSender playerWind = new PlayerWindSender();
@@ -312,7 +313,10 @@ final class ForgeAtmospherePrototype {
         observeMomentum(grid, AtmosphereGrid.CELL_SIZE);
         observeMomentum(smokeGrid, SmokeGridLayout.CELL_SIZE);
         materialGrids.forEach((material, target) -> observeMomentum(target, material.cellSize()));
+        var formerlyThermalMaterial = new HashSet<>(thermalMaterialCounts.keySet());
+        thermalMaterialCounts.clear();
         grid.observeMembership((key, addedCell) -> {
+            thermalMembership(key,addedCell);
             packRules.cell("dynamicatmosphere:vapor", key, addedCell);
             if (addedCell) {
                 vaporColumns.computeIfAbsent(key.dimension(), ignored -> new VaporColumnIndex())
@@ -325,8 +329,25 @@ final class ForgeAtmospherePrototype {
                 }
             }
         });
-        smokeGrid.observeMembership((key,addedCell) -> packRules.cell("dynamicatmosphere:smoke",key,addedCell));
-        materialGrids.forEach((m,g) -> g.observeMembership((key,addedCell) -> packRules.cell(m.key(),key,addedCell)));
+        smokeGrid.observeMembership((key,addedCell) -> {
+            thermalMembership(key,addedCell); packRules.cell("dynamicatmosphere:smoke",key,addedCell);
+        });
+        materialGrids.forEach((m,g) -> g.observeMembership((key,addedCell) -> {
+            thermalMembership(key,addedCell); packRules.cell(m.key(),key,addedCell);
+        }));
+        formerlyThermalMaterial.removeAll(thermalMaterialCounts.keySet());
+        formerlyThermalMaterial.forEach(key -> thermal.materialChanged(key,false,serverTicks));
+    }
+
+    private void thermalMembership(AtmosphereGrid.CellKey<ResourceKey<Level>> key,boolean added) {
+        int old=thermalMaterialCounts.getOrDefault(key,0);
+        if(added) {
+            thermalMaterialCounts.put(key,old+1);
+            if(old==0)thermal.materialChanged(key,true,serverTicks);
+        } else if(old==1) {
+            thermalMaterialCounts.remove(key);
+            thermal.materialChanged(key,false,serverTicks);
+        } else if(old>1) thermalMaterialCounts.put(key,old-1);
     }
 
     private void observeMomentum(AtmosphereGrid<ResourceKey<Level>> target, int size) {
@@ -924,6 +945,7 @@ final class ForgeAtmospherePrototype {
         materialPayloadsSent = 0;
         worldId = null;
         thermal.clear();
+        thermalMaterialCounts.clear();
         thermalEnvironment = null;
         grid.clear();
         grid.clearDirtyKeys();
@@ -1815,7 +1837,13 @@ final class ForgeAtmospherePrototype {
             while (level != null && pressureAttempts < ForgeAtmospherePressure.MAX_BREAKS_PER_PASS) {
                 // A resumed search cannot authorize destruction against changed world state.
                 clearCapacities.run();
-                var fresh = materialGrid.redistributeOverflow(serverTicks, capacityAt, List.of(source), canTransfer);
+                // A provisional neutral thermal capacity keeps normal producers working, but it
+                // cannot establish a fully explored destructive-pressure frontier.
+                ToIntFunction<AtmosphereGrid.CellKey<ResourceKey<Level>>> verifiedCapacity = key -> {
+                    int cap=capacityAt.applyAsInt(key);
+                    return ThermalField.pressureCapacity(cap,thermal.verified(key));
+                };
+                var fresh = materialGrid.redistributeOverflow(serverTicks, verifiedCapacity, List.of(source), canTransfer);
                 materialMoved += fresh.moved();
                 searchLimited |= fresh.searchLimited();
                 if (fresh.searchLimited() || fresh.workRemaining() || !fresh.blockedCells().stream()
@@ -1823,13 +1851,13 @@ final class ForgeAtmospherePrototype {
                     break;
                 }
                 var current = materialGrid.get(source);
-                int capacity = capacityAt.applyAsInt(source);
+                int capacity = verifiedCapacity.applyAsInt(source);
                 if (current == null || capacity < 0 || current.amount() <= capacity) {
                     break;
                 }
                 pressureAttempts++;
                 var pressure = ForgeAtmospherePressure.breakForPressure(level, source,
-                    key -> capacityAt.applyAsInt(key) >= 0, canTransfer, cellSize);
+                    key -> verifiedCapacity.applyAsInt(key) >= 0, canTransfer, cellSize);
                 if (pressure.searchLimited()) {
                     pressureSearchLimits++;
                 }
@@ -1844,7 +1872,7 @@ final class ForgeAtmospherePrototype {
                 Set<AtmosphereGrid.CellKey<ResourceKey<Level>>> overflowSources = new LinkedHashSet<>();
                 overflowSources.add(source);
                 overflowSources.add(broken.cell());
-                var retry = materialGrid.redistributeOverflow(serverTicks, capacityAt, overflowSources, canTransfer);
+                var retry = materialGrid.redistributeOverflow(serverTicks, verifiedCapacity, overflowSources, canTransfer);
                 materialMoved += retry.moved();
                 searchLimited |= retry.searchLimited();
                 if (retry.searchLimited() || !retry.blockedCells().stream()
@@ -2893,7 +2921,7 @@ final class ForgeAtmospherePrototype {
             AtmosphereGrid.cellCoordinate(pos.getY()),AtmosphereGrid.cellCoordinate(pos.getZ()));
         var env = thermalEnvironment(level.getServer());
         int volume = env.volume(key);
-        double temperature = thermal.temperature(key,volume,serverTicks,env);
+        double temperature = thermal.actualTemperature(key,volume,serverTicks,env);
         return Double.isFinite(temperature) ? java.util.OptionalDouble.of(temperature) : java.util.OptionalDouble.empty();
     }
 
@@ -2939,9 +2967,10 @@ final class ForgeAtmospherePrototype {
             LevelChunk chunk=loaded(key);
             if (chunk==null) return;
             // Empty thermal cells have no visible material snapshot to invalidate.
-            if (grid.get(key)!=null || smokeGrid.get(key)!=null
-                || materialGrids.values().stream().anyMatch(material -> material.get(key)!=null))
-                ForgeTerrainFacts.get(chunk).thermalCapacityChanged();
+            if (materialPresent(key)) ForgeTerrainFacts.get(chunk).thermalCapacityChanged();
+        }
+        @Override public boolean materialPresent(AtmosphereGrid.CellKey<ResourceKey<Level>> key) {
+            return thermalMaterialCounts.containsKey(key);
         }
     }
 
