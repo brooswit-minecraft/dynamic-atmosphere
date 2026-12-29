@@ -67,6 +67,16 @@ public final class WorldIlluminationClient {
     private static volatile boolean fogDemand;
     public static void setFogDemand(boolean enabled) { fogDemand=enabled; }
     private static boolean selectionDirty, tracking;
+    // Last completed render frame; no collection traversal or cross-thread mutable state access.
+    private static volatile int optimizerWorkPending=-1;
+    /** Returns -1 until a frame is available, 0 for a drained queue, 1 for pending work.
+     * A drained queue is not a guarantee of coverage in unloaded sections. */
+    public static int optimizerLightingWorkPendingV1() { return optimizerWorkPending; }
+    static boolean hasPendingLightingWork() {
+        return !dirty.isEmpty() || (tracking && (selectionDirty || scanCursor<order.size()
+                || desired.size()>active.size() || !skyPending.isEmpty() || !changed.isEmpty()
+                || !flickerPending.isEmpty()));
+    }
     private static int scanCursor, day=-1;
     public static Sample sample(BlockAndTintGetter view,BlockPos pos) {
         Snapshot s=snapshot;
@@ -78,25 +88,17 @@ public final class WorldIlluminationClient {
     @SubscribeEvent public static void frame(RenderFrameEvent.Pre e) {
         Minecraft mc=Minecraft.getInstance(); ClientLevel next=mc.level;
         if(next!=level) { clear(); level=next; }
-        if(next==null || mc.player==null || mc.levelRenderer==null) return;
+        if(next==null || mc.player==null || mc.levelRenderer==null) { optimizerWorkPending=-1; return; }
         var metrics=io.github.brooswitminecraft.dynamicatmosphere.client.ClientAtmosphereMetrics.instance();
         long metricStart=metrics.beginLighting();
         updateFrame(e,mc,next);
+        optimizerWorkPending=hasPendingLightingWork()?1:0;
         metrics.finishLighting(metricStart,skyPending.size(),dirty.size());
     }
     private static void updateFrame(RenderFrameEvent.Pre e, Minecraft mc, ClientLevel next) {
         Settings current=WorldIlluminationConfig.settings();
         boolean demanded=current.mode()!=Mode.VANILLA||fogDemand;
-        boolean settingsChanged=!current.equals(settings);
-        if(settingsChanged||demanded!=tracking) {
-            // A mode change may leave compiled RGB vertices; retain their dirty queue.
-            if(settingsChanged) {
-                snapshot.covered.forEach(WorldIlluminationClient::markNeighborMeshes);field.keySet().forEach(WorldIlluminationClient::markNeighborMeshes);skyField.keySet().forEach(WorldIlluminationClient::markNeighborMeshes);
-            }
-            // No discovery survives a dormant interval. Re-enabling fog at the same
-            // camera section must discover the current geometry, not an old torch/sky field.
-            resetDiscovery();settings=current;tracking=demanded;
-        }
+        applySettings(current,demanded);
         Section newCenter=Section.at(mc.getCameraEntity()==null?mc.player.blockPosition():mc.getCameraEntity().blockPosition());
         if(!tracking) {center=newCenter;flushDirty(mc,current.work());return;}
         if(!newCenter.equals(center)) {
@@ -154,6 +156,23 @@ public final class WorldIlluminationClient {
         skyDropped=false;
         flushDirty(mc,current.work());
     }
+    /** Work-only changes keep accumulated fields and dirty/backlog queues. */
+    static void applySettings(Settings current, boolean demanded) {
+        boolean discoveryChanged = !current.sameDiscovery(settings);
+        if (discoveryChanged || demanded != tracking) {
+            if (discoveryChanged) {
+                snapshot.covered.forEach(WorldIlluminationClient::markNeighborMeshes);
+                field.keySet().forEach(WorldIlluminationClient::markNeighborMeshes);
+                skyField.keySet().forEach(WorldIlluminationClient::markNeighborMeshes);
+            }
+            resetDiscovery();
+        } else if (!current.equals(settings) && snapshot.engine != null) {
+            Snapshot old=snapshot;
+            snapshot=new Snapshot(old.engine,current,old.field,old.animated,old.skyField,old.covered,old.wanted,old.day,old.visionOverride);
+        }
+        settings=current;
+        tracking=demanded;
+    }
     private static void markDirty(Section s) { if(settings!=null&&settings.mode()!=Mode.VANILLA)markNeighborMeshes(s); }
     private static void markNeighborMeshes(Section s) {
         // Each mesh's corner samples can depend on face/edge/corner-adjacent sections.
@@ -164,7 +183,7 @@ public final class WorldIlluminationClient {
         discovered.clear();overflow.clear();active.clear();field.clear();clearFlicker();skyField.clear();skyPending.clear();changed.clear();skyColumns.clear();coverage.clear();skyDropped=false;day=-1;scanCursor=0;selectionDirty=true;
     }
     private static void clear() {
-        resetDiscovery();settings=null;tracking=false;dirty.clear();
+        resetDiscovery();settings=null;tracking=false;dirty.clear();optimizerWorkPending=-1;
     }
     private static LevelChunk chunk(Section s) { return level.getChunkSource().getChunkNow(s.x(),s.z()); }
     private static void scan(int work,long deadline) {

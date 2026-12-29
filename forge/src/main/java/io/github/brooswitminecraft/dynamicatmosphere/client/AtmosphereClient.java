@@ -210,6 +210,7 @@ public final class AtmosphereClient {
     @SubscribeEvent
     public static void disconnect(ClientPlayerNetworkEvent.LoggingOut event) {
         DynamicAtmosphereClientConfig.clearOptimizerDistanceOnDisconnect();
+        io.github.brooswitminecraft.dynamicatmosphere.WorldIlluminationConfig.clearOptimizerLightingWorkOnDisconnect();
         disconnectedConnection = new WeakReference<>(event.getConnection());
         VaporRain.clientRules(java.util.List.of());
         palette.clear();
