@@ -112,6 +112,8 @@ public final class DynamicAtmosphereClientConfig {
     }
     public static boolean fogColorAbsorption() { return FOG_COLOR_ABSORPTION.get(); }
     private static volatile Snapshot cached;
+    private static Snapshot manualSnapshot;
+    private static final VisualDistanceLease DISTANCE_LEASE = new VisualDistanceLease(2.0);
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -264,7 +266,9 @@ public final class DynamicAtmosphereClientConfig {
         DYNAMIC_STATIONARY_CACHE = bool(builder,"stationaryCache", true);
         builder.pop();
         SPEC = builder.build();
-        cached = readSnapshot();
+        manualSnapshot = readSnapshot();
+        cached = manualSnapshot;
+        DISTANCE_LEASE.reset(manualSnapshot.maxDistanceMultiplier());
     }
 
     public static Snapshot snapshot() {
@@ -275,8 +279,37 @@ public final class DynamicAtmosphereClientConfig {
     public static void onReloading(ModConfigEvent.Reloading event) { refresh(event); }
     public static void onUnloading(ModConfigEvent.Unloading event) { refresh(event); }
 
-    private static void refresh(ModConfigEvent event) {
-        if (event.getConfig().getSpec() == SPEC) cached = readSnapshot();
+    private static synchronized void refresh(ModConfigEvent event) {
+        if (event.getConfig().getSpec() == SPEC) {
+            manualSnapshot = readSnapshot();
+            DISTANCE_LEASE.reset(manualSnapshot.maxDistanceMultiplier());
+            cached = manualSnapshot;
+        }
+    }
+
+    /**
+     * V1 optional optimizer lease: only the client presentation radius, never simulation,
+     * config files, darkness or collision. A manual config reload revokes the entire lease.
+     * Zero token means unavailable; NaN from value means the caller's lease was revoked.
+     */
+    public static synchronized long acquireOptimizerDistanceV1() {
+        return DISTANCE_LEASE.acquire(SPEC.isLoaded() && manualSnapshot.enabled());
+    }
+    public static synchronized double optimizerDistanceValueV1(long token) {
+        return DISTANCE_LEASE.value(token);
+    }
+    public static synchronized boolean setOptimizerDistanceV1(long token, double value) {
+        if (!DISTANCE_LEASE.set(token,value)) return false;
+        cached = value==manualSnapshot.maxDistanceMultiplier() ? manualSnapshot
+            : manualSnapshot.withDistance(value);
+        return true;
+    }
+    public static synchronized void releaseOptimizerDistanceV1(long token) {
+        if (DISTANCE_LEASE.release(token)) cached = manualSnapshot;
+    }
+    public static synchronized void clearOptimizerDistanceOnDisconnect() {
+        DISTANCE_LEASE.reset(manualSnapshot.maxDistanceMultiplier());
+        cached = manualSnapshot;
     }
 
     private static Snapshot readSnapshot() {
@@ -383,7 +416,14 @@ public final class DynamicAtmosphereClientConfig {
                            Material vapor, Material smoke,
                            Material dust, Material voidGas, Material exhaust, Material slime,
                            Material obsidianPowder, Material zombieFog, Material netherGas, Material glowGas,
-                           Material netherFog, Allocation allocation) { }
+                           Material netherFog, Allocation allocation) {
+        Snapshot withDistance(double value) {
+            return new Snapshot(enabled,slicesPerBaseCell,transitionTicks,selectionWorkPerTick,
+                slicesPerBatch,value,fadeStartFraction,celestialTintMaxStrength,sunTintColor,moonTintColor,
+                vaporDarknessOpacityBoost,vapor,smoke,dust,voidGas,exhaust,slime,obsidianPowder,
+                zombieFog,netherGas,glowGas,netherFog,allocation);
+        }
+    }
     public record Material(double opticalDensity, int color) { }
     public record Allocation(int cellBudget) { }
 

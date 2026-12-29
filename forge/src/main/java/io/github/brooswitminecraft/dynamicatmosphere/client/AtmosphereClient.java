@@ -94,6 +94,10 @@ public final class AtmosphereClient {
         @SubscribeEvent
         public static void initialize(FMLClientSetupEvent event) {
             event.enqueueWork(() -> {
+                net.neoforged.fml.ModList.get().getModContainerById(DynamicAtmosphereMod.MODID)
+                    .ifPresent(container -> container.registerExtensionPoint(
+                        net.neoforged.neoforge.client.gui.IConfigScreenFactory.class,
+                        net.neoforged.neoforge.client.gui.ConfigurationScreen::new));
                 VaporRain.clientCandidates((level, cellX, cellZ, minBlockY, height, target) -> {
                     if (level == observedLevel) SESSION.cache().collectRainCandidates(cellX, cellZ, minBlockY, height, target);
                 });
@@ -205,6 +209,7 @@ public final class AtmosphereClient {
 
     @SubscribeEvent
     public static void disconnect(ClientPlayerNetworkEvent.LoggingOut event) {
+        DynamicAtmosphereClientConfig.clearOptimizerDistanceOnDisconnect();
         disconnectedConnection = new WeakReference<>(event.getConnection());
         VaporRain.clientRules(java.util.List.of());
         palette.clear();
