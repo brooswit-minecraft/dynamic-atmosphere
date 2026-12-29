@@ -1,0 +1,113 @@
+{
+  "vertex": "dynamicatmosphere:fog_ray_march",
+  "fragment": "dynamicatmosphere:fog_ray_march",
+  "attributes": [
+    "Position"
+  ],
+  "samplers": [
+    {
+      "name": "DensitySampler"
+    },
+    {
+      "name": "SceneDepth"
+    }
+  ],
+  "uniforms": [
+    {
+      "name": "InverseProjection",
+      "type": "matrix4x4",
+      "count": 16,
+      "values": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "name": "InverseModelView",
+      "type": "matrix4x4",
+      "count": 16,
+      "values": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "name": "GridOrigin",
+      "type": "float",
+      "count": 3,
+      "values": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "GridSize",
+      "type": "float",
+      "count": 1,
+      "values": [
+        64
+      ]
+    },
+    {
+      "name": "CellSize",
+      "type": "float",
+      "count": 1,
+      "values": [
+        4
+      ]
+    },
+    {
+      "name": "TilesAcross",
+      "type": "float",
+      "count": 1,
+      "values": [
+        8
+      ]
+    },
+    {
+      "name": "MaxSteps",
+      "type": "int",
+      "count": 1,
+      "values": [
+        128
+      ]
+    },
+    {
+      "name": "Reach",
+      "type": "float",
+      "count": 1,
+      "values": [
+        128
+      ]
+    }
+  ]
+}

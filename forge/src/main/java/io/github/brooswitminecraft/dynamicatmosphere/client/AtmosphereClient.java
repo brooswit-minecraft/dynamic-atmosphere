@@ -86,6 +86,11 @@ public final class AtmosphereClient {
         }
 
         @SubscribeEvent
+        public static void registerFogShaders(net.neoforged.neoforge.client.event.RegisterShadersEvent event) {
+            WorldFogRayMarchRenderer.register(event);
+        }
+
+        @SubscribeEvent
         public static void registerRenderers(net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterRenderers event) {
             event.registerEntityRenderer(io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereRegistry.FALLING_CONDENSATION.get(),
                 FallingCondensationRenderer::new);

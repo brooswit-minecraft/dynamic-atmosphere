@@ -12,6 +12,7 @@ public final class WorldIlluminationConfig {
     private static final ModConfigSpec.BooleanValue BLOCK, SKY, DYNAMIC;
     private static final ModConfigSpec.IntValue DISTANCE, SOURCES, WORK, SUN, MOON;
     private static final ModConfigSpec.ConfigValue<List<? extends String>> COLORS;
+    private static boolean persistingWork;
     private static final LightingWorkLease WORK_LEASE = new LightingWorkLease(LightingWorkLease.DEFAULT);
     static {
         var b=new ModConfigSpec.Builder();
@@ -57,7 +58,8 @@ public final class WorldIlluminationConfig {
     public static void onUnloading(ModConfigEvent.Unloading event) { refreshWork(event); }
     private static synchronized void refreshWork(ModConfigEvent event) {
         if(event.getConfig().getSpec() == SPEC) {
-            WORK_LEASE.reset(event instanceof ModConfigEvent.Unloading ? LightingWorkLease.DEFAULT : manualWork());
+            if(event instanceof ModConfigEvent.Unloading) WORK_LEASE.reset(LightingWorkLease.DEFAULT);
+            else if(!persistingWork)WORK_LEASE.observeManual(manualWork());
         }
     }
 
@@ -71,6 +73,14 @@ public final class WorldIlluminationConfig {
     }
     public static synchronized boolean setOptimizerLightingWorkV1(long token,int value) {
         effectiveWork(); return WORK_LEASE.set(token,value);
+    }
+    public static synchronized boolean commitOptimizerLightingWorkV1(long token) {
+        effectiveWork();int value=WORK_LEASE.value(token);if(value<1||!SPEC.isLoaded())return false;
+        int previous=WORK.get();
+        persistingWork=true;
+        try { WORK.set(value); WORK.save(); return WORK_LEASE.commit(token); }
+        catch(RuntimeException error){try{WORK.set(previous);WORK.save();}catch(RuntimeException ignored){WORK_LEASE.reset(manualWork());}return false;}
+        finally { persistingWork=false; }
     }
     public static synchronized void releaseOptimizerLightingWorkV1(long token) {
         effectiveWork(); WORK_LEASE.release(token);

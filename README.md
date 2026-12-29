@@ -1192,3 +1192,9 @@ The optional `biome` field accepts a biome tag such as `"#minecraft:is_ocean"`. 
 [Atmosphere-triggered encounters and habitat rules](docs/atmosphere-spawns.md)
 
 [Atmospheric exposure and potion-effect presets](docs/atmosphere-effects.md)
+
+### Experimental fog rendering modes
+
+The Mods list → Dynamic Atmosphere → Config → Fog and dynamic lighting → Rendering panel exposes `fogRenderMode`. **SLICES** is the default, original camera-facing renderer. **RAY_MARCH** is an experimental world-aligned density atlas with cell-boundary ray integration and terrain depth clipping, preserving the material palette/lighting and approximate optical density. At coarse grid resolutions the field is averaged over larger cells. Ray integration has a bounded maximum traversal count, so very low settings may truncate distant fog. Fabulous graphics or unavailable shader/scene depth fall back to slices; shader packs and other renderers require separate compatibility testing. The experimental mode does not change atmospheric simulation.
+
+Slice count, ray grid resolution, ray traversal cap, and existing fog distance are client presentation controls. The optimizer may try supported options using temporary leases; a confirmed trial commits the actual config setting via the provider API, so disabling optimization does not undo accepted improvements. Failed or interrupted trials revert to the last accepted settings. Ray quality experimentation is opt-in until performance has been evaluated.
