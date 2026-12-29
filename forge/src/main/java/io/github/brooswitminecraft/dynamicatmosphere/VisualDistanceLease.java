@@ -15,6 +15,7 @@ final class VisualDistanceLease {
         return active;
     }
     double value(long token) {return token!=0 && token==active ? effective : Double.NaN;}
+    double effective() { return effective; }
     boolean set(long token, double value) {
         if (token==0 || token!=active || !Double.isFinite(value) || value<0.25 || value>4.0) return false;
         effective=value;

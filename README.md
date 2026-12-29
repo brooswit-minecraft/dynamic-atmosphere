@@ -582,6 +582,15 @@ distance (now preceded by a fade rather than reached abruptly), non-overlapping
 parent selection, and thickness-integrated optical density remain unchanged,
 preserving visual detail and total density through the far bands.
 
+Optional performance optimizers can temporarily lease client slice detail with
+`acquireOptimizerSlicesV1`, `optimizerSlicesValueV1`, `setOptimizerSlicesV1`,
+and `releaseOptimizerSlicesV1`. The existing 1–64 slice range is retained; fewer
+slices trade spatial detail for less geometry, not less simulated material.
+Distance and slice overrides are independent, never write configuration, and
+are revoked by manual configuration reload or disconnect. A zero token is
+unavailable; a value of -1 indicates a revoked slice lease. No FPS improvement
+is guaranteed until measured on the player’s system.
+
 Bands use aligned parent decisions, so boundary-crossing volumes can remain finer.
 Selection is cached in 16-block camera regions and queries only nearby cached
 roots, with at most 4,096 selection work units per client tick. Rotation does not

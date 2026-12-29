@@ -114,6 +114,7 @@ public final class DynamicAtmosphereClientConfig {
     private static volatile Snapshot cached;
     private static Snapshot manualSnapshot;
     private static final VisualDistanceLease DISTANCE_LEASE = new VisualDistanceLease(2.0);
+    private static final VisualSliceLease SLICE_LEASE = new VisualSliceLease(4);
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -268,7 +269,7 @@ public final class DynamicAtmosphereClientConfig {
         SPEC = builder.build();
         manualSnapshot = readSnapshot();
         cached = manualSnapshot;
-        DISTANCE_LEASE.reset(manualSnapshot.maxDistanceMultiplier());
+        resetPresentationLeases();
     }
 
     public static Snapshot snapshot() {
@@ -282,8 +283,7 @@ public final class DynamicAtmosphereClientConfig {
     private static synchronized void refresh(ModConfigEvent event) {
         if (event.getConfig().getSpec() == SPEC) {
             manualSnapshot = readSnapshot();
-            DISTANCE_LEASE.reset(manualSnapshot.maxDistanceMultiplier());
-            cached = manualSnapshot;
+            resetPresentationLeases();
         }
     }
 
@@ -300,16 +300,49 @@ public final class DynamicAtmosphereClientConfig {
     }
     public static synchronized boolean setOptimizerDistanceV1(long token, double value) {
         if (!DISTANCE_LEASE.set(token,value)) return false;
-        cached = value==manualSnapshot.maxDistanceMultiplier() ? manualSnapshot
-            : manualSnapshot.withDistance(value);
+        publishPresentationSnapshot();
         return true;
     }
     public static synchronized void releaseOptimizerDistanceV1(long token) {
-        if (DISTANCE_LEASE.release(token)) cached = manualSnapshot;
+        if (DISTANCE_LEASE.release(token)) publishPresentationSnapshot();
     }
+    /**
+     * Independent V1 geometry detail lease. Only the number of visual slices
+     * per base cell changes, within the existing manual range. The original
+     * optical density, simulation and persisted settings are untouched.
+     * Zero token means unavailable; -1 means revoked.
+     */
+    public static synchronized long acquireOptimizerSlicesV1() {
+        return SLICE_LEASE.acquire(SPEC.isLoaded() && manualSnapshot.enabled());
+    }
+    public static synchronized int optimizerSlicesValueV1(long token) {
+        return SLICE_LEASE.value(token);
+    }
+    public static synchronized boolean setOptimizerSlicesV1(long token, int value) {
+        if (!SLICE_LEASE.set(token,value)) return false;
+        publishPresentationSnapshot();
+        return true;
+    }
+    public static synchronized void releaseOptimizerSlicesV1(long token) {
+        if (SLICE_LEASE.release(token)) publishPresentationSnapshot();
+    }
+
+    /** The existing disconnect hook now revokes both client presentation leases. */
     public static synchronized void clearOptimizerDistanceOnDisconnect() {
+        resetPresentationLeases();
+    }
+
+    private static void resetPresentationLeases() {
         DISTANCE_LEASE.reset(manualSnapshot.maxDistanceMultiplier());
+        SLICE_LEASE.reset(manualSnapshot.slicesPerBaseCell());
         cached = manualSnapshot;
+    }
+    private static void publishPresentationSnapshot() {
+        cached = composePresentation(manualSnapshot, DISTANCE_LEASE.effective(), SLICE_LEASE.effective());
+    }
+    static Snapshot composePresentation(Snapshot manual, double distance, int slices) {
+        if (distance == manual.maxDistanceMultiplier() && slices == manual.slicesPerBaseCell()) return manual;
+        return manual.withPresentation(distance,slices);
     }
 
     private static Snapshot readSnapshot() {
@@ -418,8 +451,11 @@ public final class DynamicAtmosphereClientConfig {
                            Material obsidianPowder, Material zombieFog, Material netherGas, Material glowGas,
                            Material netherFog, Allocation allocation) {
         Snapshot withDistance(double value) {
-            return new Snapshot(enabled,slicesPerBaseCell,transitionTicks,selectionWorkPerTick,
-                slicesPerBatch,value,fadeStartFraction,celestialTintMaxStrength,sunTintColor,moonTintColor,
+            return withPresentation(value,slicesPerBaseCell);
+        }
+        Snapshot withPresentation(double distance,int slices) {
+            return new Snapshot(enabled,slices,transitionTicks,selectionWorkPerTick,
+                slicesPerBatch,distance,fadeStartFraction,celestialTintMaxStrength,sunTintColor,moonTintColor,
                 vaporDarknessOpacityBoost,vapor,smoke,dust,voidGas,exhaust,slime,obsidianPowder,
                 zombieFog,netherGas,glowGas,netherFog,allocation);
         }
