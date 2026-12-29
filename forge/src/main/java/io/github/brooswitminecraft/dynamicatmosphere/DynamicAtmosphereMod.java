@@ -47,6 +47,9 @@ public class DynamicAtmosphereMod {
         modEventBus.addListener(DynamicAtmosphereServerConfig::onLoading);
         modEventBus.addListener(DynamicAtmosphereServerConfig::onReloading);
         modEventBus.addListener(DynamicAtmosphereServerConfig::onUnloading);
+        modEventBus.addListener(WorldIlluminationConfig::onLoading);
+        modEventBus.addListener(WorldIlluminationConfig::onReloading);
+        modEventBus.addListener(WorldIlluminationConfig::onUnloading);
         modEventBus.addListener(DynamicAtmosphereClientConfig::onLoading);
         modEventBus.addListener(DynamicAtmosphereClientConfig::onReloading);
         modEventBus.addListener(DynamicAtmosphereClientConfig::onUnloading);

@@ -591,6 +591,20 @@ are revoked by manual configuration reload or disconnect. A zero token is
 unavailable; a value of -1 indicates a revoked slice lease. No FPS improvement
 is guaranteed until measured on the player’s system.
 
+Optional optimizers may also lease the world-illumination scheduling budget via
+`WorldIlluminationConfig.acquireOptimizerLightingWorkV1`,
+`optimizerLightingWorkValueV1`, `setOptimizerLightingWorkV1`, and
+`releaseOptimizerLightingWorkV1`. Range 1–32 (default 16); token 0 means
+unavailable and value -1 means revoked. This is a transient work-per-frame
+budget, not a reduction in eventual light quality. The accumulated discovery,
+light fields and pending meshes are preserved when only this budget changes.
+Manual config changes/reload, unloading and disconnect revoke the lease.
+`WorldIlluminationClient.optimizerLightingWorkPendingV1` reports the last
+completed frame's queue state (-1 unavailable, 0 drained, 1 pending). Do not
+accept a lower budget merely because FPS rises while work is accumulating;
+require fresh settled samples and reject any sustained backlog. No FPS gain is
+claimed by this API alone.
+
 Bands use aligned parent decisions, so boundary-crossing volumes can remain finer.
 Selection is cached in 16-block camera regions and queries only nearby cached
 roots, with at most 4,096 selection work units per client tick. Rotation does not
