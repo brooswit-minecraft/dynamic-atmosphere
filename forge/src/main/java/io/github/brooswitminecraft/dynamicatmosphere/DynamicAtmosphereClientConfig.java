@@ -19,6 +19,10 @@ public final class DynamicAtmosphereClientConfig {
 
     private static final BooleanOption ENABLED;
     private static final IntOption SLICES_PER_BASE_CELL;
+    public enum FogRenderMode { SLICES, RAY_MARCH }
+    public record FogQuality(FogRenderMode mode,int grid,int steps) { }
+    private static final ModConfigSpec.EnumValue<FogRenderMode> FOG_MODE;
+    private static final IntOption RAY_GRID, RAY_STEPS;
     private static final IntOption TRANSITION_TICKS;
     private static final IntOption CACHE_SAVE_INTERVAL;
     private static final BooleanOption MOMENTUM_PARTICLES;
@@ -115,6 +119,9 @@ public final class DynamicAtmosphereClientConfig {
     private static Snapshot manualSnapshot;
     private static final VisualDistanceLease DISTANCE_LEASE = new VisualDistanceLease(2.0);
     private static final VisualSliceLease SLICE_LEASE = new VisualSliceLease(4);
+    private static final FogQualityLease MODE_LEASE = new FogQualityLease(0,v -> v==0||v==1);
+    private static final FogQualityLease GRID_LEASE = new FogQualityLease(64,v -> v>=32&&v<=96);
+    private static final FogQualityLease STEPS_LEASE = new FogQualityLease(128,v -> v>=32&&v<=256);
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -123,7 +130,14 @@ public final class DynamicAtmosphereClientConfig {
         MOMENTUM_PARTICLES = bool(builder, "momentumParticles", true);
         builder.comment("Small glowing specks in an ore's essence color on its open faces. They change no light level.");
         ORE_GLINTS = bool(builder, "oreGlints", true);
+        FOG_MODE = builder.comment("Slices: existing renderer. Ray march: experimental world-aligned density integration; unsupported targets fall back to slices.").defineEnum("fogRenderMode",FogRenderMode.SLICES);
         SLICES_PER_BASE_CELL = integer(builder, "slicesPerBaseCell", 4, 1, 64);
+        builder.push("rayMarch");
+        builder.comment("Cells along each axis of the bounded world-aligned density atlas. Larger values preserve finer shapes and cost more upload work.");
+        RAY_GRID = integer(builder,"gridResolution",64,32,96);
+        builder.comment("Maximum ray integration samples per pixel. More samples improve spatial stability but cost GPU time.");
+        RAY_STEPS = integer(builder,"maxSteps",128,32,256);
+        builder.pop();
         CACHE_SAVE_INTERVAL = integer(builder, "cacheSaveIntervalTicks", 200, 1, Integer.MAX_VALUE);
         TRANSITION_TICKS = integer(builder, "transitionTicks", 10, 0, 1200);
         SELECTION_WORK = integer(builder, "selectionWorkPerTick", 4096, 1, 1_000_000);
@@ -282,14 +296,19 @@ public final class DynamicAtmosphereClientConfig {
 
     private static synchronized void refresh(ModConfigEvent event) {
         if (event.getConfig().getSpec() == SPEC) {
-            manualSnapshot = readSnapshot();
-            resetPresentationLeases();
+            Snapshot next = readSnapshot();
+            // The config watcher may report our own explicit accepted save, too.
+            // Do not revoke leases when the persisted baseline is unchanged.
+            if (event instanceof ModConfigEvent.Unloading || !next.equals(manualSnapshot)) {
+                manualSnapshot = next;
+                resetPresentationLeases();
+            }
         }
     }
 
     /**
      * V1 optional optimizer lease: only the client presentation radius, never simulation,
-     * config files, darkness or collision. A manual config reload revokes the entire lease.
+     * darkness or collision. A manual config change revokes the lease; explicit confirmed commit saves the baseline.
      * Zero token means unavailable; NaN from value means the caller's lease was revoked.
      */
     public static synchronized long acquireOptimizerDistanceV1() {
@@ -303,13 +322,17 @@ public final class DynamicAtmosphereClientConfig {
         publishPresentationSnapshot();
         return true;
     }
+    public static synchronized boolean commitOptimizerDistanceV1(long token) {
+        double value=DISTANCE_LEASE.value(token);
+        return Double.isFinite(value)&&persist(MAX_DISTANCE_MULTIPLIER.value(),value,()->DISTANCE_LEASE.commit(token));
+    }
     public static synchronized void releaseOptimizerDistanceV1(long token) {
         if (DISTANCE_LEASE.release(token)) publishPresentationSnapshot();
     }
     /**
      * Independent V1 geometry detail lease. Only the number of visual slices
      * per base cell changes, within the existing manual range. The original
-     * optical density, simulation and persisted settings are untouched.
+     * optical density and simulation are untouched. Confirmed commits save the chosen quality.
      * Zero token means unavailable; -1 means revoked.
      */
     public static synchronized long acquireOptimizerSlicesV1() {
@@ -323,11 +346,64 @@ public final class DynamicAtmosphereClientConfig {
         publishPresentationSnapshot();
         return true;
     }
+    public static synchronized boolean commitOptimizerSlicesV1(long token) {
+        int value=SLICE_LEASE.value(token);
+        return value>=1&&persist(SLICES_PER_BASE_CELL.value(),value,()->SLICE_LEASE.commit(token));
+    }
     public static synchronized void releaseOptimizerSlicesV1(long token) {
         if (SLICE_LEASE.release(token)) publishPresentationSnapshot();
     }
 
-    /** The existing disconnect hook now revokes both client presentation leases. */
+    private static FogQualityLease fogLease(String id) {
+        if (id==null) return null;
+        return switch(id) { case "render_mode" -> MODE_LEASE; case "ray_grid" -> GRID_LEASE; case "ray_steps" -> STEPS_LEASE; default -> null; };
+    }
+    private static volatile boolean rayMarchReady;
+    public static void reportFogRayMarchReady(boolean ready) { rayMarchReady=ready; }
+    public static boolean optimizerFogRayMarchReadyV1() { return rayMarchReady; }
+    public static synchronized int optimizerFogQualityEffectiveV1(String id) {
+        var lease=fogLease(id);return lease==null?-1:lease.effective();
+    }
+    public static synchronized long acquireOptimizerFogQualityV1(String id) {
+        var lease=fogLease(id);return lease==null?0:lease.acquire(SPEC.isLoaded()&&manualSnapshot.enabled());
+    }
+    public static synchronized int optimizerFogQualityValueV1(String id,long token) {
+        var lease=fogLease(id);return lease==null?-1:lease.value(token);
+    }
+    public static synchronized boolean setOptimizerFogQualityV1(String id,long token,int value) {
+        var lease=fogLease(id);if(lease==null||!lease.set(token,value))return false;
+        publishPresentationSnapshot();return true;
+    }
+    public static synchronized boolean commitOptimizerFogQualityV1(String id,long token) {
+        var lease=fogLease(id);if(lease==null||!lease.owns(token))return false;
+        int value=lease.value(token);
+        return switch(id) {
+            case "render_mode" -> persist(FOG_MODE,FogRenderMode.values()[value],()->lease.commit(token));
+            case "ray_grid" -> persist(RAY_GRID.value(),value,()->lease.commit(token));
+            case "ray_steps" -> persist(RAY_STEPS.value(),value,()->lease.commit(token));
+            default -> false;
+        };
+    }
+    public static synchronized void releaseOptimizerFogQualityV1(String id,long token) {
+        var lease=fogLease(id);if(lease!=null&&lease.release(token))publishPresentationSnapshot();
+    }
+    /** Only an explicitly accepted A/B/A result writes a saved client config value. Failed saves do not commit. */
+    private static <T> boolean persist(ModConfigSpec.ConfigValue<T> option,T value,java.util.function.BooleanSupplier commit) {
+        if(!SPEC.isLoaded())return false;
+        T previous=option.get(); Snapshot previousSnapshot=manualSnapshot;
+        try {
+            option.set(value);
+            manualSnapshot=readSnapshot();
+            option.save();
+            if(!commit.getAsBoolean())throw new IllegalStateException("Lease revoked before acceptance");
+            publishPresentationSnapshot();return true;
+        }catch(RuntimeException failure){
+            try { option.set(previous); manualSnapshot=previousSnapshot; option.save(); }
+            catch(RuntimeException ignored){manualSnapshot=readSnapshot();resetPresentationLeases();}
+            publishPresentationSnapshot();return false;
+        }
+    }
+    /** Disconnect releases unfinished trials; their accepted values remain configured. */
     public static synchronized void clearOptimizerDistanceOnDisconnect() {
         resetPresentationLeases();
     }
@@ -335,10 +411,14 @@ public final class DynamicAtmosphereClientConfig {
     private static void resetPresentationLeases() {
         DISTANCE_LEASE.reset(manualSnapshot.maxDistanceMultiplier());
         SLICE_LEASE.reset(manualSnapshot.slicesPerBaseCell());
+        MODE_LEASE.reset(manualSnapshot.fogQuality().mode().ordinal());
+        GRID_LEASE.reset(manualSnapshot.fogQuality().grid());
+        STEPS_LEASE.reset(manualSnapshot.fogQuality().steps());
         cached = manualSnapshot;
     }
     private static void publishPresentationSnapshot() {
-        cached = composePresentation(manualSnapshot, DISTANCE_LEASE.effective(), SLICE_LEASE.effective());
+        Snapshot next=composePresentation(manualSnapshot,DISTANCE_LEASE.effective(),SLICE_LEASE.effective());
+        cached=next.withFogQuality(new FogQuality(FogRenderMode.values()[MODE_LEASE.effective()],GRID_LEASE.effective(),STEPS_LEASE.effective()));
     }
     static Snapshot composePresentation(Snapshot manual, double distance, int slices) {
         if (distance == manual.maxDistanceMultiplier() && slices == manual.slicesPerBaseCell()) return manual;
@@ -362,8 +442,12 @@ public final class DynamicAtmosphereClientConfig {
             new Material(NETHER_GAS_DENSITY.get(), NETHER_GAS_COLOR.get()),
             new Material(GLOW_GAS_DENSITY.get(), GLOW_GAS_COLOR.get()),
             new Material(NETHER_FOG_DENSITY.get(), NETHER_FOG_COLOR.get()),
-            new Allocation(CELL_BUDGET.get())
+            new Allocation(CELL_BUDGET.get()),new FogQuality(readFogMode(),RAY_GRID.get(),RAY_STEPS.get())
         );
+    }
+
+    private static FogRenderMode readFogMode() {
+        try { return FOG_MODE.get(); } catch(IllegalStateException ignored) { return FogRenderMode.SLICES; }
     }
 
     static int validInt(Integer value, int fallback, int min, int max) {
@@ -449,7 +533,13 @@ public final class DynamicAtmosphereClientConfig {
                            Material vapor, Material smoke,
                            Material dust, Material voidGas, Material exhaust, Material slime,
                            Material obsidianPowder, Material zombieFog, Material netherGas, Material glowGas,
-                           Material netherFog, Allocation allocation) {
+                           Material netherFog, Allocation allocation, FogQuality fogQuality) {
+        Snapshot withFogQuality(FogQuality value) {
+            if(value.equals(fogQuality))return this;
+            return new Snapshot(enabled,slicesPerBaseCell,transitionTicks,selectionWorkPerTick,slicesPerBatch,maxDistanceMultiplier,
+                fadeStartFraction,celestialTintMaxStrength,sunTintColor,moonTintColor,vaporDarknessOpacityBoost,
+                vapor,smoke,dust,voidGas,exhaust,slime,obsidianPowder,zombieFog,netherGas,glowGas,netherFog,allocation,value);
+        }
         Snapshot withDistance(double value) {
             return withPresentation(value,slicesPerBaseCell);
         }
@@ -457,7 +547,7 @@ public final class DynamicAtmosphereClientConfig {
             return new Snapshot(enabled,slices,transitionTicks,selectionWorkPerTick,
                 slicesPerBatch,distance,fadeStartFraction,celestialTintMaxStrength,sunTintColor,moonTintColor,
                 vaporDarknessOpacityBoost,vapor,smoke,dust,voidGas,exhaust,slime,obsidianPowder,
-                zombieFog,netherGas,glowGas,netherFog,allocation);
+                zombieFog,netherGas,glowGas,netherFog,allocation,fogQuality);
         }
     }
     public record Material(double opticalDensity, int color) { }

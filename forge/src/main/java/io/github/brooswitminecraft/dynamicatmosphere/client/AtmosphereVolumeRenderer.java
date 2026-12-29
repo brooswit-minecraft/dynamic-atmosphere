@@ -43,6 +43,7 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
     private static int renderedCellCount;
     private static int renderedSliceCount;
     private static int renderedCoarseCount;
+    private static int lastRayCells,lastRayCoarseCells;
     private record VaporShade(long period,double chance) {}
     private static final java.util.WeakHashMap<AtmosphereLodHierarchy.Volume,VaporShade> vaporShades = new java.util.WeakHashMap<>();
 
@@ -124,6 +125,8 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
         // config reload mid-frame can no longer make one material/cell see different tuning than
         // another within the same frame (the acceptance criterion this preserves).
         var config = io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereClientConfig.snapshot();
+        // Report measured readiness only after a visible fog workload actually drew.
+        io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereClientConfig.reportFogRayMarchReady(false);
         if (!config.enabled()) return;
         if (cache.size() == 0 && materials.values().stream().allMatch(session -> session.cache().size() == 0)) return;
         var profile = AtmosphereFrameEvent.start();
@@ -154,19 +157,41 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
         RenderSystem.setShaderColor(1, 1, 1, 1);
         var batch = new Batch(level, event.getPartialTick().getGameTimeDeltaPartialTick(true), celestial, config);
         try {
+            if(config.fogQuality().mode()==io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereClientConfig.FogRenderMode.RAY_MARCH) {
+                double reach=Math.max(1,Minecraft.getInstance().options.getEffectiveRenderDistance())*16.0*config.maxDistanceMultiplier();
+                var frame=WorldFogRayMarchRenderer.begin(level,config,reach,camera);
+                if(frame!=null){
+                    if(frame.rebuild()){
+                        var grid=frame.grid();
+                        for(var entry:materials.entrySet())visit(event,level,entry.getValue().cache(),camera,basis,entry.getKey(),config,batch,true,grid);
+                        visit(event,level,cache,camera,basis,AtmosphereRenderMaterial.VAPOR,config,batch,true,grid);
+                        lighting.refresh(key -> celestial.sample(level,key));
+                        lastRayCells=renderedCellCount;lastRayCoarseCells=renderedCoarseCount;
+                    }else{renderedCellCount=lastRayCells;renderedCoarseCount=lastRayCoarseCells;}
+                    if(WorldFogRayMarchRenderer.draw(event,frame,camera,config.fogQuality().steps(),reach)){
+                        io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereClientConfig.reportFogRayMarchReady(renderedCellCount+renderedCoarseCount>0);
+                        batch.vertexCount=4;metrics.finishVolume(metricStart,renderedCellCount,0,4);
+                        return;
+                    }
+                    // If the experimental backend cannot draw, retain the default path this frame.
+                    renderedCellCount=0;renderedCoarseCount=0;
+                }
+            }else WorldFogRayMarchRenderer.invalidateGrid();
             for (var entry : materials.entrySet()) {
                 visit(event, level, entry.getValue().cache(), camera, basis, entry.getKey(), config,
-                    batch, true);
+                    batch, true,null);
             }
             boolean mixed = !ordered.isEmpty();
             // AFTER_PARTICLES already has the event model-view rotation on RenderSystem's
             // stack. These vertices are camera-relative: do not apply that matrix twice.
             // Lit vapor can have different colors across volumes and needs depth ordering too.
             visit(event, level, cache, camera, basis, AtmosphereRenderMaterial.VAPOR, config, batch,
-                mixed || celestial.active() || AtmosphereRenderMaterial.VAPOR.usesAmbientFog());
+                mixed || celestial.active() || AtmosphereRenderMaterial.VAPOR.usesAmbientFog(),null);
             lighting.refresh(key -> celestial.sample(level,key));
             ordered.drawIndices(batch::draw);
             batch.flush();
+            if(config.fogQuality().mode()==io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereClientConfig.FogRenderMode.SLICES)
+                io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereClientConfig.reportFogRayMarchReady(WorldFogRayMarchRenderer.ready()&&renderedCellCount+renderedCoarseCount>0);
             metrics.finishVolume(metricStart, renderedCellCount, renderedSliceCount, batch.vertexCount);
         } finally {
             if (profile != null) profile.finish(renderedSliceCount, geometry.skipped, batch.vertexCount);
@@ -187,7 +212,7 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
                               AtmosphereVolumeGeometry.Point camera, AtmosphereVolumeGeometry.Basis basis,
                               AtmosphereRenderMaterial material,
                               io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereClientConfig.Snapshot config,
-                              Batch batch, boolean sort) {
+                              Batch batch, boolean sort, RayMarchGrid rayGrid) {
         int viewChunks = Minecraft.getInstance().options.getEffectiveRenderDistance();
         var tuning = material.tuning(config);
         double maxDistanceMultiplier = config.maxDistanceMultiplier();
@@ -198,7 +223,7 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
         cache.setView(camera.x(), camera.z(), viewChunks);
         var selection = cache.lodSelection(camera.x(), camera.y(), camera.z(), viewChunks);
         double tick = cache.renderTick(event.getPartialTick().getGameTimeDeltaPartialTick(false));
-        java.util.function.Predicate<net.minecraft.world.phys.AABB> inFrustum = event.getFrustum()::isVisible;
+        java.util.function.Predicate<net.minecraft.world.phys.AABB> inFrustum = rayGrid!=null ? ignored -> true : event.getFrustum()::isVisible;
         for (int pass = 0; pass < 2; pass++) {
             boolean fallback = pass == 1;
             var cells = fallback ? selection.unloadedFallbacks() : selection.volumes();
@@ -240,9 +265,10 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
                 double dz = Math.max(Math.abs(cell.blockZ() - camera.z()), Math.abs(cell.blockZ() + cell.size() - camera.z()));
                 double reach = dx * dx + dz * dz > maxDistance * maxDistance ? maxDistance : Double.POSITIVE_INFINITY;
                 int first = geometry.size;
-                AtmosphereVolumeGeometry.appendSlices(cell, cell.amount(tick), camera, basis,
+                float amount=cell.amount(tick);
+                if(rayGrid==null)AtmosphereVolumeGeometry.appendSlices(cell, amount, camera, basis,
                     tuning.opticalDensity(), config.slicesPerBaseCell(), alphaAdjust, reach, geometry);
-                if (geometry.size > first) {
+                if (rayGrid!=null ? amount>0 : geometry.size > first) {
                     int rgb = batch.color(level,cell,material,ambient);
                     if (material == AtmosphereRenderMaterial.VAPOR) rgb = shadeVapor(rgb,level,cache,cell);
                     // Glow Gas is drawn as self-lit haze (README), so darkness leaves it alone.
@@ -251,9 +277,17 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
                         if(batch.darkness>0)rgb=darken(rgb,level,cell,batch.darkness,light.dynamicBrightness());
                         rgb=FogLightColor.apply(rgb,light.rgb(),DynamicAtmosphereClientConfig.fogColorAbsorption());
                     }
-                    java.util.Arrays.fill(geometry.rgb, first, geometry.size, rgb);
+                    if(rayGrid!=null){
+                        // Match the existing material/darkness/fade alpha at its reference spacing,
+                        // then integrate equivalent optical depth through actual world length.
+                        double spacing=cell.baseCellSize/(double)config.slicesPerBaseCell();
+                        float reference=alphaAdjust.apply(AtmosphereVolumeGeometry.sliceAlpha(amount,spacing,cell.baseCellSize,tuning.opticalDensity()));
+                        double equivalent=-Math.log1p(-Math.clamp(reference,0,.999999))*1000.0*cell.baseCellSize/(.6*amount*spacing);
+                        rayGrid.add(cell.blockX(),cell.blockY(),cell.blockZ(),cell.size(),amount,equivalent,cell.baseCellSize,rgb,1);
+                    }else java.util.Arrays.fill(geometry.rgb, first, geometry.size, rgb);
                     if (cell.level > 0) renderedCoarseCount++;
                     else renderedCellCount++;
+                    if(rayGrid!=null)continue;
                     if (sort) ordered.add(geometry, first, material);
                     else {
                         for (int slice = first; slice < geometry.size; slice++) batch.draw(slice, material);
@@ -439,6 +473,7 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
     }
 
     static void close() {
+        WorldFogRayMarchRenderer.close();
         vaporShades.clear();
         volumeLights.clear();
         clearBiomeFog();

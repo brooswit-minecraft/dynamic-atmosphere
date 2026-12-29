@@ -254,5 +254,9 @@
   "dynamicatmosphere.configuration.sectionUpdatesPerFrame": "Light sections per frame",
   "dynamicatmosphere.configuration.sunColor": "Sun color",
   "dynamicatmosphere.configuration.moonColor": "Moon color",
-  "dynamicatmosphere.configuration.emitterColors": "Block emitter colors"
+  "dynamicatmosphere.configuration.emitterColors": "Block emitter colors",
+  "dynamicatmosphere.configuration.fogRenderMode": "Fog renderer",
+  "dynamicatmosphere.configuration.rayMarch": "Ray-marched fog quality",
+  "dynamicatmosphere.configuration.gridResolution": "Density grid resolution",
+  "dynamicatmosphere.configuration.maxSteps": "Maximum ray integration steps"
 }

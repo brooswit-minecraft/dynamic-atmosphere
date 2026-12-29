@@ -21,6 +21,12 @@ final class VisualDistanceLease {
         effective=value;
         return true;
     }
+    /** A confirmed trial becomes the rollback baseline without invalidating its owner. */
+    boolean commit(long token) {
+        if (token == 0 || token != active) return false;
+        manual = effective;
+        return true;
+    }
     boolean release(long token) {
         if (token==0 || token!=active) return false;
         active=0;effective=manual;
