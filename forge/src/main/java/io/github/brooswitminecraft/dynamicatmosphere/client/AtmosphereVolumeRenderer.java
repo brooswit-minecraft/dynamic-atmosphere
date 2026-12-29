@@ -127,6 +127,8 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
         if (!config.enabled()) return;
         if (cache.size() == 0 && materials.values().stream().allMatch(session -> session.cache().size() == 0)) return;
         var profile = AtmosphereFrameEvent.start();
+        var metrics = ClientAtmosphereMetrics.instance();
+        long metricStart = metrics.beginVolume();
         var position = event.getCamera().getPosition();
         var look = event.getCamera().getLookVector();
         var camera = new AtmosphereVolumeGeometry.Point(position.x, position.y, position.z);
@@ -165,6 +167,7 @@ public final class AtmosphereVolumeRenderer extends RenderStateShard {
             lighting.refresh(key -> celestial.sample(level,key));
             ordered.drawIndices(batch::draw);
             batch.flush();
+            metrics.finishVolume(metricStart, renderedCellCount, renderedSliceCount, batch.vertexCount);
         } finally {
             if (profile != null) profile.finish(renderedSliceCount, geometry.skipped, batch.vertexCount);
             geometry.clear();

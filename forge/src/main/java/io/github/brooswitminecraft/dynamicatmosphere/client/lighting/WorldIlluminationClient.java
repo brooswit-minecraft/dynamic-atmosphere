@@ -79,6 +79,12 @@ public final class WorldIlluminationClient {
         Minecraft mc=Minecraft.getInstance(); ClientLevel next=mc.level;
         if(next!=level) { clear(); level=next; }
         if(next==null || mc.player==null || mc.levelRenderer==null) return;
+        var metrics=io.github.brooswitminecraft.dynamicatmosphere.client.ClientAtmosphereMetrics.instance();
+        long metricStart=metrics.beginLighting();
+        updateFrame(e,mc,next);
+        metrics.finishLighting(metricStart,skyPending.size(),dirty.size());
+    }
+    private static void updateFrame(RenderFrameEvent.Pre e, Minecraft mc, ClientLevel next) {
         Settings current=WorldIlluminationConfig.settings();
         boolean demanded=current.mode()!=Mode.VANILLA||fogDemand;
         boolean settingsChanged=!current.equals(settings);
