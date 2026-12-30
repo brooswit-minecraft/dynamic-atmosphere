@@ -217,6 +217,10 @@ ITEMS_ANSWER = r"Item (check: .*|cells .*|state: .*)"
 NATURAL_AREA = "execute in minecraft:the_nether run forceload add 1600 1600 1791 1791"
 NATURAL_CHUNKS = 16 * 16  # these, and the two rows around them
 NATURAL_LEAST = 200 * 16 * 64  # gas in 200 glowstone blocks
+# The fixture needs enough naturally generated glowstone in this exact region.
+# Seed 123456789 produced 1322 blocks on the actual parent and candidate jars.
+# Random seeds can produce fewer than 200 even when every unit is conserved.
+NATURAL_SEED = 123456789
 NATURAL_REPORT = re.compile(r"Natural glowstone: chunks=(\d+), waiting=(\d+), generated=(\d+), gas=(\d+), now=(\d+), free=(\d+), beyond=(\d+)")
 NATURAL_ANSWER = r"Natural glowstone(: .*| failed: .*)"
 
@@ -298,6 +302,35 @@ def own_world(root, files):
     yield
     shutil.rmtree(world)
     other.rename(world)
+
+
+def set_level_seed(path, value):
+    """Change just the level-seed property; None removes it. Return the previous value."""
+    lines = path.read_text().splitlines()
+    found = [index for index, line in enumerate(lines) if line.startswith("level-seed=")]
+    if len(found) > 1:
+        raise RuntimeError("Multiple level-seed properties in disposable test server")
+    old = lines[found[0]].split("=", 1)[1] if found else None
+    if found:
+        if value is None:
+            lines.pop(found[0])
+        else:
+            lines[found[0]] = f"level-seed={value}"
+    elif value is not None:
+        lines.append(f"level-seed={value}")
+    path.write_text("\n".join(lines) + "\n")
+    return old
+
+
+@contextlib.contextmanager
+def natural_world_seed(root):
+    """Use the known qualifying seed for the disposable natural world only, including its restart."""
+    path = root / "server.properties"
+    previous = set_level_seed(path, NATURAL_SEED)
+    try:
+        yield
+    finally:
+        set_level_seed(path, previous)
 
 
 def install_pack(root, files):
@@ -1097,7 +1130,7 @@ def main():
             boot_drops_items(root)
             despawn_jar.unlink()
         print("Booting again to generate natural glowstone", flush=True)
-        with own_world(root, natural_pack(jar)):
+        with natural_world_seed(root), own_world(root, natural_pack(jar)):
             boot_keeps_natural_glowstone(root)
         print("Booting again to run one real Dust deposition", flush=True)
         with own_world(root, overfull_pack(jar)):
