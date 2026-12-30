@@ -2,6 +2,7 @@
   "material": "dynamicatmosphere:frost_hollow",
   "replace": "minecraft:air",
   "block": "minecraft:snow",
+  "layered_snow": true,
   "min_fullness": 0.35,
   "chance_per_check": 0.06,
   "cost_on_success": 20,

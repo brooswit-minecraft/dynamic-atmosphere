@@ -2,6 +2,7 @@
   "material": "dynamicatmosphere:ice_crystals",
   "replace": "minecraft:snow",
   "block": "minecraft:snow",
+  "layered_snow": true,
   "min_fullness": 0.5,
   "chance_per_check": 0.07,
   "cost_on_success": 25,

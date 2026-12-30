@@ -14,6 +14,7 @@ Files belong in `data/<namespace>/atmosphere/atmosphere_to_block/`. Override by 
 * `settle_layers` puts down one layer per success, through Layered Blocks, instead of a whole block. `replace` must be air and `block` must be a layered block of any mod. A new layer needs a sturdy dry face: below it, else above it over open air, else on one of its four sides. Only materials with a wall form in Layered Blocks 0.13.0 or newer (dirt, glowstone, slime, and any a mod adds) settle on walls. An existing stack of the same material stays on its side and takes one more until it holds `settle_layers` layers (1 to 16). Fluids and other blocks are never replaced.
 * `required: false` skips the whole rule while its `block` or `replace` is missing. Otherwise an unknown block fails the pack.
 * `increment_property` advances one integer property on the same block by one step, retaining all other state. A full snow layer or mature crop cannot consume material for another increment.
+* `layered_snow: true` explicitly maps air → snow (new floor stack) or snow → snow with `increment_property: "layers"` (grow a floor stack, including legacy vanilla snow) into Layered Blocks snow. Each paid success adds exactly two sixteenths, preserves existing custom state, and requires dry vanilla-valid snow support. Full stacks and a 15/16 stack cannot accept a full increment; the rule refunds the attempted cost. It does not combine with property copying, additional pairs, one-layer settling, or fluid units. Unmarked rules keep their original behavior.
 * `fluid_units` rules never leave liquid in midair: what does not top up liquid in the cell falls as one drop and is placed, level for level, where it lands (see [Falling drops](../README.md#falling-drops)). A drop spends the rule's cost once; whatever it cannot place goes back into the air.
 * Fluid-unit rules retain their separate transfer behavior. Site and state-editing options apply to ordinary block rules.
 
@@ -28,8 +29,9 @@ A cold avalanche cloud can build up a snow layer that is already on the ground. 
   "block": "minecraft:snow",
   "min_fullness": 0.42,
   "chance_per_check": 0.12,
-  "cost_on_success": 48,
+  "cost_on_success": 25,
   "check_interval_ticks": 140,
+  "layered_snow": true,
   "increment_property": "layers",
   "max_temperature": 0.5
 }
@@ -42,11 +44,11 @@ A cold avalanche cloud can build up a snow layer that is already on the ground. 
 | ash | air → dynamicatmosphere:ash_layer | 0.18 | 12% | 24 | 120 | — |
 | emberfall | air → dynamicatmosphere:ash_layer | 0.32 | 7% | 32 | 180 | — |
 | cinder_haze | air → dynamicatmosphere:ash_layer | 0.4 | 4.5% | 40 | 200 | — |
-| snow_haze | air → snow | 0.3 | 8% | 32 | 160 | max_temperature=0.5 |
-| avalanche_powder | snow → snow | 0.42 | 12% | 48 | 140 | increment_property=layers, max_temperature=0.5 |
-| frost_hollow | air → snow | 0.35 | 6% | 40 | 200 | max_temperature=0.5 |
-| ice_crystals | snow → snow | 0.5 | 7% | 48 | 220 | increment_property=layers, max_temperature=0.5 |
-| void_frost | air → snow | 0.48 | 6% | 48 | 240 | support_block=minecraft:end_stone |
+| snow_haze | air → layered snow | 0.3 | 8% | 16 | 160 | layered_snow, max_temperature=0.5 |
+| avalanche_powder | snow → layered snow +2/16 | 0.42 | 12% | 25 | 140 | layered_snow, increment_property=layers, max_temperature=0.5 |
+| frost_hollow | air → layered snow | 0.35 | 6% | 20 | 200 | layered_snow, max_temperature=0.5 |
+| ice_crystals | snow → layered snow +2/16 | 0.5 | 7% | 25 | 220 | layered_snow, increment_property=layers, max_temperature=0.5 |
+| void_frost | air → layered snow | 0.48 | 6% | 25 | 240 | layered_snow, support_block=minecraft:end_stone |
 | peat_mist | coarse_dirt → mud | 0.48 | 3.5% | 48 | 240 | exposed_to=water |
 | mangrove_tannin | dirt → mud | 0.42 | 4% | 48 | 200 | exposed_to=water |
 | drowned_silt | sand → clay | 0.52 | 2.5% | 64 | 260 | exposed_to=water |

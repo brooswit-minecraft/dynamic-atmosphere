@@ -149,6 +149,11 @@ FILLED = re.compile(r"Successfully filled (\d+) block|No blocks were filled")
 WEATHERING_AREA = "forceload add 60 60 144 144"
 DUST_RULES = ("dust_covers_grass", "dust_mud", "dust_smooths_stone", "dust_settles")
 WEATHERING_RULES = ("vapor_moss", "smoke_cracks", *DUST_RULES)
+SNOW_RULES = ("frost_hollow_snow", "snow_haze_coating", "void_rime",
+              "avalanche_accumulation", "ice_crystal_accumulation")
+SNOW_SOURCE = "snow_removed_snow_haze"
+SNOW_CASES = 21
+SNOW_ANSWER = r"Snow (fixture not ready|check: .*|check failed: .*)"
 # Neither may thin out by itself while its exact cost is measured.
 WEATHERING_CONFIG = {"smoke": {"dissipationChance": "0.0"}, "dust": {"dissipationChance": "0.0"}}
 # Vapor and Smoke: 13 vanilla pairs in one state each, and 7 layered pairs at 16 heights with 2 anchors.
@@ -237,10 +242,15 @@ def weathering_pack(jar):
     for name, family, rule, content in shipped_rules(jar):
         if family == "atmosphere_to_block" and rule in WEATHERING_RULES:
             files[name] = {**content, "chance_per_check": 1, "check_interval_ticks": 40}
+        elif family == "atmosphere_to_block" and rule in SNOW_RULES or family == "block_to_atmosphere" and rule == SNOW_SOURCE:
+            # Run the loaded snow rule explicitly in the existing boot fixture. Keep its
+            # authored interval, price and conditions; make the chance deterministic.
+            files[name] = {**content, "chance_per_check": 1}
         elif family.endswith("_to_atmosphere") or (
                 family.startswith("atmosphere_to_") and content.get("material") in materials):
             files[name] = {"enabled": False}
-    missing = [rule for rule in WEATHERING_RULES if not any(name.endswith(f"/{rule}.json") for name in files)]
+    missing = [rule for rule in (*WEATHERING_RULES, *SNOW_RULES, SNOW_SOURCE)
+               if not any(name.endswith(f"/{rule}.json") for name in files)]
     if missing:
         raise RuntimeError(f"The jar has no {missing} rule")
     return files
@@ -552,6 +562,13 @@ def check_wool(server, action, cases):
     print(f"{answer} ({action})", flush=True)
 
 
+def check_snow(server):
+    answer = fixture(server, "snow", SNOW_ANSWER)
+    if answer != f"Snow check: {SNOW_CASES} cases, no problems":
+        raise RuntimeError(answer)
+    print(answer, flush=True)
+
+
 def boot_weathers_blocks(root):
     """Real conversions by the shipped rules with Layered Blocks installed, then the same world again."""
     override_server_config(root, WEATHERING_CONFIG)
@@ -575,6 +592,7 @@ def boot_weathers_blocks(root):
             require_weathered(counts, WEATHERING_REFUSED * 5)
             if not restarted:
                 check_flowers(server)
+                check_snow(server)
                 check_wool(server, "recolor", 15)
                 server.send(WOOL_IN_THE_END.format("remove"))
             else:
