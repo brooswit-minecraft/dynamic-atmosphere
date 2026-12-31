@@ -26,6 +26,7 @@ final class WorldFogRayMarchRenderer extends RenderStateShard {
     private static DynamicTexture density;
     private static TextureTarget depthCopy;
     private static RayMarchGrid grid;
+    private static final RayMarchGrid.AtlasState atlasState=new RayMarchGrid.AtlasState();
     private static net.minecraft.client.multiplayer.ClientLevel gridLevel;
     private static io.github.brooswitminecraft.dynamicatmosphere.DynamicAtmosphereClientConfig.Snapshot gridConfig;
     private static long gridTick=Long.MIN_VALUE;
@@ -71,12 +72,13 @@ final class WorldFogRayMarchRenderer extends RenderStateShard {
             if(target.width<=0||target.height<=0||target.getDepthTextureId()<=0)return false;
             if(density==null||density.getPixels().getWidth()!=volume.atlasWidth||density.getPixels().getHeight()!=volume.atlasHeight) {
                 if(density!=null)density.close();density=new DynamicTexture(volume.atlasWidth,volume.atlasHeight,true);
+                atlasState.reset();gridDirty=true;
             }
             if(gridDirty) {
                 var pixels=density.getPixels();
-                // Unused tiles are never sampled by the shader. Upload only on world-field refresh.
-                for(int z=0;z<volume.n;z++)for(int y=0;y<volume.n;y++)for(int x=0;x<volume.n;x++)pixels.setPixelRGBA(volume.atlasX(x,z),volume.atlasY(y,z),volume.pixel(x,y,z));
-                density.upload();gridDirty=false;
+                // Sparse CPU atlas refresh: clear cells left behind and encode current contributions.
+                // The GPU upload is still the whole texture, only on a world-field refresh.
+                atlasState.refresh(volume,pixels::setPixelRGBA,density::upload);gridDirty=false;
             }
             if(depthCopy==null||depthCopy.width!=target.width||depthCopy.height!=target.height){
                 if(depthCopy!=null)depthCopy.destroyBuffers();depthCopy=new TextureTarget(target.width,target.height,true,Minecraft.ON_OSX);
@@ -93,8 +95,8 @@ final class WorldFogRayMarchRenderer extends RenderStateShard {
             DISPLAY.draw(vertices.buildOrThrow());
             if(!reportedDraw){reportedDraw=true;LOG.info("Experimental atmospheric ray march active: grid {}^3, cell width {}, ray traversal cap {}",volume.n,volume.spacing,steps);}
             return true;
-        }catch(RuntimeException|LinkageError error){failed=true;DynamicAtmosphereClientConfig.reportFogRayMarchReady(false);LOG.warn("Experimental ray-march failed; using slices",error);return false;}
+        }catch(RuntimeException|LinkageError error){atlasState.reset();gridDirty=true;failed=true;DynamicAtmosphereClientConfig.reportFogRayMarchReady(false);LOG.warn("Experimental ray-march failed; using slices",error);return false;}
         finally {target.bindWrite(false);DISPLAY.clearRenderState();RenderSystem.setShader(()->previous);}
     }
-    static void close(){if(density!=null){density.close();density=null;}if(depthCopy!=null){depthCopy.destroyBuffers();depthCopy=null;}grid=null;gridLevel=null;gridConfig=null;gridDirty=true;gridTick=Long.MIN_VALUE;DynamicAtmosphereClientConfig.reportFogRayMarchReady(false);}
+    static void close(){if(density!=null){density.close();density=null;}if(depthCopy!=null){depthCopy.destroyBuffers();depthCopy=null;}grid=null;atlasState.reset();gridLevel=null;gridConfig=null;gridDirty=true;gridTick=Long.MIN_VALUE;DynamicAtmosphereClientConfig.reportFogRayMarchReady(false);}
 }

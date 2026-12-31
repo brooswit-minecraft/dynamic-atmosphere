@@ -116,6 +116,28 @@ class BootLayeredBlocksTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             boot.require_natural((256, 0, made - 1, 640, made - 1, 28, 0), made - 1)
 
+    def test_natural_seed_only_overrides_that_world_and_restores_on_failure(self):
+        for previous in (None, "", "42"):
+            with self.subTest(previous=previous), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                path = root / "server.properties"
+                before = "level-type=minecraft:flat\nserver-port=0\n"
+                if previous is not None:
+                    before += f"level-seed={previous}\n"
+                path.write_text(before)
+                with self.assertRaisesRegex(RuntimeError, "fixture failed"):
+                    with boot.natural_world_seed(root):
+                        actual = path.read_text()
+                        self.assertIn("level-seed=123456789\n", actual)
+                        self.assertEqual(actual.count("level-seed="), 1)
+                        # Server may rewrite an unrelated property while this world runs.
+                        path.write_text(actual.replace("server-port=0", "server-port=1"))
+                        raise RuntimeError("fixture failed")
+                self.assertEqual(path.read_text(), before.replace("server-port=0", "server-port=1"))
+                with boot.natural_world_seed(root):
+                    self.assertIn("level-seed=123456789\n", path.read_text())
+                self.assertEqual(path.read_text(), before.replace("server-port=0", "server-port=1"))
+
     def test_the_overfull_pack_switches_off_only_sources_and_dust_rules(self):
         files, shipped = self.packed(boot.overfull_pack)
         self.assertTrue(all(content == {"enabled": False} for content in files.values()))
