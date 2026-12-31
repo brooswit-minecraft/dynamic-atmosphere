@@ -25,7 +25,7 @@ import net.minecraft.world.level.block.state.properties.IntegerProperty;
 /** Site conditions and the single resulting block state for a non-fluid cell rule. */
 record BlockDeposition(Block support, TagKey<Block> supportTag, Exposure exposure,
                        boolean copyProperties, IntegerProperty increment, double minTemp, double maxTemp, double dailyVariation,
-                       Map<Block,Block> alsoConvert, Moisture moisture, double wetVapor, int maxLayers) {
+                       Map<Block,Block> alsoConvert, Moisture moisture, double wetVapor, int maxLayers, boolean layeredSnow) {
     enum Exposure { ANY, AIR, WATER }
     /** WET and DRY are exact opposites, so at most one of two such rules can apply to a block. */
     enum Moisture { ANY, WET, DRY }
@@ -71,11 +71,17 @@ record BlockDeposition(Block support, TagKey<Block> supportTag, Exposure exposur
         }
         if (json.has("fluid_units") && (moisture != Moisture.ANY || maxLayers > 0))
             throw new IllegalArgumentException("Deposition fields cannot be combined with fluid_units");
+        boolean layeredSnow = GsonHelper.getAsBoolean(json, "layered_snow", false);
+        if (layeredSnow && (!output.equals(ResourceLocation.withDefaultNamespace("snow"))
+            || !(input.equals(ResourceLocation.withDefaultNamespace("air")) && increment == null
+                || input.equals(output) && "layers".equals(increment == null ? "" : increment.getName()))
+            || copy || json.has("also_convert") || maxLayers > 0 || json.has("fluid_units")))
+            throw new IllegalArgumentException("layered_snow requires air to snow or snow to snow increment layers");
         double min = AtmospherePack.decimal(json,"min_temperature",-Double.MAX_VALUE,-Double.MAX_VALUE,Double.MAX_VALUE);
         double max = AtmospherePack.decimal(json,"max_temperature",Double.MAX_VALUE,-Double.MAX_VALUE,Double.MAX_VALUE);
         if (min > max) throw new IllegalArgumentException("Inverted deposition temperature range");
         double dailyVariation = AtmospherePack.decimal(json,"daily_temperature_variation",0.25,0,Double.MAX_VALUE);
-        return new BlockDeposition(support,tag,exposure,copy,increment,min,max,dailyVariation,also,moisture,wetVapor,maxLayers);
+        return new BlockDeposition(support,tag,exposure,copy,increment,min,max,dailyVariation,also,moisture,wetVapor,maxLayers,layeredSnow);
     }
 
     /** Further input and output pairs that share this rule's one check, chance and cost. */
@@ -159,6 +165,7 @@ record BlockDeposition(Block support, TagKey<Block> supportTag, Exposure exposur
     }
 
     BlockState result(BlockState old, Block output) {
+        if (layeredSnow) return SnowDeposition.result(old, output, increment != null);
         if (increment != null) {
             int next = old.getValue(increment) + 1;
             return increment.getPossibleValues().contains(next) ? old.setValue(increment,next) : null;

@@ -57,6 +57,11 @@ class BootLayeredBlocksTest(unittest.TestCase):
             original = json.loads((shipped / f"{folder}{rule}.json").read_text())
             pairs[rule] = [pair["replace"] for pair in (original, *original.get("also_convert", []))]
             self.assertEqual({**quick, "chance_per_check": 0.05, "check_interval_ticks": 1200}, original)
+        for rule in boot.SNOW_RULES:
+            name = f"{folder}{rule}.json"
+            self.assertEqual(files.pop(name), {**json.loads((shipped / name).read_text()), "chance_per_check": 1})
+        name = f"data/dynamicatmosphere/atmosphere/block_to_atmosphere/{boot.SNOW_SOURCE}.json"
+        self.assertEqual(files.pop(name), {**json.loads((shipped / name).read_text()), "chance_per_check": 1})
         self.assertTrue(files)
         self.assertTrue(all(content == {"enabled": False} for content in files.values()))
         self.assertIn(f"{folder}cold_water.json", files)

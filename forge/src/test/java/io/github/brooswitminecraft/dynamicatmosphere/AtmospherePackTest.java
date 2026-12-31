@@ -100,8 +100,28 @@ class AtmospherePackTest {
             var snow = net.minecraft.world.level.block.Blocks.SNOW.defaultBlockState();
             var layers = net.minecraft.world.level.block.SnowLayerBlock.LAYERS;
             var accumulation = depositionRules.get("avalanche_accumulation");
-            assertEquals(2, accumulation.result(snow,snow.getBlock()).getValue(layers).intValue());
-            assertNull(accumulation.result(snow.setValue(layers,8),snow.getBlock()));
+            assertNull(accumulation.result(snow, snow.getBlock()), "no fallback to vanilla snow");
+            assertEquals(Set.of("frost_hollow_snow", "snow_haze_coating", "void_rime",
+                "avalanche_accumulation", "ice_crystal_accumulation"), depositionRules.entrySet().stream()
+                .filter(entry -> entry.getValue().layeredSnow()).map(Map.Entry::getKey).collect(java.util.stream.Collectors.toSet()));
+            for (int before = 0; before <= 16; before++)
+                assertEquals(before <= 14 ? before + 2 : -1, SnowDeposition.after(before));
+            // Unmarked third-party rules retain the generic vanilla property increment.
+            var vanilla = BlockDeposition.parse(JsonParser.parseString("{\"increment_property\":\"layers\"}").getAsJsonObject(),
+                net.minecraft.resources.ResourceLocation.withDefaultNamespace("snow"),
+                net.minecraft.resources.ResourceLocation.withDefaultNamespace("snow"));
+            assertEquals(2, vanilla.result(snow, snow.getBlock()).getValue(layers).intValue());
+            assertNull(vanilla.result(snow.setValue(layers,8),snow.getBlock()));
+            var snowId = net.minecraft.resources.ResourceLocation.withDefaultNamespace("snow");
+            var airId = net.minecraft.resources.ResourceLocation.withDefaultNamespace("air");
+            var stoneId = net.minecraft.resources.ResourceLocation.withDefaultNamespace("stone");
+            var optIn = JsonParser.parseString("{\"layered_snow\":true}").getAsJsonObject();
+            assertTrue(BlockDeposition.parse(optIn, snowId, airId).layeredSnow());
+            assertThrows(IllegalArgumentException.class, () -> BlockDeposition.parse(optIn, stoneId, airId));
+            assertThrows(IllegalArgumentException.class, () -> BlockDeposition.parse(optIn, snowId, stoneId));
+            assertThrows(IllegalArgumentException.class, () -> BlockDeposition.parse(optIn, snowId, snowId));
+            var copying = JsonParser.parseString("{\"layered_snow\":true,\"copy_properties\":true}").getAsJsonObject();
+            assertThrows(IllegalArgumentException.class, () -> BlockDeposition.parse(copying, snowId, airId));
             var facing = net.minecraft.world.level.block.state.properties.BlockStateProperties.FACING;
             var wet = net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED;
             var bud = net.minecraft.world.level.block.Blocks.SMALL_AMETHYST_BUD.defaultBlockState()

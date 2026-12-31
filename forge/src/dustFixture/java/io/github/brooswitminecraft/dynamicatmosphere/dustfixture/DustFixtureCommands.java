@@ -50,6 +50,7 @@ public final class DustFixtureCommands {
                 .then(Commands.literal("check").executes(context -> items(context.getSource(), "check")))
                 .then(Commands.literal("untouched").executes(context -> items(context.getSource(), "untouched")))
                 .then(Commands.literal("state").executes(context -> items(context.getSource(), "state"))))
+            .then(Commands.literal("snow").executes(context -> snow(context.getSource())))
             .then(Commands.literal("glowstone").executes(context -> glowstone(context.getSource())))
             .then(Commands.literal("bucket")
                 .then(Commands.literal("place").executes(context -> bucket(context.getSource(), "place")))
@@ -57,6 +58,22 @@ public final class DustFixtureCommands {
                 .then(Commands.literal("launch").executes(context -> bucket(context.getSource(), "launch")))
                 .then(Commands.literal("finish").executes(context -> bucket(context.getSource(), "finish"))))
             .then(drops()));
+    }
+
+    private static int snow(CommandSourceStack source) {
+        try {
+            var level = source.getServer().overworld();
+            if (!SnowFixture.ready(level)) {
+                source.sendFailure(Component.literal("Snow fixture not ready"));
+                return 0;
+            }
+            int cases = SnowFixture.check(level);
+            source.sendSuccess(() -> Component.literal("Snow check: " + cases + " cases, no problems"), false);
+            return 1;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            source.sendFailure(Component.literal("Snow check failed: " + e));
+            return 0;
+        }
     }
 
     private static int glowstone(CommandSourceStack source) {

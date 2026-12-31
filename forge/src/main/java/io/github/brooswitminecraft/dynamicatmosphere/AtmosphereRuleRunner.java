@@ -469,12 +469,25 @@ final class AtmosphereRuleRunner {
             if (rule.family()==ATMOSPHERE_TO_BLOCK) {
                 var state=level.getBlockState(pos);
                 var deposition = rule.deposition();
-                var block = BuiltInRegistries.BLOCK.get(rule.target());
+                boolean snow = deposition.layeredSnow();
+                var block = snow ? io.github.brooswitminecraft.layeredslopes.LayeredSlopesMod.LAYERED_SNOW_BLOCK.get()
+                    : BuiltInRegistries.BLOCK.get(rule.target());
                 boolean settles = deposition.maxLayers() > 0;
-                if (!(deposition.matchesInput(state, rule.match()) || settles && LayerExchange.isLayer(state, (LayeredBlock) block))
+                if (!(snow ? SnowDeposition.matches(state, block, deposition.increment() != null)
+                    : deposition.matchesInput(state, rule.match()) || settles && LayerExchange.isLayer(state, (LayeredBlock) block))
                     || !level.hasChunksAt(pos.offset(-1,-1,-1),pos.offset(1,1,1))
                     || !LoadedWriteNeighborhood.ready(level,pos)
+                    || snow && !LoadedWriteNeighborhood.readable(level, pos, 1)
                     || !deposition.matchesSite(level,pos,vapor::get)) continue;
+                if (snow) {
+                    // Exactly one paid two-sixteenths deposit, never a partial deposit. A legacy
+                    // vanilla stack's existing snow is not a second emission.
+                    if (!SnowDeposition.supported(level, pos)) continue;
+                    var next = deposition.result(state, block);
+                    if (next != null && next.canSurvive(level, pos))
+                        return DynamicAtmosphereMod.packRules().quietly(() -> ExactChange.apply(level, pos, next, null));
+                    continue;
+                }
                 if (settles) {
                     // A place that can't take a layer leaves the look at the rest of the cell; a refused one ends it.
                     var layer = (LayeredBlock) block;
